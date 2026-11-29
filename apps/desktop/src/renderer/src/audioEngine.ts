@@ -309,6 +309,8 @@ function feed(ctx: Ctx, v: Voice, until: number, now: number, nodes: AudioSchedu
     src.connect(out);
     src.start(at, a + late - base, b - a - late + more);
     nodes.push(src);
+    // A block that has played lets go of its sound, so a long play doesn't keep every block in memory.
+    src.onended = () => { const k = nodes.indexOf(src); if (k >= 0) nodes.splice(k, 1); src.disconnect(); if (out !== v.out) out.disconnect(); };
   }
   return null;
 }

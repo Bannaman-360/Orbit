@@ -214,11 +214,41 @@ async function build(c: TimelineClip, m: Media, file: string, onProgress: (f: nu
 
 const tagOf = (c: TimelineClip, m: Media) => `${enhanceKey(c)}|${m.parts.length > 1 ? `${m.parts.length}|${m.size}` : ''}|${specialColor(m.color) ? 'recorded1' : ''}|v3`;
 
+const stopped = (e: unknown) => (e as Error)?.name === 'AbortError' || (e as Error)?.message === 'Cancelled';
+/** Copies being made now, by clip: an export and the background never make the same one at once
+ *  (both would write the same file). */
+const making = new Map<string, Promise<PreviewSource>>();
+
 /** The copy of a clip, made first if needed (the export waits for it). */
 export async function copyFor(c: TimelineClip, onProgress: (f: number) => void = () => {}, signal: AbortSignal = new AbortController().signal): Promise<PreviewSource> {
   const k = keyOf(c);
-  const have = opened.get(k);
-  if (have) return have;
+  for (;;) {
+    const have = opened.get(k);
+    if (have) return have;
+    const other = making.get(k);
+    if (!other) break;
+    // Already being made: wait for that one (its progress is shown here too).
+    signal.throwIfAborted();
+    const tick = setInterval(() => onProgress(copyProgress.get(k) ?? 0), 250);
+    try {
+      return await new Promise<PreviewSource>((res, rej) => {
+        const stop = () => rej(new DOMException('Cancelled', 'AbortError'));
+        signal.addEventListener('abort', stop, { once: true });
+        other.then(res, rej).finally(() => signal.removeEventListener('abort', stop));
+      });
+    } catch (e) {
+      // Whoever was making it stopped (not this caller): make it here instead.
+      if (signal.aborted || !stopped(e)) throw e;
+    } finally {
+      clearInterval(tick);
+    }
+  }
+  const job: Promise<PreviewSource> = makeCopy(c, k, onProgress, signal).finally(() => { if (making.get(k) === job) making.delete(k); });
+  making.set(k, job);
+  return job;
+}
+
+async function makeCopy(c: TimelineClip, k: string, onProgress: (f: number) => void, signal: AbortSignal): Promise<PreviewSource> {
   const m = await getMedia(c.mediaPath);
   const { path: file, exists } = await ace.aiCopyPath(m.path, tagOf(c, m));
   if (!exists) {
@@ -228,7 +258,7 @@ export async function copyFor(c: TimelineClip, onProgress: (f: number) => void =
       await build(c, m, file, (f) => { copyProgress.set(k, f); onProgress(f); notify(); }, signal);
       copyErrors.delete(k);
     } catch (e) {
-      if ((e as Error).name !== 'AbortError' && (e as Error).message !== 'Cancelled') copyErrors.set(k, (e as Error).message);
+      if (!stopped(e)) copyErrors.set(k, (e as Error).message);
       throw e;
     } finally {
       copyProgress.delete(k);
@@ -263,7 +293,8 @@ export function ensureCopies(clips: TimelineClip[]) {
   const keys = new Set(want.map(keyOf));
   if (running && !keys.has(running.key)) running.abort.abort();
   queue.length = 0;
-  for (const c of want) if (!opened.has(keyOf(c)) && running?.key !== keyOf(c)) queue.push(c);
+  // (A copy just stopped, for clips no longer wanted or deleted copies, doesn't count as being made.)
+  for (const c of want) if (!opened.has(keyOf(c)) && !(running?.key === keyOf(c) && !running.abort.signal.aborted)) queue.push(c);
   void runQueue();
 }
 /** Tries a failed copy again. */

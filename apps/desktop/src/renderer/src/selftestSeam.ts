@@ -1,7 +1,7 @@
 // The seam between the two lenses of a 360 camera: pictures and measurements.
 
 import { DEFAULT_LOOK, type Look } from '@ace/project';
-import { directionToStream, mulMat, mulVec, normalize, ReframeRenderer, transpose, type Mat3, type Tile, type Vec3 } from '@ace/media360';
+import { directionToStream, tileOverlap, mulMat, mulVec, normalize, ReframeRenderer, transpose, type Mat3, type Tile, type Vec3 } from '@ace/media360';
 import { ace } from './api';
 import { framesAt } from './calib';
 import { presentLook } from './frameRender';
@@ -73,7 +73,7 @@ export async function seamMeasure(file = 'GS010004.360', times = [12, 40, 60, 85
         if (va / n < 60) continue;
         let best = -1, bx = 0, by = 0;
         const map = new Map<string, number>();
-        for (let dy = -24; dy <= 24; dy++) for (let dx = PW + 2; dx <= PW + 100; dx++) {
+        for (let dy = -24; dy <= 24; dy++) for (let dx = PW + 2; dx <= PW + Math.round(tile.gap! * 3.2); dx++) {
           const x1 = x0 + dx, y1 = y0 + dy;
           if (y1 < 0 || y1 + PH > H || x1 < cut + 1 || x1 + PW > W) continue;
           let sb = 0, sbb = 0, sab = 0;
@@ -92,9 +92,9 @@ export async function seamMeasure(file = 'GS010004.360', times = [12, 40, 60, 85
     }
   }
   const med = (v: number[]) => { const q = [...v].sort((a, b) => a - b); return q.length ? q[q.length >> 1]! : NaN; };
-  for (const st of [0, 1]) for (const cut of [688, 3408]) {
+  for (const st of [0, 1]) for (const cut of [...new Set(m.layout!.tiles.filter((q) => q.gap).map((q) => q.x + q.size / 2 + q.gap! / 2))]) {
     const mine = rows.filter((r) => r.s === st && r.cut === cut);
-    out[`stream ${st} cut ${cut}`] = { n: mine.length, medianDx: med(mine.map((r) => r.dx)), medianDy: med(mine.map((r) => r.dy)), byY: [0, 1, 2, 3, 4, 5, 6].map((k) => { const q = mine.filter((r) => Math.floor(r.y / 192) === k); return `${k * 192}: n${q.length} dx ${med(q.map((r) => r.dx))} dy ${med(q.map((r) => r.dy))}`; }), byTime: times.map((t) => { const q = mine.filter((r) => r.t === t); return `${t}s: n${q.length} ${med(q.map((r) => r.dx))},${med(q.map((r) => r.dy))}`; }) };
+    out[`stream ${st} cut ${cut}`] = { n: mine.length, medianDx: med(mine.map((r) => r.dx)), medianDy: med(mine.map((r) => r.dy)), byY: [0, 1, 2, 3, 4, 5, 6].map((k) => { const q = mine.filter((r) => Math.floor(r.y / (H / 7)) === k); return `${Math.round(k * H / 7)}: n${q.length} dx ${med(q.map((r) => r.dx))} dy ${med(q.map((r) => r.dy))}`; }), byTime: times.map((t) => { const q = mine.filter((r) => r.t === t); return `${t}s: n${q.length} ${med(q.map((r) => r.dx))},${med(q.map((r) => r.dy))}`; }) };
   }
   out.at85 = rows.filter((r) => r.t === 85.89).map((r) => `s${r.s} x${r.cut} y${r.y}: ${r.dx},${r.dy} (${r.ncc}/${r.second})`);
   return out;
@@ -189,10 +189,13 @@ export async function seamCheck() {
   const ok = (n: string, pass: boolean, info: unknown = undefined) => { out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; if (!pass) fails.push(n); };
   const all = await ace.listFixtures();
   const med = (v: number[]) => { const q = [...v].sort((a, b) => a - b); return q.length ? q[q.length >> 1]! : NaN; };
-  for (const [file, times] of [['GS010004.360', [40, 85.89, 130, 200, 240, 360]], ['GS010083.360', [2, 8, 15, 22]], ['GS010119.360', [5, 30, 60]], ['GS010113.360', [5, 20, 40]]] as [string, number[]][]) {
-    const m = await getMedia(all.find((f) => f.endsWith(file))!);
+  for (const [file, times] of [['GS010004.360', [40, 85.89, 130, 200, 240, 360]], ['GS010083.360', [2, 8, 15, 22]], ['GS010119.360', [5, 30, 60]], ['GS010113.360', [5, 20, 40]], ['GS010144.360', [33, 66, 100, 133, 166, 199]]] as [string, number[]][]) {
+    // (GS010144 is an 8K recording, 5888 × 1920; it is checked when it is in fixtures.)
+    const path = all.find((f) => f.endsWith(file));
+    if (!path && file === 'GS010144.360') { out[`${file}: the halves meet`] = 'skipped (not in fixtures)'; continue; }
+    const m = await getMedia(path!);
     const W = m.layout!.streamWidth, H = m.layout!.streamHeight;
-    const dx: number[] = [], dy: number[] = [], bright: number[] = [];
+    const dx: number[] = [], dy: number[] = [], bright: number[] = [], fine: number[] = [];
     const perCut: Record<string, number[]> = {};
     for (const t of times) {
       if (t * 1e6 > m.durationUs) continue;
@@ -200,25 +203,33 @@ export async function seamCheck() {
       const L = frames.map(luma);
       close();
       for (const tile of m.layout!.tiles.filter((q) => q.gap)) {
-        const cut = tile.x + (tile.size + tile.gap!) / 2, over = Math.round((tile.gap! * 63) / 32), img = L[tile.stream]!;
+        const cut = tile.x + (tile.size + tile.gap!) / 2, over = Math.round(tileOverlap(tile)), img = L[tile.stream]!;
         for (let y = 40; y < H - 60; y += 32) {
           const PW = 26, PH = 32, x0 = cut - PW - 2;
           let sa = 0, saa = 0, sb0 = 0;
           for (let j = 0; j < PH; j++) for (let i = 0; i < PW; i++) { const v = img[(y + j) * W + x0 + i]!; sa += v; saa += v * v; sb0 += img[(y + j) * W + x0 + i + over]!; }
           const n = PW * PH;
           let best = -1, bx = 0, by = 0;
-          for (let ey = -5; ey <= 5; ey++) for (let ex = -5; ex <= 5; ex++) {
+          const score = (ex: number, ey: number) => {
             let sb = 0, sbb = 0, sab = 0;
             for (let j = 0; j < PH; j++) for (let i = 0; i < PW; i++) { const a = img[(y + j) * W + x0 + i]!, b = img[(y + j + ey) * W + x0 + i + over + ex]!; sb += b; sbb += b * b; sab += a * b; }
-            const c = (sab - (sa * sb) / n) / Math.sqrt(Math.max(1, (saa - (sa * sa) / n) * (sbb - (sb * sb) / n)));
+            return (sab - (sa * sb) / n) / Math.sqrt(Math.max(1, (saa - (sa * sa) / n) * (sbb - (sb * sb) / n)));
+          };
+          for (let ey = -5; ey <= 5; ey++) for (let ex = -5; ex <= 5; ex++) {
+            const c = score(ex, ey);
             if (c > best) { best = c; bx = ex; by = ey; }
           }
-          if ((saa - (sa * sa) / n) / n > 60 && best > 0.9) { dx.push(bx); dy.push(by); bright.push((sb0 - sa) / n); (perCut[tile.face] ??= []).push((sb0 - sa) / n); }
+          if ((saa - (sa * sa) / n) / n > 60 && best > 0.9) {
+            // Sub-pixel, from a parabola through the best column and its neighbours.
+            if (Math.abs(bx) < 5) { const l = score(bx - 1, by), r = score(bx + 1, by), q = l - 2 * best + r; if (q < 0) fine.push(over + bx + (0.5 * (l - r)) / q); }
+            dx.push(bx); dy.push(by); bright.push((sb0 - sa) / n); (perCut[tile.face] ??= []).push((sb0 - sa) / n); }
         }
       }
     }
-    const far = dx.filter((v, i) => Math.max(Math.abs(v), Math.abs(dy[i]!)) > 2).length;
-    ok(`${file}: the halves meet`, dx.length > 20 && Math.abs(med(dx)) <= 1 && Math.abs(med(dy)) <= 1 && (dx.length < 100 || far < dx.length * 0.15), { compared: dx.length, medianPx: [med(dx), med(dy)], over2px: far, brightness: Object.fromEntries(Object.entries(perCut).map(([k, v]) => [k, +med(v).toFixed(1)])) });
+    // (Pixels are smaller in 8K recordings: "over 2 px" means over 2 px at 1344.)
+    const lim = 2 * Math.max(1, H / 1344), expected = tileOverlap(m.layout!.tiles.find((q) => q.gap)!), shift = Math.round(expected) - expected;
+    const far = dx.filter((v, i) => Math.max(Math.abs(v + shift), Math.abs(dy[i]!)) > lim).length;
+    ok(`${file}: the halves meet`, dx.length > 20 && Math.abs(med(fine) - expected) <= 0.75 && Math.abs(med(dy)) <= 1 && (dx.length < 100 || far < dx.length * 0.15), { compared: dx.length, medianPx: [med(dx), med(dy)], sharedPx: +med(fine).toFixed(2), expectedPx: +tileOverlap(m.layout!.tiles.find((q) => q.gap)!).toFixed(2), over2px: far, brightness: Object.fromEntries(Object.entries(perCut).map(([k, v]) => [k, +med(v).toFixed(1)])) });
   }
   // Sharpness across the seam, against just beside it.
   const m = await getMedia(all.find((f) => f.endsWith('GS010004.360'))!);
@@ -244,3 +255,4 @@ export async function seamCheck() {
   r.destroy();
   return { fails, ...out };
 }
+

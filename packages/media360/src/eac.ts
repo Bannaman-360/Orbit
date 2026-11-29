@@ -29,6 +29,12 @@ export interface Tile {
    * have nearly 2 × `gap` pixels of picture in common. 0 for faces stored in one piece.
    */
   gap?: number;
+  /**
+   * Pixels of picture the two halves of a split tile have in common (a thing just past the
+   * midline is this far right in the second half than in the first). Measured per recording size;
+   * see `lensOverlap`. Defaults to the 4096 × 1344 figure scaled by `gap`.
+   */
+  overlap?: number;
   /** World axis the face centre looks at. Must be a unit axis (e.g. [0,0,1]). */
   center: Vec3;
   /** World axis that points to the right in the tile image. */
@@ -72,31 +78,51 @@ const AX = {
  *
  * Measured on Max 2 footage against GoPro's own stitched version: a half shows its 45° in 656.5
  * pixels (not 672) and 31.5 more beyond the midline, so the halves share 63 pixels of picture.
+ * The 8K recordings (5888 × 1920, 64-pixel strips) share only about 64.5 pixels, not twice as
+ * many: the halves there show their 45° in about 960 pixels, so the overlap is not tied to `gap`.
  */
 export function goproMaxLayout(streamWidth: number, streamHeight: number): EacLayout {
   const s = streamHeight;
   const gap = Math.max(0, (streamWidth - 3 * s) / 2);
   const x0 = 0, x1 = s + gap, x2 = 2 * s + gap;
+  const overlap = lensOverlap(s, gap);
   return {
     name: `GoPro Max (${streamWidth}x${streamHeight}, ${gap}px lens overlap)`,
     streamWidth,
     streamHeight,
     tiles: [
-      { face: 'left', stream: 0, x: x0, y: 0, size: s, gap, center: AX.nx, right: AX.pz, down: AX.ny },
+      { face: 'left', stream: 0, x: x0, y: 0, size: s, gap, overlap, center: AX.nx, right: AX.pz, down: AX.ny },
       { face: 'front', stream: 0, x: x1, y: 0, size: s, gap: 0, center: AX.pz, right: AX.px, down: AX.ny },
-      { face: 'right', stream: 0, x: x2, y: 0, size: s, gap, center: AX.px, right: AX.nz, down: AX.ny },
-      { face: 'down', stream: 1, x: x0, y: 0, size: s, gap, center: AX.ny, right: AX.nz, down: AX.nx },
+      { face: 'right', stream: 0, x: x2, y: 0, size: s, gap, overlap, center: AX.px, right: AX.nz, down: AX.ny },
+      { face: 'down', stream: 1, x: x0, y: 0, size: s, gap, overlap, center: AX.ny, right: AX.nz, down: AX.nx },
       { face: 'back', stream: 1, x: x1, y: 0, size: s, gap: 0, center: AX.nz, right: AX.py, down: AX.nx },
-      { face: 'up', stream: 1, x: x2, y: 0, size: s, gap, center: AX.py, right: AX.pz, down: AX.nx },
+      { face: 'up', stream: 1, x: x2, y: 0, size: s, gap, overlap, center: AX.py, right: AX.pz, down: AX.nx },
     ],
   };
+}
+
+/**
+ * Pixels of picture the two halves of a split GoPro Max face have in common. Measured: 63 of
+ * 2 × 32 strip pixels at 1344 (5.6K recordings), 64.5 of 2 × 64 at 1920 (8K). Preview copies
+ * shrink face and strip alike, so the recording is told by the strip's share of the face, and
+ * other shares go between the two.
+ */
+export function lensOverlap(size: number, gap: number): number {
+  if (gap <= 0 || size <= 0) return 0;
+  const r = gap / size, r56 = 32 / 1344, r8k = 64 / 1920;
+  const k = Math.max(0, Math.min(1, (r - r56) / (r8k - r56)));
+  const perGap = 63 / 32 + k * (64.5 / 64 - 63 / 32);
+  return Math.min(2 * gap, gap * perGap);
 }
 
 /** Width the tile occupies in the stream, overlap included. */
 export const tileWidth = (t: Tile) => t.size + (t.gap ?? 0);
 
-/** Pixels a half of a split tile uses for its own 45° (it stores about `gap` more, past the midline): 656.5 of 688. */
-export const halfSpan = (t: Tile) => t.size / 2 - ((t.gap ?? 0) * 31) / 64;
+/** What the two halves of a split tile have in common, in pixels (63 at 4096 × 1344). */
+export const tileOverlap = (t: Tile) => (t.gap ? t.overlap ?? (t.gap * 63) / 32 : 0);
+
+/** Pixels a half of a split tile uses for its own 45° (it stores half the overlap more, past the midline): 656.5 of 688 at 5.6K, about 960 of 992 at 8K. */
+export const halfSpan = (t: Tile) => (t.size + (t.gap ?? 0)) / 2 - tileOverlap(t) / 2;
 
 /**
  * Equi-angular tile coordinates (es, ev in -1..1) → stream pixel. For split tiles the

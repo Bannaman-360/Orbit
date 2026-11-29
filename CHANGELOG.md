@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.19
+
+**Fixes**
+- 360 clips filmed in 8K on the Max 2: the two lenses now join without a visible seam. Before, a strip of the picture where they meet was left out, so things across the join looked cut and shifted (a building could lose a sign). 5.6K clips were already right and are unchanged.
+- Lens match also compares the right spots on 8K clips now, so matching the two lenses' colour and brightness works on them too.
+
 ## 0.1.0-beta.18
 
 **Direction lock (360)**

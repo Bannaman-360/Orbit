@@ -10,6 +10,7 @@ import { ace } from './api';
 import { framesAt } from './calib';
 import { exportTimeline } from './exporter';
 import { clipLookAt, clipViewToWorld, cropReady, flatShot, flatWorld, presentLook, pushClipFrame, shareOf, worldInPicture, WORLD_STABILIZE } from './frameRender';
+import { seamColorReady } from './lensSeam';
 import { getMedia, type Media } from './media';
 import { RIDER_TRUTH, riderTruthAt, type EditorApi } from './selftest';
 import { trackSubject } from './tracker';
@@ -97,6 +98,10 @@ export async function followCheck(api: EditorApi) {
   const fails: string[] = [];
   const ok = (n: string, pass: boolean, info: unknown = undefined) => { out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; if (!pass) fails.push(n); };
   const src = await getMedia((await ace.listFixtures()).find((f) => f.endsWith('GS010120.360'))!);
+  // (Filmed as recorded, without evening out the lenses where they meet, so the test scenes stay
+  // as they were; waited for first, so it can't come on halfway through.)
+  await seamColorReady(src);
+  src.layout!.seamColor = null;
   const lens = lensFor({ model: 'HERO12 Black', fovMode: 'W' }, 3840, 2160);
   const open = async (path: Path, name: string) => {
     const f = await film(src, lens, path, name);

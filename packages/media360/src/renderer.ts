@@ -9,6 +9,7 @@
 
 import { tileOverlap, type EacLayout } from './eac';
 import { lensUniforms, type LensPair } from './lensMatch';
+import { SEAM_BINS, seamUniforms } from './seamColor';
 import { highRange, inputUniforms, type InputColor } from './inputColor';
 import { type Mat3, IDENTITY } from './math';
 import { type ViewParams, effectiveLens, sampleMatrix } from './projection';
@@ -132,7 +133,7 @@ export function sharedDevice(): Promise<GPUDevice> {
   return devicePromise;
 }
 
-const REFRAME_UNIFORM_BYTES = 16 * 14 + 64 * 6 + 16 * 27 + 16 * 3 + 16 * 4;
+const REFRAME_UNIFORM_BYTES = 16 * 14 + 64 * 6 + 16 * 27 + 16 * 3 + 16 * 4 + 16 * SEAM_BINS;
 /** Rolling-shutter matrices per frame, top row to bottom. */
 export const SHUTTER_ROWS = 9;
 const FINISH_UNIFORM_BYTES = 16 * 32;
@@ -348,6 +349,7 @@ export class ReframeRenderer {
     });
     data.set(inputUniforms(input.input, this.pushes++ % 997), 56 + 96 + 108);
     data.set(lensUniforms(this.lenses), 56 + 96 + 108 + 12);
+    if (layout?.seamColor) data.set(seamUniforms(layout.seamColor), 56 + 96 + 108 + 12 + 16);
     device.queue.writeBuffer(this.reframeUniforms, 0, data);
     const pipeline = this.high ? this.reframePipelines.high : this.reframePipelines.low;
 

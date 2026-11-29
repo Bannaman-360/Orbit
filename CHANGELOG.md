@@ -1,5 +1,11 @@
 # Changes
 
+## 0.1.0-beta.20
+
+**Fixes**
+- 360 clips: no more pink or cyan line where the two lenses meet. On some recordings (8K Max 2 clips, for one) the lenses differ a little in colour and brightness right at the join, and a strong grade made that a visible edge with a different hue on each side. The app now measures that difference along the join for each clip (in the background, under a second) and blends it away gently on both sides. Export and preview copies get the same correction.
+- Lens match now compares the lenses after that correction, so it only fixes what's left over a whole lens (a hazy or darker lens).
+
 ## 0.1.0-beta.19
 
 **Fixes**

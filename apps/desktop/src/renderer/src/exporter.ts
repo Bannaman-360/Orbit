@@ -12,6 +12,7 @@ import { mixTimeline } from './audioEngine';
 import { copyFor, copyState } from './aiCopy';
 import { ordinaryGamma } from './color';
 import { framesAt } from './calib';
+import { seamColorReady } from './lensSeam';
 import { getMedia, mediaNow } from './media';
 import { clipLookAt, cropReady, presentLook, pushClipFrame, shownXf } from './frameRender';
 import { compositeLayers, drawOverlays, transitionLook, type CompLayer } from './overlayRender';
@@ -292,6 +293,9 @@ export async function exportTimeline(tlIn: Timeline, opts: ExportOptions, onProg
 
   onProgress({ fraction: 0, stage: 'Analysing stabilization' });
   for (const c of [...tl.clips, ...tl.connected]) await cropReady(c, await getMedia(c.mediaPath), width / height);
+  // Where the lenses of 360 clips meet: their colour measured, so the export matches the preview.
+  onProgress({ fraction: 0, stage: 'Matching the lens colours' });
+  for (const c of [...tl.clips, ...tl.connected]) await seamColorReady(await getMedia(c.mediaPath));
 
   // Sound level gauges: every clip's loudness, read before the first frame.
   await prepareSoundLevels(tl);

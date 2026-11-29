@@ -59,9 +59,10 @@ fn lensColor(c : vec3f, a : vec4f, b : vec4f) -> vec3f {
   let l = dot(e, vec3f(0.2126, 0.7152, 0.0722));
   return max(vec3f(0.0), l + (e - l) * (1.0 + a.w));
 }
-// A sample from one lens, converted and corrected.
-fn fromLens(stream : f32, uv : vec2f, back : bool) -> vec3f {
-  let c = inputColor(sampleStreams(stream, uv)).rgb;
+// A sample from one lens, converted and corrected (gain: on the recorded colour, see seamColor.ts).
+fn fromLens(stream : f32, uv : vec2f, back : bool, gain : vec3f) -> vec3f {
+  let s = sampleStreams(stream, uv);
+  let c = inputColor(vec4f(s.rgb * gain, s.a)).rgb;
   if (back) { return lensColor(c, u.lensB0, u.lensB1); }
   return lensColor(c, u.lensF0, u.lensF1);
 }
@@ -127,6 +128,12 @@ export function matchLenses(samples: LensSample[], which?: 'front' | 'back'): Le
   // A lens that also lost its fine detail gets some clarity back.
   const soft = lens === 'front' ? busy : -busy, veiled = Math.log(1 / (1 - Math.max(0, (a.haze ?? 0) * VEIL))) + Math.log(1 + (a.contrast ?? 0));
   const clarity = Math.max(0, Math.min(0.6, (soft - Math.max(0, veiled) - 0.08) * 0.8));
-  const adjust = Object.fromEntries(Object.entries({ ...a, ...(clarity > 0.04 ? { clarity } : {}) }).map(([k, v]) => [k, Math.round(v * 100) / 100]).filter(([, v]) => v !== 0)) as Partial<LensAdjust>;
-  return { lens, adjust, before: diff({}), after: diff(adjust), samples: ok.length };
+  const round = (p: Partial<LensAdjust>, f: number) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, Math.round(v * f * 100) / 100]).filter(([, v]) => v !== 0)) as Partial<LensAdjust>;
+  const full = { ...a, ...(clarity > 0.04 ? { clarity } : {}) };
+  // Never worse than leaving it: if the whole correction doesn't bring the lenses closer, a
+  // part of it may (or none).
+  const before = diff({});
+  let adjust: Partial<LensAdjust> = {}, after = before;
+  for (const f of [1, 0.5, 0.25]) { const p = round(full, f), d = diff(p); if (d < after - 1e-9) { adjust = p; after = d; } }
+  return { lens, adjust, before, after, samples: ok.length };
 }

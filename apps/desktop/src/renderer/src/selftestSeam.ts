@@ -1,10 +1,11 @@
 // The seam between the two lenses of a 360 camera: pictures and measurements.
 
 import { DEFAULT_LOOK, type Look } from '@ace/project';
-import { directionToStream, tileOverlap, mulMat, mulVec, normalize, ReframeRenderer, transpose, type Mat3, type Tile, type Vec3 } from '@ace/media360';
+import { directionToStream, SEAM_BINS, tileOverlap, mulMat, mulVec, normalize, ReframeRenderer, transpose, type Mat3, type Tile, type Vec3 } from '@ace/media360';
 import { ace } from './api';
 import { framesAt } from './calib';
 import { presentLook } from './frameRender';
+import { seamColorReady } from './lensSeam';
 import { getMedia } from './media';
 
 const save = async (c: OffscreenCanvas, name: string) => {
@@ -189,6 +190,14 @@ export async function seamCheck() {
   const ok = (n: string, pass: boolean, info: unknown = undefined) => { out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; if (!pass) fails.push(n); };
   const all = await ace.listFixtures();
   const med = (v: number[]) => { const q = [...v].sort((a, b) => a - b); return q.length ? q[q.length >> 1]! : NaN; };
+  // How much the lenses' colour is evened out where they meet, on each recording (largest, in %).
+  for (const f of all.filter((q) => q.includes('/max2/') && q.endsWith('.360'))) {
+    const sm = await getMedia(f).catch(() => null);
+    if (!sm) continue;
+    await seamColorReady(sm);
+    const p = sm.layout?.seamColor;
+    (out.seamCorrection ??= {} as Record<string, unknown>) && ((out.seamCorrection as Record<string, unknown>)[f.split('/').pop()!] = p ? +(Math.max(...p.map(Math.abs)) * 100).toFixed(1) : String(p));
+  }
   for (const [file, times] of [['GS010004.360', [40, 85.89, 130, 200, 240, 360]], ['GS010083.360', [2, 8, 15, 22]], ['GS010119.360', [5, 30, 60]], ['GS010113.360', [5, 20, 40]], ['GS010144.360', [33, 66, 100, 133, 166, 199]]] as [string, number[]][]) {
     // (GS010144 is an 8K recording, 5888 × 1920; it is checked when it is in fixtures.)
     const path = all.find((f) => f.endsWith(file));
@@ -230,6 +239,62 @@ export async function seamCheck() {
     const lim = 2 * Math.max(1, H / 1344), expected = tileOverlap(m.layout!.tiles.find((q) => q.gap)!), shift = Math.round(expected) - expected;
     const far = dx.filter((v, i) => Math.max(Math.abs(v + shift), Math.abs(dy[i]!)) > lim).length;
     ok(`${file}: the halves meet`, dx.length > 20 && Math.abs(med(fine) - expected) <= 0.75 && Math.abs(med(dy)) <= 1 && (dx.length < 100 || far < dx.length * 0.15), { compared: dx.length, medianPx: [med(dx), med(dy)], sharedPx: +med(fine).toFixed(2), expectedPx: +tileOverlap(m.layout!.tiles.find((q) => q.gap)!).toFixed(2), over2px: far, brightness: Object.fromEntries(Object.entries(perCut).map(([k, v]) => [k, +med(v).toFixed(1)])) });
+  }
+  // Where the lenses meet (GS010144: up to about 4 % more or less red and blue, and 2 % in
+  // brightness, on one side of the cut). Under a strong grade, the picture either side of the seam,
+  // with the correction and without. GS010144 must lose its step; the 5.6K rides must not get worse.
+  for (const file of ['GS010144.360', 'GS010004.360', 'GS010119.360', 'GS010113.360', 'GS010117.360']) {
+    const hue = all.find((f) => f.endsWith(file));
+    if (!hue) { out[`${file}: where the lenses meet`] = 'skipped (not in fixtures)'; continue; }
+    const hm = await getMedia(hue);
+    await seamColorReady(hm);
+    const prof = hm.layout!.seamColor;
+    const most = prof ? Math.max(...prof.map(Math.abs)) : 0;
+    const strict = file === 'GS010144.360';
+    if (strict) ok(`${file}: the lenses’ colour difference is measured`, !!prof && most > 0.015 && most < 0.08, { mostPercent: +(most * 100).toFixed(1), bins: SEAM_BINS });
+    const N = 800, hc = new OffscreenCanvas(N, N), hr = await ReframeRenderer.create(hc);
+    hr.setLayout(hm.layout);
+    const rd = new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true })!;
+    const strong = { ...DEFAULT_LOOK, grade: { ...DEFAULT_LOOK.grade, exposure: 0.35, saturation: 0.78, vibrance: 0.21 } } as Look;
+    // View and setting → the jump (R−G, B−G, brightness) at each moment.
+    const jumps: Record<string, number[][]> = {};
+    for (const share of [0.1, 0.25, 0.4, 0.55, 0.7, 0.85]) {
+      const { frames, close } = await framesAt(hm, share * hm.durationUs);
+      // (Views inside one lens, front and back, show how much the scene itself changes over 8°.)
+      for (const [yaw, pitch, inside] of [[-90, -35], [-90, 0], [-90, 35], [90, -35], [90, 0], [90, 35], [0, -20, 1], [0, 20, 1], [180, -20, 1], [180, 20, 1]] as [number, number, number?][]) for (const on of [false, true]) {
+        if (inside && !on) continue;
+        hm.layout!.seamColor = on ? prof : null;
+        hr.resetHistory();
+        hr.pushFrame({ frames: frames as [VideoFrame, VideoFrame], mode: '360', view: { yaw, pitch, roll: 0, fov: 60, fisheye: 0 } });
+        presentLook(hr, strong);
+        rd.drawImage(await createImageBitmap(hc), 0, 0);
+        const d = rd.getImageData(0, 0, N, N).data;
+        // Columns across the seam (the vertical middle), bright rows only: R−G, B−G and brightness.
+        const column = (x0: number): number[] | null => { const c: [number, number, number] = [0, 0, 0]; let n = 0; for (let y = 40; y < N - 40; y++) for (let x = x0; x < x0 + 8; x++) { const i = (y * N + x) * 4, R = d[i]!, G = d[i + 1]!, B = d[i + 2]!; if (G < 90 || Math.max(R, G, B) > 250) continue; c[0] += R - G; c[1] += B - G; c[2] += 0.2126 * R + 0.7152 * G + 0.0722 * B; n++; } return n > 2000 ? c.map((v) => v / n) : null; };
+        // A line through 2–8° on each side, carried to the seam: how far apart the two ends are
+        // (so the scene's own gradual change doesn't count).
+        const side = (sg: number) => { const pts = [24, 40, 56, 72, 88, 104].map((o) => ({ o: sg * (o + 4), c: column(N / 2 + sg * o - (sg < 0 ? 8 : 0)) })); if (pts.some((p) => !p.c)) return null; return [0, 1, 2].map((k) => { const xs = pts.map((p) => p.o), ys = pts.map((p) => p.c![k]!), mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length; const sl = xs.reduce((a, x, q) => a + (x - mx) * (ys[q]! - my), 0) / xs.reduce((a, x) => a + (x - mx) ** 2, 0); return my - sl * mx; }); };
+        const a = side(-1), b = side(1);
+        if (a && b) (jumps[`${yaw},${pitch} ${inside ? 'one' : on ? 'after' : 'before'}`] ??= []).push([0, 1, 2].map((k) => b[k]! - a[k]!));
+      }
+      close();
+    }
+    hm.layout!.seamColor = prof;
+    hr.destroy();
+    // What a fixed correction can mend is the steady part: each view's jump averaged over the
+    // moments (the rest comes and goes with the scene). Averaged over the views, as hue and brightness.
+    const steady = (which: string) => {
+      const views = Object.entries(jumps).filter(([k]) => k.endsWith(` ${which}`)).map(([, v]) => [0, 1, 2].map((k) => v.reduce((a, x) => a + x[k]!, 0) / v.length));
+      return { hue: +(views.reduce((a, v) => a + Math.hypot(v[0]!, v[1]!), 0) / views.length).toFixed(1), light: +(views.reduce((a, v) => a + Math.abs(v[2]!), 0) / views.length).toFixed(1), views: views.length };
+    };
+    const before = steady('before'), after = steady('after'), oneLens = steady('one');
+    const info = { hue: [before.hue, after.hue], brightness: [before.light, after.light], insideOneLens: [oneLens.hue, oneLens.light], views: after.views, mostPercent: +(most * 100).toFixed(1) };
+    if (strict) {
+      ok(`${file}: no hue step where the lenses meet (strong grade)`, after.views === 6 && after.hue < 0.5 * before.hue && after.hue < Math.max(1.5, 2 * oneLens.hue), info);
+    }
+    // (Brightness jumps come and go with the scene far more than hue: the same measure inside one
+    // lens, with no seam, finds a few levels. So brightness only has to stay within that.)
+    ok(`${file}: where the lenses meet, no worse with the correction`, after.hue <= before.hue + 0.3 && after.light <= before.light + 0.4 * oneLens.light, info);
   }
   // Sharpness across the seam, against just beside it.
   const m = await getMedia(all.find((f) => f.endsWith('GS010004.360'))!);

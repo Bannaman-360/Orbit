@@ -1,10 +1,11 @@
 // Matching the two lenses of a 360 clip: reads the strip both of them see.
 
 import { useSyncExternalStore } from 'react';
-import { matchLenses, ReframeRenderer, tileOverlap, type LensMatch, type LensSample, type Rgb } from '@ace/media360';
+import { matchLenses, ReframeRenderer, seamGain, streamToDirection, tileOverlap, type LensMatch, type LensSample, type Rgb } from '@ace/media360';
 import type { TimelineClip } from '@ace/project';
 import { framesAt } from './calib';
 import { inputFor } from './color';
+import { seamColorReady } from './lensSeam';
 import type { Media } from './media';
 
 // --- Which lens is being edited, and whether to point it out in the preview -----------------------------
@@ -53,6 +54,14 @@ export async function lensSamples(media: Media, clip: Pick<TimelineClip, 'inputC
           const nearFront = tile.right[2] < 0;
           for (let y = 8; y + BH < H - 8; y += BH) for (let o = 3; o + BW <= over - 3; o += BW + 4) {
             const a = block(o, y), b = block(o + over, y);
+            // As shown: with the colour where the lenses meet already evened out.
+            const dir = L.seamColor ? streamToDirection(L, s, cut - over + o + BW / 2, y + BH / 2) : null;
+            if (dir) {
+              const gf = seamGain(L.seamColor, dir, false), gb = seamGain(L.seamColor, dir, true);
+              const f = nearFront ? a : b, k = nearFront ? b : a;
+              f.mean = f.mean.map((v, i) => v * gf[i]!) as Rgb;
+              k.mean = k.mean.map((v, i) => v * gb[i]!) as Rgb;
+            }
             out.push(nearFront ? { front: a.mean, back: b.mean, busy: [a.dev, b.dev] } : { front: b.mean, back: a.mean, busy: [b.dev, a.dev] });
           }
         }
@@ -68,6 +77,7 @@ export async function lensSamples(media: Media, clip: Pick<TimelineClip, 'inputC
 
 /** Corrections that make a clip's lenses alike (null: too little to go by). */
 export async function matchClipLenses(media: Media, clip: TimelineClip, mediaUs: number, which?: 'front' | 'back'): Promise<LensMatch | null> {
+  await seamColorReady(media);
   const span = clip.outUs - clip.inUs;
   const times = [mediaUs, ...[0.08, 0.25, 0.42, 0.58, 0.75, 0.92].map((f) => clip.inUs + span * f)].map((t) => Math.max(0, Math.min(media.durationUs - 100_000, t)));
   return matchLenses(await lensSamples(media, clip, times), which);

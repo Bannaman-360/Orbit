@@ -239,7 +239,8 @@ export interface Timeline {
 
 export const MIN_CLIP_US = 100_000;
 
-export { newId } from './id';
+import { newId } from './id';
+export { newId };
 
 export const emptyTimeline = (): Timeline => ({ version: TIMELINE_VERSION, clips: [], audio: [], framing: '16:9', lutPath: null, overlays: [], markers: [], tracks: [], connected: [] });
 

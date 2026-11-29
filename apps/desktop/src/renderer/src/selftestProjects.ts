@@ -85,6 +85,56 @@ export async function projectsCheck(api: EditorApi) {
   await until(() => api.getTimeline().clips.length === 2, 8000);
   ok('opens a project again from the page', api.getTimeline().clips.length === 2 && !document.querySelector('.projects'), api.getTimeline().clips.length);
 
+  // An edit that was never saved: opening another project asks to save it first.
+  const sheet = () => document.querySelector<HTMLFormElement>('form[aria-label="Save this edit first"]');
+  const sheetButton = (label: string) => [...(sheet()?.querySelectorAll('button') ?? [])].find((e) => e.textContent?.trim() === label) as HTMLButtonElement | undefined;
+  const openCopy = async () => {
+    api.run!('projects');
+    await until(() => $$('.project-card b').some((e) => e.textContent === `${name} renamed copy`));
+    $$('.project-card').find((c) => c.querySelector('b')?.textContent === `${name} renamed copy`)!.querySelector<HTMLButtonElement>('.project-thumb')!.click();
+  };
+  api.run!('newProject');
+  await until(() => api.getTimeline().clips.length === 0);
+  await sleep(300);
+  api.setTimeline(addClip(api.getTimeline(), newClip(a.path, a.durationUs, false)));
+  await sleep(300);
+  await openCopy();
+  await until(() => !!sheet());
+  ok('opening another project asks to save a never-saved edit first, with a name', !!sheet() && !!sheet()!.querySelector('input[aria-label="Project name"]') && !!sheetButton('Don’t save') && !!sheetButton('Cancel') && !!sheetButton('Save'));
+  await ace.capture('projects-save-first');
+  sheetButton('Cancel')?.click();
+  await until(() => !sheet());
+  await sleep(300);
+  ok('Cancel keeps the edit open', !sheet() && api.getTimeline().clips.length === 1, api.getTimeline().clips.length);
+  if (document.querySelector('.projects')) window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await until(() => !document.querySelector('.projects'));
+  const before = (await ace.projectsList()).length;
+  await openCopy();
+  await until(() => !!sheet());
+  sheetButton('Don’t save')?.click();
+  await until(() => api.getTimeline().clips.length === 2, 8000);
+  const after = (await ace.projectsList()).length;
+  ok('Don’t save opens the other project and keeps nothing', api.getTimeline().clips.length === 2 && after === before, { clips: api.getTimeline().clips.length, added: after - before });
+
+  // New project asks too, and Save keeps the edit in Projects under the name given.
+  api.run!('newProject');
+  await until(() => api.getTimeline().clips.length === 0);
+  await sleep(300);
+  api.setTimeline(addClip(api.getTimeline(), newClip(b.path, b.durationUs, false)));
+  await sleep(300);
+  api.run!('newProject');
+  await until(() => !!sheet());
+  typeInto(sheet()!.querySelector<HTMLInputElement>('input[aria-label="Project name"]')!, `${name} kept`);
+  await sleep(100);
+  sheet()!.requestSubmit();
+  await until(() => !sheet() && api.getTimeline().clips.length === 0, 8000);
+  const kept = (await ace.projectsList()).find((p) => p.name === `${name} kept`);
+  ok('New project asks too, and Save keeps the edit in Projects with its name', !!kept && kept.clips === 1 && api.getTimeline().clips.length === 0, kept ? { clips: kept.clips } : null);
+  // (An empty edit just goes, with no question.)
+  api.run!('newProject');
+  await sleep(500);
+  ok('an empty edit doesn’t ask', !sheet());
+
   // Esc closes the page.
   api.run!('projects');
   await until(() => !!document.querySelector('.projects'));

@@ -202,6 +202,34 @@ export function NameSheet({ title, action, initial, onCancel, onSave }: { title:
   );
 }
 
+/**
+ * Before another project opens (or a new one starts) while this edit was never saved: save it
+ * with a name, throw it away, or stay.
+ */
+export function SaveFirstSheet({ initial, onSave, onDiscard, onCancel }: { initial: string; onSave: (name: string) => void; onDiscard: () => void; onCancel: () => void }) {
+  useEscape(onCancel);
+  const ref = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState(initial);
+  useEffect(() => { ref.current?.select(); }, []);
+  return (
+    <div className="modal-backdrop projects-sheet-backdrop">
+      <form className="modal" role="alertdialog" aria-label="Save this edit first" onSubmit={(e) => { e.preventDefault(); if (name.trim()) onSave(name.trim()); }}>
+        <h2>Save this edit first?</h2>
+        <p className="muted">It isn’t saved as a project yet. Name it to keep it in Projects. If you don’t save it, this edit is lost.</p>
+        <label className="name-field">
+          <span className="muted">Name</span>
+          <input ref={ref} autoFocus aria-label="Project name" value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+        <div className="modal-actions">
+          <button type="button" className="save-first-discard" onClick={onDiscard}>Don’t save</button>
+          <button type="button" onClick={onCancel}>Cancel</button>
+          <button type="submit" className="primary" disabled={!name.trim()}>Save</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 function useEscape(f: () => void) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); f(); } };

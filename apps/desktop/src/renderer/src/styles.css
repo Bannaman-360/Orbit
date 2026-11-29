@@ -770,6 +770,7 @@ button.project-thumb:hover:not(:disabled) { background-color: var(--group); filt
 .projects-empty b { color: var(--text); font-size: 1.1em; }
 .projects-sheet-backdrop { z-index: 760; }
 .name-field { display: flex; flex-direction: column; gap: 4px; }
+.save-first-discard { margin-right: auto; }
 .project-status { color: var(--muted); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Layout templates (Inspector ▸ Layout). */

@@ -12,7 +12,7 @@ import {
 } from '@ace/project';
 import { clipTrack } from '@ace/project';
 import { ace, baseName, type FoundMedia, type ProjectMeta, type UpdateState } from './api';
-import { NameSheet, ProjectsPage } from './Projects';
+import { NameSheet, ProjectsPage, SaveFirstSheet } from './Projects';
 import { AudioPlayer } from './audioEngine';
 import { hasTwoLenses, lensUi, matchClipLenses, setLensUi } from './lensMatching';
 import { cardOf, running, startCards, useCards } from './cardImport';
@@ -65,6 +65,9 @@ import { Dock, type PanelDef } from './ui/Dock';
 import { closePanel, openPanels } from './ui/dockModel';
 import { Icon } from './ui/Icon';
 import { getPrefs, isArranging, LAYOUTS, LEVELS, onNativeTheme, PANELS, platformMac, setArranging, setLevel as setExpLevel, setPrefs, undoPrefs, useArranging, usePrefs } from './ui/prefs';
+
+/** What to do with a never-saved edit before another project opens. */
+type SaveFirst = { kind: 'save'; name: string } | { kind: 'discard' } | { kind: 'cancel' };
 
 /** A media item as saved in the project, with what the user said about it. */
 export interface LibraryEntry { path: string; rating?: number; flag?: 'fav' | 'reject'; bin?: string; /** Bytes: finds the file again if it's renamed. */ size?: number }
@@ -1488,6 +1491,8 @@ export function App() {
   const projectName = projectPath ? baseName(projectPath).replace(/\.acproj$/i, '') : null;
   const [projectsOpen, setProjectsOpen] = useState(false);
   const [naming, setNaming] = useState(false);
+  /** Asking to save a never-saved edit before another project opens. */
+  const [saveFirst, setSaveFirst] = useState<null | { resolve: (c: SaveFirst) => void }>(null);
   const defaultProjectName = () => `Ride ${new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
   /** For the Projects page: a picture, how many clips and how long. */
   /** A picture that lasts: the media thumbnails are blob: addresses, gone when the app quits. */
@@ -1535,8 +1540,13 @@ export function App() {
       const p = projectRef.current;
       if (p) { if (saveText() !== lastSaved.current) await writeProject({ path: p }); return true; }
       if (isEmpty()) return true;
-      const where = await writeProject({ name: defaultProjectName() });
-      setNotice(`Your last edit was kept in Projects as “${baseName(where).replace(/\.acproj$/i, '')}”.`);
+      // Never saved: ask to save it with a name first (or throw it away, or stay).
+      const choice = await new Promise<SaveFirst>((resolve) => setSaveFirst({ resolve }));
+      setSaveFirst(null);
+      if (choice.kind === 'cancel') return false;
+      if (choice.kind === 'discard') return true;
+      const where = await writeProject({ name: choice.name });
+      flash(`Saved to Projects as “${baseName(where).replace(/\.acproj$/i, '')}”.`);
       return true;
     } catch (e) {
       setError(`Your edit couldn’t be saved, so it’s still open: ${e}`);
@@ -2763,6 +2773,7 @@ export function App() {
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {reportOpen && <ReportProblem onClose={() => setReportOpen(false)} />}
       {projectsOpen && <ProjectsPage current={projectPath} onOpen={(p) => void openProjectAt(p)} onNew={() => void newProject()} onOpenOther={() => void openProject()} onMoved={projectMoved} onClose={() => setProjectsOpen(false)} />}
+      {saveFirst && <SaveFirstSheet initial={defaultProjectName()} onSave={(name) => saveFirst.resolve({ kind: 'save', name })} onDiscard={() => saveFirst.resolve({ kind: 'discard' })} onCancel={() => saveFirst.resolve({ kind: 'cancel' })} />}
       {naming && <NameSheet title="Save project" action="Save" initial={defaultProjectName()} onCancel={() => setNaming(false)} onSave={(n) => void saveNamed(n)} />}
       {welcome && <Welcome name={appName} onClose={closeWelcome} onImport={run.import!} onCard={run.card!} onOpen={run.projects!} onTour={() => setTourOpen(true)} />}
       {tourOpen && <Tour onClose={() => setTourOpen(false)} />}

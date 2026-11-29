@@ -464,7 +464,15 @@ ipcMain.handle('selftest:metrics', async () => {
   const d = win!.webContents.debugger;
   if (!d.isAttached()) { d.attach('1.3'); await d.sendCommand('Performance.enable'); }
   const r = (await d.sendCommand('Performance.getMetrics')) as { metrics: { name: string; value: number }[] };
-  return Object.fromEntries(r.metrics.filter((m) => /Duration|Count|Nodes/.test(m.name)).map((m) => [m.name, m.value]));
+  const out: Record<string, number> = Object.fromEntries(r.metrics.filter((m) => /Duration|Count|Nodes/.test(m.name)).map((m) => [m.name, m.value]));
+  // Processor use of each kind of process since the last call (% of one core), and memory (MB).
+  for (const p of app.getAppMetrics()) {
+    const k = p.type === 'Tab' ? 'renderer' : p.type === 'GPU' ? 'gpu' : p.type === 'Browser' ? 'main' : 'other';
+    out[`cpu.${k}`] = (out[`cpu.${k}`] ?? 0) + p.cpu.percentCPUUsage;
+    out.cpu = (out.cpu ?? 0) + p.cpu.percentCPUUsage;
+    out.memMB = (out.memMB ?? 0) + p.memory.workingSetSize / 1024;
+  }
+  return out;
 });
 // Real mouse and key presses (proper hit-testing and pointer capture), for interface tests.
 ipcMain.handle('selftest:input', (_e, ev: Electron.MouseInputEvent | Electron.KeyboardInputEvent) => { if (SELFTEST) win!.webContents.sendInputEvent(ev); });

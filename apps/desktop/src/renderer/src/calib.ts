@@ -4,7 +4,6 @@ import { TrackDecoder } from '@ace/engine';
 import { calibrateLayout, type CalibrationResult, type RGBAImage } from '@ace/media360';
 import type { Media } from './media';
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function toRGBA(frame: VideoFrame): RGBAImage {
   const c = new OffscreenCanvas(frame.displayWidth, frame.displayHeight);
@@ -27,7 +26,7 @@ export async function framesAt(media: Media, us: number): Promise<{ frames: Vide
       decs.forEach((d) => d.close());
       throw new Error('Timed out waiting for frames');
     }
-    await sleep(5);
+    await Promise.race(decs.map((d) => d.nextFrame(20))); // (the next picture, not a fixed nap)
   }
 }
 

@@ -403,7 +403,8 @@ ipcMain.handle('media:relink', async (_e, wanted: Wanted[], folder?: string) => 
     dir = r.filePaths[0];
   }
   const found = await findImportable([dir]);
-  const candidates = await Promise.all([...found.video, ...found.audio].map(async (p) => ({ path: p, size: (await stat(p)).size })));
+  // (A file that can't be looked at, say it went while searching, is just left out.)
+  const candidates = (await Promise.all([...found.video, ...found.audio].map(async (p) => stat(p).then((s) => ({ path: p, size: s.size }), () => null)))).filter((c) => c !== null);
   const matches = matchMissing(wanted, candidates);
   allowRead(matches.map((m) => m.to));
   return { folder: path.basename(dir), matches };

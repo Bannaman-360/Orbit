@@ -120,7 +120,8 @@ export class ReverseCache {
         }
       });
     };
-    await Promise.all(media.tracks.map(async (track: VideoTrackInfo, i) => {
+    // (Settled, not all: when one lens fails, the other finishes before its pictures are let go of.)
+    const ends = await Promise.allSettled(media.tracks.map(async (track: VideoTrackInfo, i) => {
       const samples = track.samples;
       const from = samples.findIndex((x) => x.isSync && Math.abs(x.timestamp - s.key) < 500);
       if (from < 0) return;
@@ -129,23 +130,30 @@ export class ReverseCache {
       const d = new VideoDecoder({ output: (f) => take(i, f), error: () => {} });
       // (Stopped: what is queued is thrown away at once, so the decoder is free.)
       const halt = setInterval(() => { if (s.stop && d.state === 'configured') { d.reset(); clearInterval(halt); } }, 10);
-      d.configure(decoderConfig(track));
-      for (let j = from; j < to && !s.stop; j += 8) {
-        const batch = samples.slice(j, Math.min(to, j + 8));
-        const lo = Math.min(...batch.map((x) => x.offset)), hi = Math.max(...batch.map((x) => x.offset + x.size));
-        const data = await media.reader.read(lo, hi - lo);
-        if (s.stop || d.state !== 'configured') break;
-        for (const x of batch) d.decode(new EncodedVideoChunk({ type: x.isSync ? 'key' : 'delta', timestamp: x.timestamp, duration: x.duration, data: data.subarray(x.offset - lo, x.offset - lo + x.size) }));
-        // Don't run ahead of making the pictures small (the decoder has few frames to give).
-        while (d.decodeQueueSize > 4 && !s.stop) await new Promise((r) => setTimeout(r, 1));
-        await chain;
+      // (A read that fails, say the card was pulled out, still lets go of the decoder and the timer.)
+      try {
+        d.configure(decoderConfig(track));
+        for (let j = from; j < to && !s.stop; j += 8) {
+          const batch = samples.slice(j, Math.min(to, j + 8));
+          const lo = Math.min(...batch.map((x) => x.offset)), hi = Math.max(...batch.map((x) => x.offset + x.size));
+          const data = await media.reader.read(lo, hi - lo);
+          if (s.stop || d.state !== 'configured') break;
+          for (const x of batch) d.decode(new EncodedVideoChunk({ type: x.isSync ? 'key' : 'delta', timestamp: x.timestamp, duration: x.duration, data: data.subarray(x.offset - lo, x.offset - lo + x.size) }));
+          // Don't run ahead of making the pictures small (the decoder has few frames to give).
+          while (d.decodeQueueSize > 4 && !s.stop) await new Promise((r) => setTimeout(r, 1));
+          await chain;
+        }
+        if (!s.stop) await d.flush().catch(() => {});
+      } finally {
+        clearInterval(halt);
+        if (d.state !== 'closed') d.close();
       }
-      if (!s.stop) await d.flush().catch(() => {});
-      clearInterval(halt);
-      if (d.state !== 'closed') d.close();
     }));
-    await chain;
+    const late = await chain.then(() => null, (e: unknown) => ({ e }));
     for (const p of parts.values()) p.forEach((f) => f?.close());
+    const failed = ends.find((e) => e.status === 'rejected');
+    if (failed) throw failed.reason;
+    if (late) throw late.e;
   }
 
   /** How long making a stretch takes (ms), and how much video a stretch is (µs). */

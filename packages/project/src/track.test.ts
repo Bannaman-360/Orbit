@@ -42,7 +42,7 @@ describe('subject track', () => {
   });
 
   it('only drives pan/tilt, and leaves everything before the start alone', () => {
-    const tr = path((s) => [90, 10], 1, 3);
+    const tr = path(() => [90, 10], 1, 3);
     const look = { ...DEFAULT_LOOK, yaw: 0, pitch: 0, fov: 120 };
     expect(applyTrack(look, tr, 2 * S)).toMatchObject({ yaw: 90, pitch: 10, fov: 120 });
     // Nothing at all happens before the section, zoom included.
@@ -57,8 +57,8 @@ describe('subject track', () => {
 describe('auto zoom', () => {
   // Subject grows from 10° to 40° across and back over 4 s.
   const growing = (): ClipTrack => ({
-    ...path((s) => [0, 0]),
-    points: path((s) => [0, 0]).points.map((p) => ({ ...p, size: 10 + 30 * Math.sin((Math.PI * p.t) / (4 * S)) })),
+    ...path(() => [0, 0]),
+    points: path(() => [0, 0]).points.map((p) => ({ ...p, size: 10 + 30 * Math.sin((Math.PI * p.t) / (4 * S)) })),
     autoZoom: 1,
     subjectFrac: 0.3,
   });

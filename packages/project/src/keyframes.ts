@@ -1,6 +1,6 @@
 // Keyframed looks with per-segment easing.
 
-import { cleanCurve, easeInOut, evalCurve, type Bezier, type Curve, type Easing, type KeyGroup } from './curves';
+import { cleanCurve, evalCurve, type Bezier, type Curve, type Easing, type KeyGroup } from './curves';
 import { mixWheels } from './grading';
 import { IDENTITY_XF, NO_EFFECTS, type Effects, type Grade, type Look, type Transform } from './look';
 import { newId } from './id';

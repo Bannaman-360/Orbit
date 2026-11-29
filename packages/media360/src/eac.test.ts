@@ -10,7 +10,7 @@ import {
   toEquiAngular,
   validateLayout,
 } from './eac';
-import { type Vec3, dot, normalize, mulVec, quatToMat, rotationBetween } from './math';
+import { type Vec3, dot, normalize, mulVec, rotationBetween } from './math';
 
 
 const layout = goproMaxLayout(4096, 1344);

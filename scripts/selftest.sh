@@ -8,6 +8,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/apps/desktop"
 OUT="$ROOT/selftest-out"
+mkdir -p "$OUT"
 export PATH="$HOME/.local/share/fnm:$PATH"
 eval "$(fnm env)" >/dev/null 2>&1 || true
 
@@ -26,7 +27,7 @@ if stale; then
   touch "$stamp"
 fi
 
-mkdir -p "$OUT"; rc=0
+rc=0
 for m in "${modes[@]}"; do
   t=420; [ "$m" = rider ] && t=560; [ "$m" = long ] && t=600
   rm -f "$OUT/report.json"

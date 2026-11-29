@@ -193,25 +193,6 @@ async function designSheet(ok: (n: string, pass: boolean, info?: unknown) => voi
   empty = [];
 }
 
-/** Every dip below 0.8 G (lightly smoothed): how low, how long, and the spike after it. */
-function dipsOf(tm: any) {
-  const t: Float64Array = tm.aT, g: Float64Array = tm.rawG, n = t.length;
-  const rate = (n - 1) / ((t[n - 1]! - t[0]!) / 1e6), r = Math.max(0, Math.round(rate * 0.02));
-  const v = Array.from(g, (_, i) => { let a = 0, c = 0; for (let k = Math.max(0, i - r); k <= Math.min(n - 1, i + r); k++) { a += g[k]!; c++; } return a / c; });
-  const out: string[] = [];
-  for (let i = 1; i < n; i++) {
-    if (v[i]! < 0.8 && v[i - 1]! >= 0.8) {
-      let j = i, lo = 9, b6 = 0, b4 = 0;
-      while (j < n && v[j]! < 0.8) { lo = Math.min(lo, v[j]!); if (v[j]! < 0.6) b6++; if (v[j]! < 0.4) b4++; j++; }
-      const ms = (t[Math.min(j, n - 1)]! - t[i]!) / 1000;
-      if (ms < 100) continue;
-      let pk = 0; for (let k = j; k < n && t[k]! - t[Math.min(j, n - 1)]! < 300_000; k++) pk = Math.max(pk, v[k]!);
-      out.push(`${(t[i]! / 1e6).toFixed(2)}s ${Math.round(ms)}ms min${lo.toFixed(2)} <.6:${Math.round(b6 / rate * 1000)} <.4:${Math.round(b4 / rate * 1000)} pk${pk.toFixed(1)}`);
-    }
-  }
-  return out;
-}
-
 /** Airtime on the real recordings: what the accelerometer reads, and the jumps found. */
 export async function airtimeCheck(api: EditorApi) {
   const out: Record<string, unknown> = {};

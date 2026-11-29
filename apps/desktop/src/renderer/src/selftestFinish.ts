@@ -4,7 +4,7 @@
 // preview and the export agree; grading keeps up with 4K playback.
 
 import {
-  addClip, emptyTimeline, newClip, newMask, NEUTRAL_WHEELS, NO_EFFECTS, NEUTRAL_CURVES, DEFAULT_QUALIFIER, qualifierMatte, rgbToHsv, TRANSITIONS, transitionLook, updateClip,
+  addClip, emptyTimeline, newClip, newMask, NEUTRAL_WHEELS, NO_EFFECTS, NEUTRAL_CURVES, DEFAULT_QUALIFIER, qualifierMatte, rgbToHsv, TRANSITIONS, transitionLook,
   type Mask, type Qualifier, type Timeline, type TimelineClip, type TransitionKind, type Wheels,
 } from '@ace/project';
 import { quatToMat, mulMat, transpose, ReframeRenderer, ScopeRenderer, type Mat3 } from '@ace/media360';

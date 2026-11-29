@@ -12,6 +12,7 @@ import type { ClipTrack } from './track';
 import type { Enhance } from './enhance';
 import type { LensLook } from './lensLook';
 import { fixMasks, type Mask } from './masks';
+import { newId } from './id';
 import type { Sequence } from './compound';
 import type { MulticamGroup } from './multicam';
 import { cleanSound, type SoundFx } from './sound';
@@ -239,7 +240,6 @@ export interface Timeline {
 
 export const MIN_CLIP_US = 100_000;
 
-import { newId } from './id';
 export { newId };
 
 export const emptyTimeline = (): Timeline => ({ version: TIMELINE_VERSION, clips: [], audio: [], framing: '16:9', lutPath: null, overlays: [], markers: [], tracks: [], connected: [] });

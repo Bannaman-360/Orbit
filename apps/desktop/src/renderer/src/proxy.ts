@@ -90,12 +90,12 @@ async function build(m: Media, l: PreviewLevel, file: string, signal: AbortSigna
   const ctxs = special ? [] : canvases.map((c) => c.getContext('2d')!);
   const sources = canvases.map((c) => new CanvasSource(c, { codec, bitrate: QUALITY_MEDIUM, keyFrameInterval: KEYFRAME_S }));
   for (const s of sources) output.addVideoTrack(s, { frameRate: m.fps });
-  await output.start();
   const decs = m.tracks.map((t) => new TrackDecoder(m.reader, t));
   const times = m.tracks[0]!.samples.map((s) => s.timestamp).sort((a, b) => a - b);
   const frameS = 1 / m.fps;
   decs.forEach((d) => { d.maxAhead = 6; d.seek(times[0] ?? 0); });
   try {
+    await output.start();
     for (let i = 0; i < times.length; i++) {
       if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
       const t = times[i]!;
@@ -181,7 +181,9 @@ export function forgetProxies() {
 export function ensureProxies(media: Media[]) {
   if (level === 1) return;
   for (const m of media) {
-    if (opened.has(key(m.path, level)) || queue.includes(m) || runningPath === m.path) continue;
+    // (A build that was just stopped, for another level or for cleared copies, doesn't count.)
+    const building = runningPath === m.path && running && !running.signal.aborted;
+    if (opened.has(key(m.path, level)) || queue.includes(m) || building) continue;
     queue.push(m);
   }
   void runQueue();

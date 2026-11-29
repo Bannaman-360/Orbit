@@ -60,10 +60,12 @@ async function decodeKey(track: VideoTrackInfo, reader: ReturnType<typeof previe
   const s = track.samples.find((x) => x.isSync && x.timestamp === at) ?? track.samples.find((x) => x.isSync)!;
   const data = await reader.read(s.offset, s.size);
   return new Promise<VideoFrame>((resolve, reject) => {
-    const d = new VideoDecoder({ output: (f) => { resolve(f); }, error: reject });
+    const done = () => { if (d.state !== 'closed') d.close(); };
+    const d = new VideoDecoder({ output: (f) => { resolve(f); }, error: (e) => { reject(e); done(); } });
     d.configure(decoderConfig(track));
     d.decode(new EncodedVideoChunk({ type: 'key', timestamp: s.timestamp, duration: s.duration, data }));
-    void d.flush().then(() => d.close(), reject);
+    // (A picture that decodes to nothing must not hold up every other clip's strip for good.)
+    void d.flush().then(() => { reject(new Error('No picture')); done(); }, (e) => { reject(e); done(); });
   });
 }
 
@@ -80,8 +82,10 @@ async function work() {
       wanted.delete(k);
       if (pictures.has(k)) continue;
       const src = previewSource(w.media);
-      const frames = await Promise.all(src.tracks.map((t) => decodeKey(t, src.reader, keyframeAt(src.tracks[0]!, w.key)))).catch(() => null);
-      if (!frames) continue;
+      const got = await Promise.allSettled(src.tracks.map((t) => decodeKey(t, src.reader, keyframeAt(src.tracks[0]!, w.key))));
+      const frames = got.flatMap((g) => (g.status === 'fulfilled' ? [g.value] : []));
+      // (One lens failed: the other's picture is let go of.)
+      if (frames.length < got.length) { frames.forEach((f) => f.close()); continue; }
       try {
         r.setLayout(src.layout);
         r.resetHistory();

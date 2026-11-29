@@ -283,6 +283,16 @@ export async function exportTimeline(tlIn: Timeline, opts: ExportOptions, onProg
   const layout: YuvLayout | null = deepKind === 'prores' ? 'p210le' : deepKind ? 'p010le' : null;
 
   const comp = await Compositor.create(width, height, tl.lutPath, true, layout);
+  // (Let go of on every way out, including a cancel while clips are still being prepared.)
+  try {
+    return await exportWith(tl, opts, comp, { width, height, total, deepKind, codec, layout }, onProgress, signal);
+  } finally {
+    comp.destroy();
+  }
+}
+
+async function exportWith(tl: Timeline, opts: ExportOptions, comp: Compositor, o: { width: number; height: number; total: number; deepKind: 'hevc10' | 'prores' | null; codec: 'avc' | 'hevc'; layout: YuvLayout | null }, onProgress: (p: ExportProgress) => void, signal: AbortSignal): Promise<ExportResult> {
+  const { width, height, total, deepKind, codec, layout } = o;
 
   // Smooth slow motion and sharper pictures: made first where they aren't yet.
   const wanting = [...tl.clips, ...tl.connected].filter((c) => enhanceOn(c.enhance) && copyState(c).state !== 'ready');
@@ -330,9 +340,8 @@ export async function exportTimeline(tlIn: Timeline, opts: ExportOptions, onProg
     audio = new AudioBufferSource({ codec: ac, bitrate: QUALITY_HIGH });
     output.addAudioTrack(audio);
   }
-  await output.start();
-
   try {
+    await output.start();
     await renderFrames(tl, opts, comp, total, onProgress, signal, async (T, step) => {
       inFlight.push(await comp.sample(T / 1e6, step / 1e6));
       if (inFlight.length > 2) await handOver();
@@ -349,10 +358,8 @@ export async function exportTimeline(tlIn: Timeline, opts: ExportOptions, onProg
     return { sound };
   } catch (e) {
     await output.cancel().catch(() => {});
-    await ace.closeFile(opts.path).catch(() => {});
+    await ace.discardFile(opts.path).catch(() => {});
     throw e;
-  } finally {
-    comp.destroy();
   }
 }
 
@@ -375,8 +382,6 @@ async function exportDeep(tl: Timeline, opts: ExportOptions, kind: 'hevc10' | 'p
   } catch (e) {
     await ace.encoderCancel(id).catch(() => {});
     throw e;
-  } finally {
-    comp.destroy();
   }
 }
 

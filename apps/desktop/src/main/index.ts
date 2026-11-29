@@ -292,6 +292,13 @@ ipcMain.handle('file:close', async (_e, p: string) => {
   writeHandles.delete(p);
   readable.add(path.resolve(p));
 });
+/** A cancelled or failed export: the half-written file goes, so no broken video is left behind. */
+ipcMain.handle('file:discard', async (_e, p: string) => {
+  if (!canWrite(p)) throw new Error('File access denied');
+  await writeHandles.get(p)?.close();
+  writeHandles.delete(p);
+  await unlink(p).catch(() => {});
+});
 
 /** Lets go of a file opened for reading (a file kept open would stop its card from being ejected). */
 ipcMain.handle('file:release', async (_e, p: string) => {

@@ -1,7 +1,7 @@
 // Matching the two lenses of a 360 clip: reads the strip both of them see.
 
 import { useSyncExternalStore } from 'react';
-import { matchLenses, ReframeRenderer, type LensMatch, type LensSample, type Rgb } from '@ace/media360';
+import { matchLenses, ReframeRenderer, tileOverlap, type LensMatch, type LensSample, type Rgb } from '@ace/media360';
 import type { TimelineClip } from '@ace/project';
 import { framesAt } from './calib';
 import { inputFor } from './color';
@@ -33,7 +33,7 @@ export async function lensSamples(media: Media, clip: Pick<TimelineClip, 'inputC
         r.present({ blendFrames: 1, bypass: true });
         const bmp = await createImageBitmap(cv);
         for (const tile of L.tiles.filter((q) => q.stream === s && q.gap)) {
-          const cut = tile.x + (tile.size + tile.gap!) / 2, over = Math.round((tile.gap! * 63) / 32), span = over * 2;
+          const cut = tile.x + (tile.size + tile.gap!) / 2, over = Math.round(tileOverlap(tile)), span = over * 2;
           const c = new OffscreenCanvas(span, H), x = c.getContext('2d', { willReadFrequently: true })!;
           x.drawImage(bmp, cut - over, 0, span, H, 0, 0, span, H);
           const d = x.getImageData(0, 0, span, H).data;

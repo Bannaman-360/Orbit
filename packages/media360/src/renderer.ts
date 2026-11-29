@@ -7,7 +7,7 @@
 // Keeping these separate is what makes motion blur work: each source frame is
 // reframed once, and the final image averages consecutive frames like a long shutter.
 
-import type { EacLayout } from './eac';
+import { tileOverlap, type EacLayout } from './eac';
 import { lensUniforms, type LensPair } from './lensMatch';
 import { highRange, inputUniforms, type InputColor } from './inputColor';
 import { type Mat3, IDENTITY } from './math';
@@ -344,7 +344,7 @@ export class ReframeRenderer {
       data.set([input.outputLens === 'source' ? (mode === '360' ? 2 : 1) : 0, reachX(l, input.view.fov / 2), turns, pic], 32);
     } else { data.set([input.pan?.x ?? 0, input.pan?.y ?? 0, 0, 0], 28); data.set([0, 1, turns, upright], 32); }
     layout?.tiles.forEach((t, i) => {
-      data.set([...t.center, t.stream, ...t.right, 0, ...t.down, 0, t.x, t.y, t.size, t.gap ?? 0], 56 + i * 16);
+      data.set([...t.center, t.stream, ...t.right, tileOverlap(t), ...t.down, 0, t.x, t.y, t.size, t.gap ?? 0], 56 + i * 16);
     });
     data.set(inputUniforms(input.input, this.pushes++ % 997), 56 + 96 + 108);
     data.set(lensUniforms(this.lenses), 56 + 96 + 108 + 12);

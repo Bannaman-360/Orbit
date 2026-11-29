@@ -4,6 +4,7 @@ import {
   fromEquiAngular,
   goproMaxLayout,
   streamToDirection,
+  tileOverlap,
   tilePixel,
   tileWidth,
   toEquiAngular,
@@ -117,3 +118,26 @@ describe('GoPro Max layout', () => {
   });
 });
 
+
+describe('GoPro Max 2 8K layout (5888 × 1920)', () => {
+  const big = goproMaxLayout(5888, 1920);
+  it('has 64px strips and the measured 64.5px of shared picture', () => {
+    expect(big.tiles.map((t) => t.gap)).toEqual([64, 0, 64, 64, 0, 64]);
+    expect(tileOverlap(big.tiles[0]!)).toBeCloseTo(64.5, 6);
+    // Each half shows its 45° in about 960 pixels, its share of the 1920 face.
+    expect(tilePixel(big.tiles[0]!, -1e-12, 0)[0]).toBeCloseTo(959.75, 6);
+    expect(tilePixel(big.tiles[0]!, 1e-12, 0)[0]).toBeCloseTo(1024.25, 6);
+  });
+  it('keeps the 5.6K figure, and scales both for half-size preview copies', () => {
+    expect(tileOverlap(goproMaxLayout(4096, 1344).tiles[0]!)).toBeCloseTo(63, 6);
+    expect(tileOverlap(goproMaxLayout(2048, 672).tiles[0]!)).toBeCloseTo(31.5, 6);
+    expect(tileOverlap(goproMaxLayout(2944, 960).tiles[0]!)).toBeCloseTo(32.25, 6);
+  });
+  it('round-trips directions through the split faces', () => {
+    for (const d of [[-1, 0.2, 0.01], [-1, -0.3, -0.02], [1, 0.1, 0.03], [0.02, -1, 0.4], [-0.01, 1, -0.2]] as Vec3[]) {
+      const s = directionToStream(big, d), back = streamToDirection(big, s.stream, s.x, s.y)!;
+      const n = Math.hypot(...d);
+      back.forEach((v, i) => expect(v).toBeCloseTo(d[i]! / n, 5));
+    }
+  });
+});

@@ -7,7 +7,7 @@ import { LENS_WGSL } from './lensMatch';
 export const REFRAME_WGSL = /* wgsl */ `
 struct Tile {
   center : vec4f, // xyz = axis, w = stream index
-  right  : vec4f, // xyz = axis
+  right  : vec4f, // xyz = axis, w = picture the halves of a split face share (pixels, see eac.ts)
   down   : vec4f, // xyz = axis
   rect   : vec4f, // x, y, size (pixels), lens-overlap gap in the middle (pixels, 0 = whole face)
 };
@@ -131,8 +131,8 @@ fn sampleSphere(dirIn : vec3f) -> vec4f {
     return vec4f(fromLens(stream, vec2f(px, py) / u.stream.xy, isBack), select(0.0, 1.0, isBack));
   }
   // Split face: two halves, one per lens. Each shows its 45° in about (size − gap) / 2 pixels
-  // and carries on for about gap pixels past the midline; crossfade between them there (see eac.ts).
-  let half = size * 0.5 - gap * 31.0 / 64.0;
+  // and carries on for half the shared picture past the midline; crossfade between them there (see eac.ts).
+  let half = (size + gap) * 0.5 - t.right.w * 0.5;
   let mid = t.rect.x + (size + gap) * 0.5;
   let xl = clamp(t.rect.x + (es + 1.0) * half, t.rect.x + 0.5, mid - 0.5);
   let xr = clamp(t.rect.x + size + gap - half + es * half, mid + 0.5, t.rect.x + size + gap - 0.5);

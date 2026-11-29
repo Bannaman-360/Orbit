@@ -300,6 +300,11 @@ ipcMain.handle('file:discard', async (_e, p: string) => {
   await unlink(p).catch(() => {});
 });
 
+/** Closes files kept open inside a folder that is about to be emptied (Windows can't delete open files). */
+async function releaseInside(dir: string) {
+  for (const [p, h] of [...handles]) if (inside(p, dir)) { handles.delete(p); await h.close().catch(() => {}); }
+}
+
 /** Lets go of a file opened for reading (a file kept open would stop its card from being ejected). */
 ipcMain.handle('file:release', async (_e, p: string) => {
   const h = handles.get(p);
@@ -392,7 +397,7 @@ ipcMain.handle('aicopy:usage', async () => {
   for (const n of names) bytes += (await stat(path.join(aiCopyDir(), n)).catch(() => ({ size: 0 }))).size;
   return { files: names.length, bytes };
 });
-ipcMain.handle('aicopy:clear', async () => { await rm(aiCopyDir(), { recursive: true, force: true }); });
+ipcMain.handle('aicopy:clear', async () => { await releaseInside(aiCopyDir()); await rm(aiCopyDir(), { recursive: true, force: true }); });
 
 // --- Relink: find where missing files went --------------------------------------------
 ipcMain.handle('media:relink', async (_e, wanted: Wanted[], folder?: string) => {
@@ -418,6 +423,7 @@ ipcMain.handle('proxy:usage', async () => {
   return { files: files.filter((f) => f.endsWith('.mp4')).length, bytes };
 });
 ipcMain.handle('proxy:clear', async () => {
+  await releaseInside(proxyDir());
   const files = await readdir(proxyDir()).catch(() => [] as string[]);
   for (const f of files) if (/^[0-9a-f]{20}-\d+\.mp4(\.part)?$/.test(f)) await unlink(path.join(proxyDir(), f)).catch(() => {});
 });

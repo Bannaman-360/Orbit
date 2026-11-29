@@ -10,5 +10,6 @@ export * from './mosse';
 export * from './sourceLens';
 export * from './inputColor';
 export * from './lensMatch';
+export * from './seamColor';
 export * from './scopes';
 export * from './flow';

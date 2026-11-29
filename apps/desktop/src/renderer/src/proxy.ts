@@ -68,6 +68,8 @@ async function openProxy(m: Media, file: string, l: PreviewLevel): Promise<Previ
   const tracks = pair ?? info.videoTracks.slice(0, 1);
   if (!tracks.length) throw new Error('Proxy has no video');
   const src: PreviewSource = { level: l, reader, tracks, layout: pair ? goproMaxLayout(pair[0].width, pair[0].height) : m.layout?.equirect ? equirectLayout(tracks[0]!.width, tracks[0]!.height) : null };
+  // (The proxy holds the same pictures, so the colour where the lenses meet is the original's.)
+  if (pair && src.layout) Object.defineProperty(src.layout, 'seamColor', { get: () => m.layout?.seamColor });
   opened.set(key(m.path, l), src);
   return src;
 }

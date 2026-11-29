@@ -50,6 +50,8 @@ export interface EacLayout {
   tiles: Tile[];
   /** One stream holding the whole sphere as a stitched latitude / longitude picture (no tiles). */
   equirect?: boolean;
+  /** How the lenses' colour differs along the seam, once measured (see seamColor.ts). */
+  seamColor?: Float32Array | null;
 }
 
 /** A stitched 360 picture: longitude across (front in the middle), latitude down. */

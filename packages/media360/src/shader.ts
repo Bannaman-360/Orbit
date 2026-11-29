@@ -3,6 +3,7 @@
 
 import { INPUT_WGSL } from './inputColor';
 import { LENS_WGSL } from './lensMatch';
+import { SEAM_BINS, SEAM_WGSL } from './seamColor';
 
 export const REFRAME_WGSL = /* wgsl */ `
 struct Tile {
@@ -28,6 +29,7 @@ struct Uniforms {
   col2 : vec4f, // output gamma, dither, noise seed
   lensF0 : vec4f, lensF1 : vec4f, // front lens: brightness, contrast, veil, saturation | warmth, tint, on (see lensMatch.ts)
   lensB0 : vec4f, lensB1 : vec4f, // back lens
+  seam : array<vec4f, ${SEAM_BINS}>, // colour where the lenses meet: back ÷ front (log), on (see seamColor.ts)
 };
 
 @group(0) @binding(0) var samp : sampler;
@@ -89,6 +91,7 @@ fn sampleStreams(stream : f32, uv : vec2f) -> vec4f {
 }
 
 ${LENS_WGSL}
+${SEAM_WGSL}
 // A stitched 360 picture: longitude across, latitude down, wrapping round at the back.
 fn sampleEquirect(dir : vec3f) -> vec4f {
   let lon = atan2(dir.x, dir.z);
@@ -128,7 +131,7 @@ fn sampleSphere(dirIn : vec3f) -> vec4f {
   if (gap < 0.5) {
     let px = clamp(t.rect.x + (es + 1.0) * 0.5 * size, t.rect.x + 0.5, t.rect.x + size - 0.5);
     let isBack = t.center.z < 0.0;
-    return vec4f(fromLens(stream, vec2f(px, py) / u.stream.xy, isBack), select(0.0, 1.0, isBack));
+    return vec4f(fromLens(stream, vec2f(px, py) / u.stream.xy, isBack, vec3f(1.0)), select(0.0, 1.0, isBack));
   }
   // Split face: two halves, one per lens. Each shows its 45° in about (size − gap) / 2 pixels
   // and carries on for half the shared picture past the midline; crossfade between them there (see eac.ts).
@@ -140,8 +143,8 @@ fn sampleSphere(dirIn : vec3f) -> vec4f {
   let w = smoothstep(-band, band, es);
   // The half towards the front (+z) is the front lens's.
   let rightFront = t.right.z > 0.0;
-  let a = fromLens(stream, vec2f(xl, py) / u.stream.xy, rightFront);
-  let b = fromLens(stream, vec2f(xr, py) / u.stream.xy, !rightFront);
+  let a = fromLens(stream, vec2f(xl, py) / u.stream.xy, rightFront, seamGain(dir, rightFront));
+  let b = fromLens(stream, vec2f(xr, py) / u.stream.xy, !rightFront, seamGain(dir, !rightFront));
   return vec4f(mix(a, b, w), select(w, 1.0 - w, rightFront));
 }
 

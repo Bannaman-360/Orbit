@@ -24,6 +24,7 @@ import { alignToFrames, cameraInfo, hilightTags, parseKlv, joinOrientation, smoo
 import { ace, baseName, ipcReader } from './api';
 import { measureBrowser, mediaColor, type MediaColor } from './color';
 import { loadPictureMotion } from './flowStab';
+import { seamColorReady } from './lensSeam';
 
 export interface Media {
   path: string;
@@ -243,6 +244,8 @@ async function loadMedia(path: string): Promise<Media> {
   await measureBrowser();
   m.thumbnail = await makeThumbnail(m, (f) => { m.color = mediaColor(f, t0); }).catch(() => undefined);
   ready.set(path, m);
+  // How the lenses' colour differs where they meet: measured in the background.
+  void seamColorReady(m);
   return m;
 }
 

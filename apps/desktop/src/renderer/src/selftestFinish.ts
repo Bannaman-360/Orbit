@@ -19,9 +19,9 @@ import { compositeLayers, type CompLayer } from './overlayRender';
 import type { EditorApi } from './selftest';
 import { shakingClip } from './selftestFlat';
 import type { LayerFrame } from './timelinePlayer';
+import { sleep } from './sleep';
 
 const S = 1e6, DEG = 180 / Math.PI;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $$ = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
 
 interface Pic { w: number; h: number; d: Uint8ClampedArray }

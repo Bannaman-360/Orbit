@@ -6,8 +6,8 @@ import { cardState, running, setOption } from './cardImport';
 import { getMedia } from './media';
 import { defaultPrefs, setPrefs } from './ui/prefs';
 import type { EditorApi } from './selftest';
+import { sleep } from './sleep';
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $ = (q: string) => document.querySelector<HTMLElement>(q);
 const $$ = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
 const button = (text: RegExp) => $$('.modal.import button').find((b) => text.test(b.textContent ?? '')) as HTMLButtonElement | undefined;

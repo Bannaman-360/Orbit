@@ -14,9 +14,9 @@ import { seamColorReady } from './lensSeam';
 import { getMedia, type Media } from './media';
 import { RIDER_TRUTH, riderTruthAt, type EditorApi } from './selftest';
 import { trackSubject } from './tracker';
+import { sleep } from './sleep';
 
 const S = 1_000_000, RAD = Math.PI / 180;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const look = (o: Partial<Look>): Look => ({ ...DEFAULT_LOOK, ...o });
 const dirOf = (yaw: number, pitch: number): Vec3 => [Math.cos(pitch * RAD) * Math.sin(yaw * RAD), Math.sin(pitch * RAD), Math.cos(pitch * RAD) * Math.cos(yaw * RAD)];
 const anglesOf = (d: Vec3) => ({ yaw: Math.atan2(d[0], d[2]) / RAD, pitch: Math.asin(Math.max(-1, Math.min(1, d[1]))) / RAD });

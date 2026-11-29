@@ -6,9 +6,9 @@ import { getMedia } from './media';
 import { setPreviewLevel } from './proxy';
 import { TimelinePlayer } from './timelinePlayer';
 import type { EditorApi } from './selftest';
+import { sleep } from './sleep';
 
 const S = 1e6;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function scrubBackCheck(api: EditorApi) {
   const out: Record<string, unknown> = {};

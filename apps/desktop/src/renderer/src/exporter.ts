@@ -22,6 +22,7 @@ import type { LayerFrame } from './timelinePlayer';
 import { YuvReader, type YuvLayout } from './deepExport';
 import { applyMasks } from './masksRender';
 import { reframeForExport } from './exportReframe';
+import { sleep } from './sleep';
 
 /** Mask coverage pixels across in exports (the preview uses fewer). */
 const MASK_WIDTH = 1024;
@@ -66,7 +67,6 @@ export function outputSize(framing: string, res: Resolution): { width: number; h
   return a >= 1 ? { width: even(res * a), height: res } : { width: res, height: even(res / a) };
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function loadLut(r: ReframeRenderer, path: string | null) {
   if (!path) return r.setLut(null);

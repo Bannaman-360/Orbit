@@ -7,8 +7,8 @@ import { getMedia } from './media';
 import type { EditorApi } from './selftest';
 import { groupsOf, groupWith, openPanels } from './ui/dockModel';
 import { BUILTIN_THEMES, defaultPrefs, getPrefs, sectionList, setPrefs, setTheme } from './ui/prefs';
+import { sleep } from './sleep';
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const S = 1_000_000;
 type Pt = { x: number; y: number };
 const $ = (s: string) => document.querySelector<HTMLElement>(s);

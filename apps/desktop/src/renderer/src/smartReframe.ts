@@ -16,10 +16,10 @@ import type { Shift } from './background';
 import { interestBetween, N } from './interest';
 import { clipLens, clipViewToWorld, ownLookAt } from './frameRender';
 import type { Media } from './media';
+import { sleep } from './sleep';
 
 /** Pictures analysed per second, and their size (square, the picture squeezed in). */
 const RATE = 10;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export type ReframeHow = 'motion' | 'heading' | 'gps' | 'camera' | 'tracked' | 'whole' | 'still';
 export interface ReframeResult {

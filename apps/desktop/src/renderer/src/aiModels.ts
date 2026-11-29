@@ -37,8 +37,6 @@ export function useModels(): ModelState[] {
   return states;
 }
 
-export const modelState = (id: string) => states.find((s) => s.id === id);
-
 /** Makes sure a model is on this computer, downloading it if needed. Throws with a plain message. */
 export async function ensureModel(id: string): Promise<void> {
   hookProgress();

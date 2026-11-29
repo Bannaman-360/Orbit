@@ -15,9 +15,9 @@ import { getMedia, type Media } from './media';
 import { previewSource, proxiesIdle, setPreviewLevel } from './proxy';
 import { defaultPrefs, setPrefs } from './ui/prefs';
 import type { EditorApi } from './selftest';
+import { sleep } from './sleep';
 
 const S = 1_000_000;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const W = 4096, H = 1344;
 
 /** Re-records a moment of a real 360 clip, with or without fog on the back lens. */

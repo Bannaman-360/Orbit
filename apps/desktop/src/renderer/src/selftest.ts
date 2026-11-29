@@ -63,6 +63,7 @@ import { defaultPrefs, setPrefs } from './ui/prefs';
 import { DEFAULT_THEME } from './ui/theme';
 import { previewSource, proxiesIdle, proxyErrors, setPreviewLevel } from './proxy';
 import type { TickResult, TimelinePlayer } from './timelinePlayer';
+import { sleep } from './sleep';
 
 export interface EditorApi {
   importPaths(paths: string[]): Promise<unknown>;
@@ -89,7 +90,6 @@ export interface EditorApi {
   crashForTest?: () => void;
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const S = 1_000_000;
 
 async function settle(api: EditorApi, renders = 4, timeoutMs = 10_000) {

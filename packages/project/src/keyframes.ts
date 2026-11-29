@@ -3,6 +3,7 @@
 import { cleanCurve, easeInOut, evalCurve, type Bezier, type Curve, type Easing, type KeyGroup } from './curves';
 import { mixWheels } from './grading';
 import { IDENTITY_XF, NO_EFFECTS, type Effects, type Grade, type Look, type Transform } from './look';
+import { newId } from './id';
 
 export type { Easing } from './curves';
 export { easeInOut } from './curves';
@@ -102,14 +103,12 @@ export function lookAt(keys: Keyframe[], base: Look, t: number): Look {
   return mixLook(a.look, b.look, keyFractions(a, (t - a.t) / (b.t - a.t)));
 }
 
-let counter = 0;
-const newId = () => `k${Date.now().toString(36)}${(counter++).toString(36)}`;
 
 /** Adds a keyframe at t, or replaces the one within `snapUs` of it. */
 export function setKeyframe(keys: Keyframe[], t: number, look: Look, snapUs = 20_000, easing: Easing = 'smooth'): Keyframe[] {
   const existing = keys.find((k) => Math.abs(k.t - t) <= snapUs);
   if (existing) return sortKeys(keys.map((k) => (k === existing ? { ...k, look } : k)));
-  return sortKeys([...keys, { id: newId(), t, look, easing }]);
+  return sortKeys([...keys, { id: newId('k'), t, look, easing }]);
 }
 
 export function keyframeNear(keys: Keyframe[], t: number, snapUs = 20_000): Keyframe | undefined {

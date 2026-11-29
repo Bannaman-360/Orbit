@@ -7,9 +7,9 @@ import { TelemetrySeries } from '@ace/telemetry';
 import { drawOverlays, gaugeReading } from './overlayRender';
 import { prepareSoundLevels, soundLevelsInfo } from './soundLevels';
 import type { EditorApi } from './selftest';
+import { sleep } from './sleep';
 
 const S = 1e6;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Draws the timeline's overlays at T into a fresh canvas. */
 function draw(tl: Timeline, T: number, W = 1280, H = 720) {

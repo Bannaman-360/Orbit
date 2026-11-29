@@ -4,8 +4,7 @@
 import { sharedDevice } from '@ace/media360';
 import { ace } from './api';
 import type { EditorApi } from './selftest';
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+import { sleep } from './sleep';
 
 export async function reportCheck(api: EditorApi) {
   const out: Record<string, unknown> = {};

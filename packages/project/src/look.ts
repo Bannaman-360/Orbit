@@ -56,8 +56,6 @@ export interface Effects {
 
 export const NO_EFFECTS: Effects = { grain: 0, glow: 0, chroma: 0, zoomBlur: 0, leak: 0, bars: 0, bloom: 0, halation: 0, vhs: 0, shake: 0, rgbSplit: 0 };
 /** Effects added in milestone 4 (the shader only includes their code when one is used). */
-export const FX2_KEYS: (keyof Effects)[] = ['bloom', 'halation', 'vhs', 'shake', 'rgbSplit'];
-
 /**
  * Where a clip sits in the frame (picture-in-picture, split screen). Fractions of the output
  * frame; a missing transform is the whole frame. Keyframed with the rest of the look.

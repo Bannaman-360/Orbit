@@ -22,11 +22,6 @@ export const MAX_ANGLES = 4;
 
 export const groupOf = (tl: Timeline, c: TimelineClip) => (c.multicam ? tl.multicams?.find((g) => g.id === c.multicam!.group) : undefined);
 
-/** The group clock's span where any angle has pictures. */
-export function groupSpan(g: MulticamGroup): { start: number; end: number } {
-  return { start: Math.min(...g.angles.map((a) => a.offsetUs)), end: Math.max(...g.angles.map((a) => a.offsetUs + a.durationUs)) };
-}
-
 /**
  * Adds a group and puts it on the main row as one clip of the first angle (over the part of the
  * clock that angle covers). Offsets are moved so the earliest angle starts at 0.

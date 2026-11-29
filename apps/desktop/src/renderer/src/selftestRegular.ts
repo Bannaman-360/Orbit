@@ -10,9 +10,9 @@ import { shownXf } from './frameRender';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
 import type { LayerFrame } from './timelinePlayer';
+import { sleep } from './sleep';
 
 const S = 1e6;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function settle(api: EditorApi, renders = 6) {
   const deadline = performance.now() + 8000;

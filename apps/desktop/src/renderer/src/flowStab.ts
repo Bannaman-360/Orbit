@@ -8,6 +8,7 @@ import { matToQuat, mulMat, quatToMat, rotZ, transpose, type Mat3 } from '@ace/m
 import { Stabilizer, type OrientationData } from '@ace/telemetry';
 import { ace } from './api';
 import type { Media } from './media';
+import { sleep } from './sleep';
 
 /** Width the frames are analysed at. */
 const ANALYSIS_W = 480;
@@ -20,7 +21,6 @@ export interface FlowSegment { t: number[]; q: number[] }
 interface FlowFile { version: number; segments: FlowSegment[] }
 
 const segments = new Map<string, FlowSegment[]>();
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Whether a clip can be stabilised from its picture: a regular clip without the camera's motion data. */
 export const canAnalyse = (m: Media | null | undefined): m is Media => !!m && !!m.lens && !m.is360 && (!m.stabilizer.hasOrientation || motionFromPicture(m));

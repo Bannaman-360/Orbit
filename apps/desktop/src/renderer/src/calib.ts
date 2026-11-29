@@ -3,8 +3,7 @@
 import { TrackDecoder } from '@ace/engine';
 import { calibrateLayout, type CalibrationResult, type RGBAImage } from '@ace/media360';
 import type { Media } from './media';
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+import { sleep } from './sleep';
 
 export function toRGBA(frame: VideoFrame): RGBAImage {
   const c = new OffscreenCanvas(frame.displayWidth, frame.displayHeight);

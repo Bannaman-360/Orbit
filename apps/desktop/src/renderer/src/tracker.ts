@@ -9,6 +9,7 @@ import { DEFAULT_LOOK, NEUTRAL_GRADE, NO_EFFECTS, type Look, type TimelineClip, 
 import { clipViewToWorld, presentLook, pushClipFrame, pushWorldView, WORLD_STABILIZE, worldInPicture } from './frameRender';
 import { backgroundShift, STILL } from './background';
 import type { Media } from './media';
+import { sleep } from './sleep';
 
 const RAD = Math.PI / 180;
 
@@ -124,7 +125,6 @@ const REACQUIRE_PSR = 8;
 /** How long to keep going without seeing the subject before giving up. */
 const COAST_US = 1_000_000;
 const wrapDeg = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** View direction (yaw/pitch, degrees) of a point on a rendered view of `look`. */
 export function directionAt(look: Look, aspect: number, nx: number, ny: number): { yaw: number; pitch: number } | null {

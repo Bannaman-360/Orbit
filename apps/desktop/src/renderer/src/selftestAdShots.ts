@@ -13,9 +13,9 @@ import { enqueue, queueJobs } from './exportQueue';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
 import { BUILTIN_THEMES, setPrefs } from './ui/prefs';
+import { sleep } from './sleep';
 
 const S = 1_000_000, FPS = 30;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $$ = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const seg = (k: number, a: number, b: number) => clamp((k - a) / (b - a));

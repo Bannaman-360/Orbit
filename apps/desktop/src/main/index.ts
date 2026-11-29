@@ -436,9 +436,18 @@ ipcMain.handle('autosave:aside', async () => {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   await rename(autosavePath(), autosavePath().replace(/\.acproj$/, `-set-aside-${stamp}.acproj`)).catch(() => {});
 });
-ipcMain.handle('autosave:save', async (_e, text: string) => {
-  await mkdir(path.dirname(autosavePath()), { recursive: true });
-  await writeFile(autosavePath(), text);
+/** Saves one at a time (the window saves often), so two never write the same file at once. */
+let autosaving: Promise<void> = Promise.resolve();
+ipcMain.handle('autosave:save', (_e, text: string) => {
+  const run = autosaving.then(async () => {
+    await mkdir(path.dirname(autosavePath()), { recursive: true });
+    // Written next to it first: a crash or power cut mid-write never leaves a half-written autosave.
+    const tmp = `${autosavePath()}.saving`;
+    await writeFile(tmp, String(text));
+    await rename(tmp, autosavePath());
+  });
+  autosaving = run.catch(() => {});
+  return run;
 });
 
 // --- Self-test -------------------------------------------------------------------

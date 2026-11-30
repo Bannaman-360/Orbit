@@ -17,9 +17,9 @@ import { openMedia, TrackDecoder } from '@ace/engine';
 import { ipcReader } from './api';
 import { openSection } from './ui';
 import type { LayerFrame } from './timelinePlayer';
+import { sleep } from './sleep';
 
 const S = 1e6;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function settle(api: EditorApi, renders = 6) {
   const deadline = performance.now() + 8000;

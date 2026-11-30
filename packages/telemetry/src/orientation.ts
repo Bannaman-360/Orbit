@@ -147,8 +147,6 @@ export interface StabilizeOptions {
 export const lockedFrame = <T extends Pick<StabilizeOptions, 'smoothing' | 'horizon' | 'lock'>>(o: T): T =>
   o.lock ? { ...o, smoothing: 'locked', horizon: true } : o;
 
-export const DEFAULT_STABILIZE: StabilizeOptions = { smoothing: 'off', horizon: false, axisMap: DEFAULT_AXIS_MAP };
-
 type Quat = [number, number, number, number];
 
 /**

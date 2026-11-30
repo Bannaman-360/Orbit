@@ -3,6 +3,7 @@
 // Positions and sizes are fractions of the output frame, so they work at any framing.
 
 import type { TransitionKind } from './timeline';
+import { newId } from './id';
 
 export type GaugeKind = 'speed' | 'altitude' | 'distance' | 'gforce' | 'airtime' | 'jumpdist' | 'sound' | 'spectrum' | 'map' | 'timer' | 'clock';
 export type OverlayKind = 'text' | GaugeKind;
@@ -310,8 +311,6 @@ export const ANIMATIONS: [OverlayAnimation, string][] = [
   ['typewriter', 'Typewriter'],
 ];
 
-let counter = 0;
-const newId = () => `o${Date.now().toString(36)}${(counter++).toString(36)}`;
 
 const BASE: Omit<Overlay, 'id' | 'kind' | 'startUs' | 'endUs'> = {
   x: 0.5, y: 0.5, size: 0.08, color: '#ffffff', text: '', font: 'sans', bold: true,
@@ -321,7 +320,7 @@ const BASE: Omit<Overlay, 'id' | 'kind' | 'startUs' | 'endUs'> = {
 };
 
 export function newTextOverlay(startUs: number, endUs: number, text = 'Your text'): Overlay {
-  return { ...BASE, id: newId(), kind: 'text', startUs, endUs, text, y: 0.8 };
+  return { ...BASE, id: newId('o'), kind: 'text', startUs, endUs, text, y: 0.8 };
 }
 
 /** Default spots so several gauges don't land on top of each other. */
@@ -340,12 +339,12 @@ const GAUGE_SPOT: Record<GaugeKind, Partial<Overlay>> = {
 };
 
 export function newGaugeOverlay(kind: GaugeKind, startUs: number, endUs: number): Overlay {
-  return { ...BASE, background: 'shadow', animation: 'fade', ...GAUGE_SPOT[kind], id: newId(), kind, startUs, endUs, font: 'condensed' };
+  return { ...BASE, background: 'shadow', animation: 'fade', ...GAUGE_SPOT[kind], id: newId('o'), kind, startUs, endUs, font: 'condensed' };
 }
 
 /** Fills in anything missing from an overlay loaded from an older project. */
 export function fixOverlay(o: Partial<Overlay>): Overlay {
-  const out = { ...BASE, id: newId(), kind: 'text', startUs: 0, endUs: 3_000_000, ...o } as Overlay;
+  const out = { ...BASE, id: newId('o'), kind: 'text', startUs: 0, endUs: 3_000_000, ...o } as Overlay;
   if (out.title !== undefined && !titleTemplate(out.title)) delete out.title;
   if (out.subtitle !== undefined && typeof out.subtitle !== 'string') delete out.subtitle;
   if (out.path !== undefined) { const p = cleanTextPath(out.path); if (p) out.path = p; else delete out.path; }
@@ -369,7 +368,7 @@ export function splitOverlay<T extends { overlays: Overlay[] }>(tl: T, id: strin
   const o = tl.overlays[i];
   if (!o || at - o.startUs < MIN_OVERLAY_US || o.endUs - at < MIN_OVERLAY_US) return tl;
   const overlays = [...tl.overlays];
-  overlays.splice(i, 1, { ...o, endUs: at }, { ...o, id: newId(), startUs: at });
+  overlays.splice(i, 1, { ...o, endUs: at }, { ...o, id: newId('o'), startUs: at });
   return { ...tl, overlays };
 }
 

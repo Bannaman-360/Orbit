@@ -84,10 +84,6 @@ importers:
         specifier: ^2.6.0
         version: 2.6.0
 
-  packages/export: {}
-
-  packages/library: {}
-
   packages/media360: {}
 
   packages/project: {}
@@ -100,8 +96,6 @@ importers:
       gopro-telemetry:
         specifier: ^1.2.11
         version: 1.2.11
-
-  packages/ui: {}
 
 packages:
 

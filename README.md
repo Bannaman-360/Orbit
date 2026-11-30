@@ -6,14 +6,11 @@ Stack: Electron + TypeScript + React, WebCodecs decode, WebGPU rendering, pnpm m
 
 | Package | Purpose |
 |---|---|
-| `apps/desktop` | Electron main/preload, file system, device detection |
-| `packages/ui` | React screens |
+| `apps/desktop` | Electron main/preload, file system, card import, React UI, player, exporter, self-tests |
 | `packages/engine` | Decode scheduling, frame cache, GPU compositor, audio |
 | `packages/media360` | `.360` parsing, EAC reprojection shaders, horizon leveling |
 | `packages/telemetry` | GPMF extraction and overlay widgets |
 | `packages/project` | Timeline model, undo/redo, versioned project schema |
-| `packages/library` | SQLite catalog + `StorageProvider` (local now, cloud later) |
-| `packages/export` | Render queue and encode presets |
 
 Sample footage for testing goes in `fixtures/` (see `fixtures/README.md`).
 

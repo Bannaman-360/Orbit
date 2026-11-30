@@ -10,9 +10,9 @@ import { getMedia } from './media';
 import type { EditorApi } from './selftest';
 import { BUILTIN_THEMES, setPrefs } from './ui/prefs';
 import { openSection } from './ui';
+import { sleep } from './sleep';
 
 const S = 1_000_000, FPS = 30;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $ = <T extends Element = HTMLElement>(q: string) => document.querySelector<T>(q);
 const $$ = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
 const ease = (k: number) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);

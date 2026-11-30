@@ -255,8 +255,6 @@ const plans = new Map<string, Planned>();
 /** Plans being worked out, by plan. */
 const jobs = new Map<string, { clipId: string; run: Generator<number, FlatPlan>; done: ((p: FlatPlan) => void)[] }>();
 let planVersion = 0;
-/** Goes up whenever a crop plan finishes (so the picture is redrawn with it). */
-export const cropVersion = () => planVersion;
 
 const viewKey = (l: Look) => `${l.yaw.toFixed(3)},${l.pitch.toFixed(3)},${l.roll.toFixed(3)},${l.fov.toFixed(3)},${l.fisheye.toFixed(3)}`;
 const trackIds = new WeakMap<object, number>();

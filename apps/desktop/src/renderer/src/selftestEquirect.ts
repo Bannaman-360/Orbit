@@ -12,9 +12,9 @@ import { clipSound, getMedia, mediaNow } from './media';
 import { previewSource, proxiesIdle, setPreviewLevel } from './proxy';
 import type { EditorApi } from './selftest';
 import { trackSubject } from './tracker';
+import { sleep } from './sleep';
 
 const S = 1_000_000, RAD = Math.PI / 180;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const look = (o: Partial<Look>): Look => ({ ...DEFAULT_LOOK, ...o });
 const pixels = async (c: OffscreenCanvas) => {
   const o = new OffscreenCanvas(c.width, c.height), x = o.getContext('2d', { willReadFrequently: true })!;

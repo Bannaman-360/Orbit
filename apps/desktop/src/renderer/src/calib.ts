@@ -4,7 +4,6 @@ import { TrackDecoder } from '@ace/engine';
 import { calibrateLayout, type CalibrationResult, type RGBAImage } from '@ace/media360';
 import type { Media } from './media';
 
-
 export function toRGBA(frame: VideoFrame): RGBAImage {
   const c = new OffscreenCanvas(frame.displayWidth, frame.displayHeight);
   const ctx = c.getContext('2d', { willReadFrequently: true })!;

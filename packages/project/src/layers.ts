@@ -3,7 +3,7 @@
 //
 // Clips on the tracks have their own start time. Two clips on one track never overlap.
 
-import { IDENTITY_XF, xfOf, type Look, type Transform } from './look';
+import { IDENTITY_XF, xfOf, type Transform } from './look';
 import { mediaAt, playLength } from './speed';
 import {
   layersAt, MAX_TRACKS, MIN_CLIP_US, newId, timelineDuration,
@@ -112,11 +112,6 @@ export function deleteSideConnected(tl: Timeline, id: string, T: number, side: '
   const m = Math.round(mediaAt(c, local));
   const next: ConnectedClip = side === 'left' ? { ...c, inUs: m, startUs: Math.round(T) } : { ...c, outUs: m };
   return { ...tl, connected: tl.connected.map((x) => (x.id === id ? next : x)) };
-}
-
-/** Copies a main-row or track clip onto the lowest free track at T. */
-export function connectCopy(tl: Timeline, clip: TimelineClip, T: number, trackId?: string) {
-  return placeConnected(tl, { ...clip, id: newId('v') }, T, trackId);
 }
 
 // --- What is on screen --------------------------------------------------------------
@@ -282,9 +277,6 @@ export function cleanXf(x: Transform): Transform {
     border: clamp(x.border, 0, 0.05), shadow: clamp(x.shadow, 0, 1),
   };
 }
-
-/** A look with a transform patch applied. */
-export const withXf = (look: Look, patch: Partial<Transform>): Look => ({ ...look, xf: cleanXf({ ...xfOf(look), ...patch }) });
 
 /** A point of a clip's own picture (fractions) → where it is in the frame, after its transform. */
 export function layerToFrame(xf: Transform | undefined, aspect: number, u: number, v: number): [number, number] {

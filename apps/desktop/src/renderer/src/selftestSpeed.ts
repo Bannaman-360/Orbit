@@ -11,9 +11,9 @@ import { getMedia, type Media } from './media';
 import { previewSource, proxiesIdle, setPreviewLevel } from './proxy';
 import { defaultPrefs, setPrefs } from './ui/prefs';
 import type { EditorApi } from './selftest';
+import { sleep } from './sleep';
 
 const S = 1_000_000;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $ = (q: string) => document.querySelector<HTMLElement>(q);
 const $$ = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
 const k = (t: number, speed: number, ease?: SpeedKey['ease']): SpeedKey => ({ id: `k${t}`, t: t * S, speed, ...(ease ? { ease } : {}) });

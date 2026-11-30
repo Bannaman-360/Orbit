@@ -8,12 +8,6 @@ import { quatToMat, type Mat3, type Vec3 } from './math';
 /** A greyscale picture, values 0–255. */
 export interface Gray { w: number; h: number; d: Float32Array }
 
-export function toGray(rgba: Uint8ClampedArray | Uint8Array, w: number, h: number): Gray {
-  const d = new Float32Array(w * h);
-  for (let i = 0, j = 0; i < d.length; i++, j += 4) d[i] = 0.299 * rgba[j]! + 0.587 * rgba[j + 1]! + 0.114 * rgba[j + 2]!;
-  return { w, h, d };
-}
-
 /** Half the size (each pixel the mean of 2×2). */
 export function halve(g: Gray): Gray {
   const w = Math.max(1, g.w >> 1), h = Math.max(1, g.h >> 1), d = new Float32Array(w * h);

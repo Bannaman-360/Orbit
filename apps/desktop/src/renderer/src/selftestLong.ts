@@ -6,8 +6,8 @@ import { ace } from './api';
 import { exportTimeline } from './exporter';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
+import { sleep } from './sleep';
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const S = 1e6;
 const heapMB = () => Math.round(((performance as unknown as { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0) / 2 ** 20);
 

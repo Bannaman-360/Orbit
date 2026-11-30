@@ -1,5 +1,10 @@
 # Changes
 
+## 0.1.0-beta.23
+
+**Fixes**
+- Jump detection no longer counts skiing or riding through a choppy car park or similar jostling as jumps, and catches a real hard jump that rough-but-mild ground was hiding from it.
+
 ## 0.1.0-beta.22
 
 **Fixes**

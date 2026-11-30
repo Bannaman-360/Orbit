@@ -102,6 +102,8 @@ export async function frameStepCheck(api: EditorApi) {
     let still = 0;
     for (let i = 1; i < seen.length; i++) if (seen[i]!.t < h0 + 1300) still = Math.max(still, seen[i]!.t - seen[i - 1]!.t);
     res.hold = { presses, landedMs: Math.round(heldMs), end: shown() - f, pictures: during, longestStillMs: Math.round(still) };
+    // (For finding out why, when it didn't get there.)
+    if (heldMs < 0) res.holdDecoders = api.player.debug();
     ok(`${name}: holding the key lands exactly where the presses add up to`, heldMs >= 0 && shown() === f - presses, res.hold);
     ok(`${name}: holding the key never moves the picture forward`, backJumps === 0, backJumps);
     ok(`${name}: holding the key keeps the picture moving`, during >= 8 && still < 400, res.hold);

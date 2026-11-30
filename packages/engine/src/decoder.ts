@@ -324,7 +324,19 @@ export class TrackDecoder {
   private get room() {
     // (A few more underway when most of them won't be kept.)
     // (Also while frames on the way to a target are let go of at once: none are held.)
-    return this.skimming ? 3 : this.fast || this.discarding ? this.maxAhead + 8 : Math.max(2, this.maxAhead - this.behind.length);
+    if (this.skimming) return 3;
+    if (this.fast) return this.maxAhead + 8;
+    // (Frames kept behind come out of the same small pool as the ones ahead.)
+    const base = Math.max(2, this.maxAhead - this.behind.length);
+    // On the way to a target, only as many more underway as are still short of it: the rest would
+    // all be held once it's reached, and a hardware decoder with no frames left to give stops.
+    return this.discarding ? Math.min(this.maxAhead + 8, base + this.shortOfTarget()) : base;
+  }
+  private shortOfTarget() {
+    const s = this.track.samples;
+    let n = 0;
+    for (let i = this.next; i < s.length && n < 16 && s[i]!.dts < this.discardBefore - EDGE_US; i++) n++;
+    return n;
   }
   /** Keeps the decoder fed until enough frames are queued. Safe to call often. */
   async pump(): Promise<void> {

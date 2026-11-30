@@ -11,6 +11,9 @@ const GOP = 30;
 /** A pretend hardware decoder: frames come out in order, a moment after they go in. */
 class FakeDecoder {
   static decodes = 0;
+  /** Frames out and not let go of yet (a hardware decoder has only a few). */
+  static held = 0;
+  static maxHeld = 0;
   state: 'unconfigured' | 'configured' | 'closed' = 'unconfigured';
   decodeQueueSize = 0;
   private gen = 0;
@@ -25,7 +28,10 @@ class FakeDecoder {
     setTimeout(() => {
       if (g !== this.gen) return;
       this.decodeQueueSize--;
-      this.init.output({ timestamp: c.timestamp, duration: c.duration, close() {} });
+      FakeDecoder.held++;
+      FakeDecoder.maxHeld = Math.max(FakeDecoder.maxHeld, FakeDecoder.held);
+      let open = true;
+      this.init.output({ timestamp: c.timestamp, duration: c.duration, close() { if (open) { open = false; FakeDecoder.held--; } } });
     }, 1);
   }
   flush() { return new Promise((r) => setTimeout(r, 5)); }
@@ -34,10 +40,17 @@ class FakeDecoder {
 const g = globalThis as Record<string, unknown>;
 beforeEach(() => {
   FakeDecoder.decodes = 0;
+  FakeDecoder.held = 0;
+  FakeDecoder.maxHeld = 0;
   g.VideoDecoder = FakeDecoder;
   g.EncodedVideoChunk = class { constructor(o: object) { Object.assign(this, o); } };
 });
-afterEach(() => { delete g.VideoDecoder; delete g.EncodedVideoChunk; });
+afterEach(() => {
+  delete g.VideoDecoder;
+  delete g.EncodedVideoChunk;
+  // Never more frames held at once than a hardware decoder can give.
+  expect(FakeDecoder.maxHeld).toBeLessThanOrEqual(8);
+});
 
 function track(n = 90): VideoTrackInfo {
   const samples: SampleRef[] = Array.from({ length: n }, (_, i) => ({ offset: i * 10, size: 10, timestamp: Math.round(i * F), duration: Math.round(F), dts: Math.round(i * F), isSync: i % GOP === 0 }));
@@ -100,6 +113,30 @@ describe('TrackDecoder stepping back', () => {
     // Playing: none kept.
     d.keepBehind(0);
     expect(d.debug().behind).toEqual([]);
+    d.close();
+  });
+
+  it('holding the key back, then forward: lands where the presses add up to', async () => {
+    const d = new TrackDecoder(reader, track(120));
+    d.keepBehind(3);
+    d.seek(Math.round(75 * F));
+    expect(await frameAt(d, 75)).toBe(true);
+    // Presses quicker than frames come out, with screen refreshes in between.
+    for (let i = 74; i >= 20; i--) {
+      d.seek(Math.round(i * F));
+      for (let r = 0; r < 3; r++) { d.frameAtOrBefore(Math.round(i * F) + 10); void d.pump(); await new Promise((res) => setTimeout(res, 1)); }
+    }
+    expect(await frameAt(d, 20)).toBe(true);
+    for (let i = 21; i <= 26; i++) {
+      d.seek(Math.round(i * F));
+      expect(await frameAt(d, i)).toBe(true);
+    }
+    for (let i = 25; i >= 18; i--) {
+      d.seek(Math.round(i * F));
+      expect(await frameAt(d, i)).toBe(true);
+    }
+    // Never more held than a hardware decoder can give.
+    expect(FakeDecoder.maxHeld).toBeLessThanOrEqual(8);
     d.close();
   });
 

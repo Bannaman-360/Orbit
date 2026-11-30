@@ -17,7 +17,7 @@
 - A file whose first picture is damaged no longer stays on "Opening…" or stops the timeline's picture strips.
 - Finding missing files: one file in the folder that can't be read no longer stops the whole search.
 - Long playback no longer holds on to all the sound it has already played, and scrubbing backwards no longer keeps memory after a read fails (a card pulled out, a file moved).
-- Long 10-bit and ProRes exports no longer slow down over time.
+- Long 10-bit and ProRes exports no longer build up leftover work in the background as they go.
 
 ## 0.1.0-beta.20
 

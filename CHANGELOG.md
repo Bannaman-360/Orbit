@@ -1,5 +1,24 @@
 # Changes
 
+## 0.1.0-beta.21
+
+**Faster**
+- The app starts faster, and uses less of the computer's processor while the preview is paused or playing, so laptops stay cooler and batteries last longer.
+- 1080p export is about 10% faster. Preview copies, AI copies, tracking and stabilizing from the picture also wait less between pictures.
+
+**Saving**
+- Opening another project (or starting a new one) while your edit was never saved now asks to save it first, with Save, Don't save and Cancel. Before, it was quietly kept in Projects under a date.
+- Saving can no longer leave a half-written autosave or project file behind.
+
+**Fixes**
+- A cancelled or failed export no longer leaves a broken video with the chosen name in the folder, and gives back the graphics memory it used.
+- Smooth slow motion and sharper pictures copies now show their size in the Media panel's ••• menu, with a button to delete them. A copy is never made twice at once, so an export can no longer end up with a broken one.
+- Preview copies: changing the preview size, or clearing the copies, while one was being made no longer leaves that clip without a copy.
+- A file whose first picture is damaged no longer stays on "Opening…" or stops the timeline's picture strips.
+- Finding missing files: one file in the folder that can't be read no longer stops the whole search.
+- Long playback no longer holds on to all the sound it has already played, and scrubbing backwards no longer keeps memory after a read fails (a card pulled out, a file moved).
+- Long 10-bit and ProRes exports no longer build up leftover work in the background as they go.
+
 ## 0.1.0-beta.20
 
 **Fixes**

@@ -1,5 +1,12 @@
 # Changes
 
+## 0.1.0-beta.24
+
+**Jumps**
+- Remove jumps that aren't jumps: click a jump's yellow arc on the timeline (Shift-click to pick more) and press ⌫, or right-click it and choose Remove jump. Each jump in the Inspector's Airtime list has a remove button too. Removed jumps leave the timeline, the airtime and jump distance gauges and your export. Undo, or Bring back in the Airtime section, restores them.
+- A jump off a kicker is now timed from the lip. A ski jump that showed 0.16 s in the air now shows its real 1.07 s: the time used to start just before the landing, because the reading in the air never dropped near zero.
+- A hard landing now counts from the moment of impact, not its hardest moment, so those jumps are timed a little more exactly.
+
 ## 0.1.0-beta.23
 
 **Fixes**

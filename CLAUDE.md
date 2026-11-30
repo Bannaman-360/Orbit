@@ -29,7 +29,7 @@ Node comes from fnm. In a fresh shell run: `export PATH="$HOME/.local/share/fnm:
   - It writes `selftest-out/report.json`; `fails: []` means it passed. Screenshots land in `selftest-out/`.
   - Modes:
     - interface and app: `ui`, `tour`, `drop`, `report`, `startup`
-    - playback and editing: `perf`, `full`, `speed`, `scrubback`, `strip`, `zoom`, `follow`, `stab`, `flat`, `protrim` (roll/slip/slide, JKL, Source view), `snap` (snapping, beats), `markers` (markers, project v2, missing files)
+    - playback and editing: `perf`, `full`, `speed`, `scrubback`, `framestep` (arrow-key steps land one frame per press, nothing else shown; holding the key), `strip`, `zoom`, `follow`, `stab`, `flat`, `protrim` (roll/slip/slide, JKL, Source view), `snap` (snapping, beats), `markers` (markers, project v2, missing files)
     - colour, lens and 360: `color`, `lens`, `lenslook`, `equirect`, `seamcheck`
     - files: `chapters`, `card`, `odd`, `long`, `pool` (ratings, folders, relink, preview copies)
     - regular videos: `regular` (360 vs regular detection, project shape from the first clip, Fit by default, drag/scroll/crop as a picture; preview vs export)

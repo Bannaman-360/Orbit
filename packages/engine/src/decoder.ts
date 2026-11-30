@@ -56,6 +56,22 @@ export class TrackDecoder {
   /** performance.now() of the last restart, and whether a frame has come out since. */
   private restartAt = 0;
   private sinceRestart = 0;
+  /** Timestamp of the latest frame out of the decoder in this run, kept or not (frames come out in time order). */
+  private lastOut = -Infinity;
+  /**
+   * The frames just before the first queued one, kept while paused so that stepping back a frame
+   * or two needs no new run from the keyframe (oldest first).
+   */
+  private behind: VideoFrame[] = [];
+  /**
+   * How many frames to keep behind (0 while playing). They come out of the same small pool as
+   * the ones ahead, so fewer are decoded ahead meanwhile.
+   */
+  private history = 0;
+  keepBehind(n: number) {
+    this.history = n;
+    while (this.behind.length > n) this.behind.shift()!.close();
+  }
   readonly stats: DecoderStats = { decoded: 0, dropped: 0, queued: 0, errors: [] };
 
   /** Samples read from disk per request (fewer round trips when catching up). */
@@ -96,8 +112,10 @@ export class TrackDecoder {
     this.decoder.configure(decoderConfig(this.track));
     while (this.frames.length > 1 && this.frames[1]!.timestamp <= us) this.frames.shift()!.close();
     for (const f of this.frames.splice(1)) f.close();
+    this.forget();
     this.next = k;
     this.runKey = k;
+    this.lastOut = -Infinity;
     this.discardBefore = s[k]!.timestamp;
     this.bridge = s[k]!.timestamp;
     this.restartAt = performance.now();
@@ -127,9 +145,17 @@ export class TrackDecoder {
   }
 
   private onFrame(frame: VideoFrame, gen: number) {
+    if (gen === this.generation) this.lastOut = Math.max(this.lastOut, frame.timestamp);
     if (gen !== this.generation || frame.timestamp + (frame.duration ?? 0) <= this.discardBefore) {
-      frame.close();
-      if (gen === this.generation) this.stats.dropped++;
+      // (On the way to the target: the last few are kept for stepping back.)
+      if (gen === this.generation && !this.frames.length) this.retire(frame);
+      else frame.close();
+      if (gen === this.generation) {
+        this.stats.dropped++;
+        // On the way to the target after a restart: keep feeding the decoder rather than wait
+        // for the next screen refresh (that would make every step back take several refreshes).
+        void this.pump();
+      }
       return;
     }
     this.stats.decoded++;
@@ -144,10 +170,17 @@ export class TrackDecoder {
     }
     this.frames.push(frame);
     this.frames.sort((a, b) => a.timestamp - b.timestamp);
+    // Frames left out just before this one (aiming further on meanwhile): the ones before the gap
+    // are of no use any more, and showing one of them would be the wrong picture.
+    const j = this.frames.indexOf(frame);
+    if (j > 0 && !this.fast && this.place(this.frames[j - 1]!.timestamp) !== this.place(frame.timestamp) - 1) {
+      for (const f of this.frames.splice(0, j)) f.close();
+      this.forget();
+    }
     this.wake();
     // Still on the way to the target: only the newest frame before it matters, so don't fill up
     // with the ones on the way (that would pace decoding by the screen's refreshes).
-    while (this.frames.length > 1 && this.frames[1]!.timestamp <= this.target) this.frames.shift()!.close();
+    while (this.frames.length > 1 && this.frames[1]!.timestamp <= this.target) this.retire(this.frames.shift()!);
     // Keep the decoder busy between screen refreshes while catching up after a restart.
     if (this.catchingUp || this.fast) void this.pump();
   }
@@ -180,19 +213,31 @@ export class TrackDecoder {
     this.bridge = -Infinity;
     this.target = us;
     const k = this.keyframeBefore(us);
+    if (this.fromBehind(us)) this.discardBefore = Math.min(this.discardBefore, us);
     const head = this.frames[0]?.timestamp ?? this.discardBefore;
-    const canContinue =
-      this.decoder.state === 'configured' && this.runKey >= 0 && k <= this.next - 1 && k >= this.runKey && us >= head - 1000;
+    const sameRun = this.sameRun(k);
+    if (sameRun && !this.skimming && us < head - 1000 && this.notYetOut(us)) {
+      // Back a little, to a frame this run hasn't reached yet (stepping back while the decoder
+      // is still on its way from the keyframe): aim lower instead of starting over.
+      this.discardBefore = us;
+      for (const f of this.frames.splice(0)) f.close();
+      void this.pump();
+      return false;
+    }
+    // (The frame for `us` must be queued, or still to come and not to be left out.)
+    const canContinue = sameRun && us >= head - 1000 && (this.queued(us) || this.notYetOut(us));
     if (canContinue) {
       // Same run: drop what is now behind us and keep going.
-      if (!progressive) this.discardBefore = Math.max(this.discardBefore, us);
-      while (this.frames.length > 1 && this.frames[1]!.timestamp <= us) this.frames.shift()!.close();
+      if (!progressive) this.discardBefore = us;
+      else this.discardBefore = Math.min(this.discardBefore, us);
+      while (this.frames.length > 1 && this.frames[1]!.timestamp <= us) this.retire(this.frames.shift()!);
       void this.pump();
       return false;
     }
     this.generation++;
     for (const f of this.frames) f.close();
     this.frames = [];
+    this.forget();
     if (this.decoder.state === 'configured') {
       this.decoder.reset();
       this.decoder.configure(decoderConfig(this.track));
@@ -202,6 +247,7 @@ export class TrackDecoder {
     }
     this.next = k;
     this.runKey = k;
+    this.lastOut = -Infinity;
     // Progressive display only when moving forward: going backward, showing the keyframe and
     // then frames creeping forward towards the target feels like being pulled the wrong way.
     // Then the caller keeps showing the old picture until the exact frame is ready.
@@ -213,12 +259,77 @@ export class TrackDecoder {
     return true;
   }
 
+  private sameRun(k: number) {
+    return this.decoder.state === 'configured' && this.runKey >= 0 && k <= Math.max(this.next - 1, this.runKey) && k >= this.runKey;
+  }
+  /** A frame that has been passed: kept behind while paused, else let go of. */
+  private retire(f: VideoFrame) {
+    if (!this.history || this.skimming) { f.close(); return; }
+    this.behind.push(f);
+    while (this.behind.length > this.history) this.behind.shift()!.close();
+  }
+  private forget() {
+    for (const f of this.behind) f.close();
+    this.behind = [];
+  }
+  private order: number[] | null = null;
+  /** Place of a frame in presentation order. */
+  private place(ts: number) {
+    const o = (this.order ??= this.track.samples.map((x) => x.timestamp).sort((a, b) => a - b));
+    let lo = 0, hi = o.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (o[m]! <= ts + 2) lo = m; else hi = m - 1; }
+    return lo;
+  }
+  /** Index in `behind` of the frame to show at `us`, if it's there and joins on to what is queued. */
+  private behindFor(us: number): number {
+    const b = this.behind;
+    if (!b.length || this.skimming || b[0]!.timestamp > us + 1000) return -1;
+    const head = this.frames[0];
+    if (head ? head.timestamp <= us + 1000 : b[b.length - 1]!.timestamp !== this.lastOut) return -1;
+    let i = b.length - 1;
+    while (i > 0 && b[i]!.timestamp > us + 1000) i--;
+    // It must be the frame for `us` itself, not just one before it (the decoder may still be on its way).
+    if (this.place(b[i]!.timestamp) !== this.place(us + 1000)) return -1;
+    // Every frame from there on must follow the one before (nothing left out in between).
+    const chain = [...b.slice(i), ...(head ? [head] : [])];
+    for (let j = 1; j < chain.length; j++) if (this.place(chain[j]!.timestamp) !== this.place(chain[j - 1]!.timestamp) + 1) return -1;
+    return i;
+  }
+  /** Puts the kept frames from the one for `us` on back in front of the queue. */
+  private fromBehind(us: number): boolean {
+    const i = this.behindFor(us);
+    if (i < 0) return false;
+    this.frames = [...this.behind.splice(i), ...this.frames];
+    return true;
+  }
+
+  /** The frame for `us` is in the queue. */
+  private queued(us: number) {
+    const want = this.place(us + 1000);
+    return this.frames.some((f) => this.place(f.timestamp) === want);
+  }
+  /** The frame showing at `us` hasn't come out of the decoder yet in this run. */
+  private notYetOut(us: number) {
+    return this.lastOut < us + 1000 - this.frameUs;
+  }
+  /** Seeking to `us` (exactly) needs no restart: the current run will get there. */
+  reaches(us: number): boolean {
+    if (this.behindFor(us) >= 0) return true;
+    const k = this.keyframeBefore(us);
+    if (!this.sameRun(k) || this.skimming) return false;
+    return this.queued(us) || this.notYetOut(us);
+  }
+
   /** Still decoding towards the target after a restart (frames before it don't count). */
   private get catchingUp() {
     const last = this.frames[this.frames.length - 1];
     return !!last && last.timestamp < this.target;
   }
   private target = 0;
+  /** After a restart, still short of the first frame that is kept. */
+  private get discarding() {
+    return this.frames.length === 0 && this.lastOut + this.frameUs < this.discardBefore;
+  }
 
   /** True while a restart has not produced its first frame yet (and for how long). */
   get settlingMs(): number {
@@ -227,7 +338,20 @@ export class TrackDecoder {
 
   private get room() {
     // (A few more underway when most of them won't be kept.)
-    return this.skimming ? 3 : this.fast ? this.maxAhead + 8 : this.maxAhead;
+    // (Also while frames on the way to a target are let go of at once: none are held.)
+    if (this.skimming) return 3;
+    if (this.fast) return this.maxAhead + 8;
+    // (Frames kept behind come out of the same small pool as the ones ahead.)
+    const base = Math.max(2, this.maxAhead - this.behind.length);
+    // On the way to a target, only as many more underway as are still short of it: the rest would
+    // all be held once it's reached, and a hardware decoder with no frames left to give stops.
+    return this.discarding ? Math.min(this.maxAhead + 8, base + this.shortOfTarget()) : base;
+  }
+  private shortOfTarget() {
+    const s = this.track.samples;
+    let n = 0;
+    for (let i = this.next; i < s.length && n < 16 && s[i]!.dts < this.discardBefore - EDGE_US; i++) n++;
+    return n;
   }
   /** Keeps the decoder fed until enough frames are queued. Safe to call often. */
   async pump(): Promise<void> {
@@ -290,7 +414,7 @@ export class TrackDecoder {
    */
   frameAt(us: number): VideoFrame | null {
     this.target = us;
-    while (this.frames.length > 1 && this.frames[1]!.timestamp <= us) this.frames.shift()!.close();
+    while (this.frames.length > 1 && this.frames[1]!.timestamp <= us) this.retire(this.frames.shift()!);
     const f = this.frames[0];
     if (!f) return null;
     if (this.skimming || us < this.bridge) return f;
@@ -329,13 +453,13 @@ export class TrackDecoder {
    * decoding catches up). Older frames are released.
    */
   frameAtOrBefore(us: number): VideoFrame | null {
-    while (this.frames.length > 1 && this.frames[1]!.timestamp <= us + 1000) this.frames.shift()!.close();
+    while (this.frames.length > 1 && this.frames[1]!.timestamp <= us + 1000) this.retire(this.frames.shift()!);
     const f = this.frames[0];
     return f && f.timestamp <= us + 1000 ? f : null;
   }
 
   debug() {
-    return { skim: this.skimming, state: this.decoder.state, next: this.next, runKey: this.runKey, frames: this.frames.map((f) => f.timestamp), discardBefore: this.discardBefore, queue: this.decoder.decodeQueueSize, errors: this.stats.errors.slice(-2), pumping: this.pumping };
+    return { behind: this.behind.map((f) => f.timestamp), skim: this.skimming, state: this.decoder.state, next: this.next, runKey: this.runKey, frames: this.frames.map((f) => f.timestamp), discardBefore: this.discardBefore, queue: this.decoder.decodeQueueSize, errors: this.stats.errors.slice(-2), pumping: this.pumping };
   }
 
   /** Releases frames and closes the decoder. */
@@ -344,6 +468,7 @@ export class TrackDecoder {
     this.generation++;
     for (const f of this.frames) f.close();
     this.frames = [];
+    this.forget();
     if (this.decoder.state !== 'closed') this.decoder.close();
   }
 }

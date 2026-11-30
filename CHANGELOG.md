@@ -1,6 +1,11 @@
 # Changes
 
-## Next
+## Unreleased
+
+**Fixes**
+- Stepping back with the arrow keys now moves exactly one frame per press, straight to that frame. Before, the picture could freeze, flash a frame from further back, then land. A step back now usually shows in a frame's time (it took about a quarter of a second on 60 fps footage).
+- Holding an arrow key keeps the picture moving and stops exactly where the presses add up to, without jumping forward on the way.
+- Dragging the playhead slowly backward, for example with the trackpad, no longer freezes on an earlier picture for a second or more.
 
 **Other cameras**
 - 360 recordings from Insta360 (X3, X4, X5 and newer, .insv), DJI Osmo 360 and Osmo 360 II (.OSV) and Ricoh Theta S now open as 360: the two lenses are stitched as you watch, using the calibration each camera keeps in its files. Aim, track, stabilize, level the horizon and export them like GoPro clips.

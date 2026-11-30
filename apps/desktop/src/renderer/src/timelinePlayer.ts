@@ -117,6 +117,19 @@ export class TimelinePlayer {
     this.onTransport?.(this.playing, this.time);
   }
 
+  /**
+   * Steps `frames` frames (arrow keys). Not a drag: the exact frame comes up, nothing on the way
+   * (no keyframe or small stand-in while going back). Presses quicker than the frames can be
+   * decoded add up; the picture catches up to where they lead.
+   */
+  step(frames: number, fps: number) {
+    this.pause();
+    this.lastSeekAt = 0;
+    this.time = Math.max(0, Math.min(this.time + (frames * 1e6) / fps, Math.max(0, this.duration - 1)));
+    this.resync();
+    this.onTransport?.(this.playing, this.time);
+  }
+
   /** Re-sync after the timeline was edited (clip trimmed, moved, removed…). */
   invalidate() {
     this.resync();
@@ -146,7 +159,10 @@ export class TimelinePlayer {
       // every tiny pointer move (that would never show anything); retarget after it lands
       // or after RESTART_WAIT_MS.
       const settling = Math.max(0, ...s.decoders.map((d) => d.settlingMs));
-      if (!(settling > 0 && settling < RESTART_WAIT_MS && !this.playing)) {
+      // (No need to wait when the decoders are on their way there anyway: stepping back a frame
+      // while the last step is still being decoded just aims a little lower.)
+      const reached = !dragging && s.decoders.every((d) => d.reaches(mediaUs));
+      if (reached || !(settling > 0 && settling < RESTART_WAIT_MS && !this.playing)) {
         // Which way is the pointer moving? (Not compared with the picture: while dragging
         // backward the picture is a keyframe behind the pointer.)
         const backward = Number.isFinite(s.lastTarget) && mediaUs < s.lastTarget - 1000;
@@ -160,7 +176,10 @@ export class TimelinePlayer {
           s.seekedTo = kt;
           s.refineTo = mediaUs;
         } else {
-          for (const d of s.decoders) d.seek(mediaUs, !this.playing);
+          // (Going back without dragging, a step say: only its own frame, never the ones on the
+          // way from the keyframe, which would be behind it and then climb up to it.)
+          const back = s.shownTs >= 0 && mediaUs < s.shownTs - 1000;
+          for (const d of s.decoders) d.seek(mediaUs, !this.playing && (dragging || !back));
           s.seekedTo = mediaUs;
           s.refineTo = undefined;
           s.lastTarget = mediaUs;
@@ -226,6 +245,8 @@ export class TimelinePlayer {
       const slot = this.slotFor(v.clip, media, v.mediaUs);
       for (const d of slot.decoders) {
         d.pace = this.playing ? speed * this.rate * this.refreshMs * 1000 : 0;
+        // Paused: the last few frames stay, for stepping back.
+        d.keepBehind(this.playing ? 0 : 3);
         void d.pump();
       }
       // Paused (scrubbing / stepping): show the nearest decoded frame at or before the target
@@ -249,7 +270,9 @@ export class TimelinePlayer {
         slot.backSince ||= performance.now();
         // (Unless the pointer goes back faster than stretches can be made: then keyframes, as before.)
         const outrun = (slot.backSpeed ?? 0) * slot.reverse.buildMs * 1.2 > slot.reverse.stretchUs;
-        if (!outrun && performance.now() - slot.backSince < 180) { holding = true; return null; }
+        // (Longer while the first stretch is made: it's about as long as making one takes.)
+        const wait = slot.reverse.stats.made ? 300 : Math.min(900, Math.max(250, slot.reverse.buildMs * 1.5));
+        if (!outrun && performance.now() - slot.backSince < wait) { holding = true; return null; }
       } else {
         slot.backSince = 0;
         slot.backLast = undefined;

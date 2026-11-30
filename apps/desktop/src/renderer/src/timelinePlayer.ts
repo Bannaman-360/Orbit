@@ -242,6 +242,8 @@ export class TimelinePlayer {
       const slot = this.slotFor(v.clip, media, v.mediaUs);
       for (const d of slot.decoders) {
         d.pace = this.playing ? speed * this.rate * this.refreshMs * 1000 : 0;
+        // Paused: the last few frames stay, for stepping back.
+        d.keepBehind(this.playing ? 0 : 3);
         void d.pump();
       }
       // Paused (scrubbing / stepping): show the nearest decoded frame at or before the target

@@ -82,6 +82,27 @@ describe('TrackDecoder stepping back', () => {
     d.close();
   });
 
+  it('paused, the last few frames are kept, so stepping back a frame or two is instant', async () => {
+    const d = new TrackDecoder(reader, track());
+    d.keepBehind(3);
+    d.seek(Math.round(55 * F));
+    expect(await frameAt(d, 55)).toBe(true);
+    for (const i of [54, 53, 52]) {
+      expect(d.seek(Math.round(i * F))).toBe(false);
+      expect(d.frameAtOrBefore(Math.round(i * F) + 10)?.timestamp).toBe(Math.round(i * F));
+    }
+    // And forward again over the same frames.
+    expect(d.seek(Math.round(53 * F))).toBe(false);
+    expect(d.frameAtOrBefore(Math.round(53 * F) + 10)?.timestamp).toBe(Math.round(53 * F));
+    // Further back than that: a new run, exact.
+    expect(d.seek(Math.round(48 * F))).toBe(true);
+    expect(await frameAt(d, 48)).toBe(true);
+    // Playing: none kept.
+    d.keepBehind(0);
+    expect(d.debug().behind).toEqual([]);
+    d.close();
+  });
+
   it('catching up after a restart does not wait for screen refreshes', async () => {
     const d = new TrackDecoder(reader, track());
     d.seek(Math.round(59 * F));

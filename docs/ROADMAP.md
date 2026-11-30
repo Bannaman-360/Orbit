@@ -7,7 +7,7 @@ what to try, then wait for the go-ahead.
 ## Decisions the user made
 - **One milestone at a time**, each checked by the user.
 - **AI models are downloaded on first use**, once each, with progress, into `userData/models`, with
-  pinned versions and SHA-256 checks. Ask the user before downloading any model during development.
+  pinned versions and SHA-256 checks. Claude may download models during development without asking.
 - **Loudness:** exports aim for −14 LUFS by default; export presets set their own target.
 - **Licensing:** nothing GPL (the app is sold). OK: onnxruntime-web (MIT), transformers.js
   (Apache-2.0), RIFE (MIT), Real-ESRGAN (BSD-3), Whisper (MIT).

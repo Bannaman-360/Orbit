@@ -607,6 +607,8 @@ export function App() {
             const sc = gradeView.scopes;
             const scoped = !!sc && performance.now() - gradeView.last > SCOPE_EVERY_MS && (gradeView.clipId === l.clip.id || (li === 0 && !res.layers!.some((x) => x.clip.id === gradeView.clipId)));
             if (scoped) r.tap = sc.analyse;
+            // Something waits to read this picture (it can only be read in the frame it is drawn).
+            if (renderWaiters.current.length) r.invalidate();
             presentLook(r, compareRef.current ? withoutEffects(look) : withOff(look, l.clip.off), { raw: raw && l.media.is360, time: ts, clip: compareRef.current ? null : l.clip });
             if (scoped) { gradeView.last = performance.now(); sc.drawn(); }
           });

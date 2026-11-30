@@ -34,8 +34,8 @@ export async function frameStepCheck(api: EditorApi) {
     const settle = async (ms = 3000) => { const t0 = performance.now(); let since = performance.now(); while (performance.now() - t0 < ms) { await Promise.race([api.nextRender(), sleep(30)]); const l = layer(); const s = shown(); if (!l || s !== index(l.mediaUs)) since = performance.now(); else if (performance.now() - since > 250) break; } return shown(); };
     // Watches what is shown: every picture, and the longest time between asking and getting it.
     let watching = false;
-    const seen: { i: number; t: number; level: number }[] = [];
-    const watch = () => { watching = true; seen.length = 0; void (async () => { let prev = -2; while (watching) { await Promise.race([api.nextRender(), sleep(15)]); const l = layer(); if (!l) continue; const i = index(l.frames[0]!.timestamp); if (i !== prev) { seen.push({ i, t: performance.now(), level: l.level }); prev = i; } } })(); };
+    const seen: { i: number; t: number; level: number; want: number }[] = [];
+    const watch = () => { watching = true; seen.length = 0; void (async () => { let prev = -2; while (watching) { await Promise.race([api.nextRender(), sleep(15)]); const l = layer(); if (!l) continue; const i = index(l.frames[0]!.timestamp); if (i !== prev) { seen.push({ i, t: performance.now(), level: l.level, want: index(l.mediaUs) }); prev = i; } } })(); };
     /** Waits until frame `want` is up at full quality (ms, or -1). */
     const until = async (want: number, ms = 3000) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { if (shown() === want) return performance.now() - t0; await Promise.race([api.nextRender(), sleep(5)]); } return -1; };
     const res: Record<string, unknown> = { gop: keys.length > 1 ? Math.round((keys[1]! - keys[0]!) / (1e6 / m.fps)) : null, fps: m.fps };
@@ -106,6 +106,8 @@ export async function frameStepCheck(api: EditorApi) {
     // (For finding out why, when it didn't get there.)
     if (heldMs < 0) res.holdDecoders = api.player.debug();
     ok(`${name}: holding the key lands exactly where the presses add up to`, heldMs >= 0 && shown() === f - presses, res.hold);
+    // (When it does: each picture and where the playhead was, in frames from the start, and when.)
+    if (backJumps) res.holdSeen = seen.map((x) => [x.i - f, x.want - f, Math.round(x.t - h0)]);
     ok(`${name}: holding the key never moves the picture forward`, backJumps === 0, backJumps);
     ok(`${name}: holding the key keeps the picture moving`, during >= 8 && still < 400, res.hold);
 

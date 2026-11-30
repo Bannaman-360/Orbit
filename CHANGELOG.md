@@ -1,5 +1,12 @@
 # Changes
 
+## Unreleased
+
+**Fixes**
+- Stepping back with the arrow keys now moves exactly one frame per press, straight to that frame. Before, the picture could freeze, flash a frame from further back, then land. A step back now usually shows in a frame's time (it took about a quarter of a second on 60 fps footage).
+- Holding an arrow key keeps the picture moving and stops exactly where the presses add up to, without jumping forward on the way.
+- Dragging the playhead slowly backward, for example with the trackpad, no longer freezes on an earlier picture for a second or more.
+
 ## 0.1.0-beta.21
 
 **Faster**

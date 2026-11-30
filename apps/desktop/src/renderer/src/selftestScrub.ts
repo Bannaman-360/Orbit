@@ -17,7 +17,7 @@ export async function scrubBackCheck(api: EditorApi) {
   const all = await ace.listFixtures();
   const shownAt = () => api.lastResult()?.layers?.[0]?.frames[0]?.timestamp ?? -1;
   const runs: Record<string, unknown> = {};
-  for (const keep of [false, true]) for (const [name, from, to, ms] of [['GS010083.360', 18, 8, 2000], ['GS010083.360', 18, 14, 3000], ['GX010133.MP4', 11, 1, 2000], ['GS010004.360', 200, 190, 2000], ['GS010004.360', 200, 196, 3000], ['GS010120.360', 12, 2, 2000]] as [string, number, number, number][]) {
+  for (const keep of [false, true]) for (const [name, from, to, ms] of [['GS010083.360', 18, 8, 2000], ['GS010083.360', 18, 14, 3000], ['GX010133.MP4', 11, 1, 2000], ['GS010004.360', 200, 190, 2000], ['GS010004.360', 200, 196, 3000], ['GS010120.360', 12, 2, 2000], ['GS010083.360', 18, 17, 2000], ['GS010004.360', 200, 199, 2000]] as [string, number, number, number][]) {
     const m = await getMedia(all.find((f) => f.endsWith(name))!);
     setPreviewLevel(1, [m]);
     TimelinePlayer.keepBackward = keep;
@@ -26,10 +26,13 @@ export async function scrubBackCheck(api: EditorApi) {
     await sleep(1200);
     const shown = new Set<number>();
     let forward = 0, prev = shownAt(), dragging = true, peak = 0, levels = new Set<number>();
+    // The longest the picture stood still while the pointer kept moving (ms).
+    let still = 0, changed = performance.now();
     void (async () => {
       while (dragging) {
         await Promise.race([api.nextRender(), sleep(100)]);
         const ts = shownAt();
+        if (ts >= 0 && ts !== prev) { still = Math.max(still, performance.now() - changed); changed = performance.now(); }
         if (ts >= 0) { shown.add(ts); if (prev >= 0 && ts > prev + 1000) forward++; prev = ts; levels.add(api.lastResult()?.layers?.[0]?.level ?? 0); }
         peak = Math.max(peak, api.player.reverseBytes);
       }
@@ -42,13 +45,14 @@ export async function scrubBackCheck(api: EditorApi) {
       await sleep(16);
     }
     dragging = false;
+    still = Math.max(still, performance.now() - changed);
     await sleep(50);
     api.player.seek(to * S);
     const r0 = performance.now();
     let exact = -1;
     while (performance.now() - r0 < 3000) { await sleep(10); const ts = shownAt(); if (Math.abs(ts - to * S) < 1e6 / m.fps && api.lastResult()?.layers?.[0]?.level === 1) { exact = performance.now() - r0; break; } }
     const label = `${name} back ${from - to}s in ${ms / 1000}s`;
-    runs[`${label}|${keep}`] = { pictures: shown.size, forward, exactMs: Math.round(exact), peakMB: Math.round(peak / 1e6), level: [...levels].join('/') };
+    runs[`${label}|${keep}`] = { pictures: shown.size, forward, stillMs: Math.round(still), exactMs: Math.round(exact), peakMB: Math.round(peak / 1e6), level: [...levels].join('/') };
     if (keep) {
       const old = runs[`${label}|false`] as { pictures: number; exactMs: number };
       out[`${label}`] = { before: old, now: runs[`${label}|true`] };

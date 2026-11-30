@@ -124,7 +124,6 @@ const REACQUIRE_PSR = 8;
 /** How long to keep going without seeing the subject before giving up. */
 const COAST_US = 1_000_000;
 const wrapDeg = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** View direction (yaw/pitch, degrees) of a point on a rendered view of `look`. */
 export function directionAt(look: Look, aspect: number, nx: number, ny: number): { yaw: number; pitch: number } | null {
@@ -469,7 +468,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       const frames = decs.map((d) => d.frameAt(t));
       if (frames.every(Boolean)) return frames as VideoFrame[];
       if (tries > 3000) throw new Error(`Decoding stalled at ${(t / 1e6).toFixed(2)}s`);
-      await sleep(2);
+      await Promise.race(decs.map((d) => d.nextFrame(20))); // (waits for the next picture, not a fixed nap)
     }
   };
 

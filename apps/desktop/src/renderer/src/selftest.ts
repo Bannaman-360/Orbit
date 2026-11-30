@@ -791,6 +791,21 @@ async function perfCheck(api: EditorApi) {
   api.setTimeline(tl);
   await settle(api, 6);
   const out: Record<string, unknown> = {};
+  // Processor use while nothing happens (paused, nothing changing), and while playing.
+  const cpuOver = async (ms: number) => {
+    await ace.selftestMetrics();
+    await sleep(ms);
+    const m = await ace.selftestMetrics();
+    return { cpu: Math.round(m.cpu ?? 0), renderer: Math.round(m['cpu.renderer'] ?? 0), gpu: Math.round(m['cpu.gpu'] ?? 0), memMB: Math.round(m.memMB ?? 0) };
+  };
+  api.player.seek(3.5 * S);
+  await settle(api);
+  await sleep(1000);
+  out['cpu paused'] = await cpuOver(4000);
+  api.player.play();
+  await sleep(500);
+  out['cpu playing'] = await cpuOver(4000);
+  api.player.pause();
   const none = { translucent: false, panelOpacity: 1, shadow: 0, radius: 0, controlRadius: 4, clipRadius: 0, panelStyle: 'flush' as const, gap: 1 };
   const variants: [string, () => void][] = [
     ['default', () => setPrefs(defaultPrefs())],

@@ -66,7 +66,6 @@ export function outputSize(framing: string, res: Resolution): { width: number; h
   return a >= 1 ? { width: even(res * a), height: res } : { width: res, height: even(res / a) };
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function loadLut(r: ReframeRenderer, path: string | null) {
   if (!path) return r.setLut(null);
@@ -423,13 +422,16 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
     while (slot.next < slot.times.length && (!slot.pushedAny || slot.times[slot.next]! <= upTo)) {
       const mt = slot.times[slot.next]!;
       let frames: (VideoFrame | null)[] = [];
-      for (let tries = 0; ; tries++) {
+      const since = performance.now();
+      for (;;) {
         if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
         for (const d of slot.decoders) void d.pump();
         frames = slot.decoders.map((d) => d.frameAt(mt));
         if (frames.every(Boolean)) break;
-        if (tries > 2000) throw new Error(`Decoding stalled in ${media.name} at ${(mt / 1e6).toFixed(2)}s`);
-        await sleep(2);
+        if (performance.now() - since > 10_000) throw new Error(`Decoding stalled in ${media.name} at ${(mt / 1e6).toFixed(2)}s`);
+        // Wait for the decoders' next pictures (not a fixed nap: timers are 4 ms at least).
+        const missing = slot.decoders.filter((_, i) => !frames[i]);
+        await Promise.race(missing.map((d) => d.nextFrame(20)));
       }
       if (!slot.pushedAny) r.resetHistory();
       look = pushClipFrame(r, clip, media, mt, frames as VideoFrame[]);

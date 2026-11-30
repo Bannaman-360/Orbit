@@ -39,7 +39,7 @@ import { drawOverlays, hitOverlay, layerCss, overlayBox, placedCss } from './ove
 import { alignBox, type Guides } from './alignGuides';
 import { onSoundLevels } from './soundLevels';
 import { onSpectrum } from './soundSpectrum';
-import { runSelftest, type EditorApi } from './selftest';
+import type { EditorApi } from './selftest';
 import { applyMasks, maskPlaces, subjectInFrame } from './masksRender';
 import { TimelinePlayer, type TickResult } from './timelinePlayer';
 import { MAX_PPS, MIN_PPS, TimelineView } from './TimelineView';
@@ -92,6 +92,8 @@ function isTextEntry(el: HTMLElement | null): boolean {
   return !['range', 'checkbox', 'radio', 'button', 'color', 'submit'].includes(t);
 }
 
+/** Paused, the gauges and titles layer is redrawn this often even when nothing seems to change (ms). */
+const OVERLAY_REFRESH_MS = 250;
 const speedId = (c: { speed?: number; speedKeys?: { t: number; speed: number; ease?: string }[] }) => c.speedKeys?.map((k) => `${k.t}@${k.speed}${k.ease ?? ''}`).join() ?? c.speed;
 /** Clips' media paths, in/out, order, speed and transitions: changes that need the player to re-seek. */
 const structureKey = (tl: Timeline) =>
@@ -364,16 +366,17 @@ export function App() {
       // More pixels than the footage has only costs speed (a full-screen Retina preview would be
       // drawn at twice the detail of the 360 source).
       const cap = Math.min(dpr, 2048 / Math.max(w, h));
-      for (const c of canvasEls.current) {
-        if (!c) continue;
-        c.width = Math.max(2, Math.round(w * cap));
-        c.height = Math.max(2, Math.round(h * cap));
-      }
+      // (Setting a canvas's size wipes it, even to the size it has: only when it changes.)
+      const size = (c: HTMLCanvasElement, cw: number, ch: number) => {
+        if (c.width !== cw) c.width = cw;
+        if (c.height !== ch) c.height = ch;
+      };
+      for (const c of canvasEls.current) if (c) size(c, Math.max(2, Math.round(w * cap)), Math.max(2, Math.round(h * cap)));
       // Gauges and titles stay sharp at every preview quality: drawn at the screen's own pixels
       // (a lower-resolution layer stretched by the browser makes thin lines shimmer as they move).
       const ov = overlayRef.current!;
-      ov.width = Math.max(2, Math.round(w * full));
-      ov.height = Math.max(2, Math.round(h * full));
+      size(ov, Math.max(2, Math.round(w * full)), Math.max(2, Math.round(h * full)));
+      overlayLast.current = null;
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -422,20 +425,30 @@ export function App() {
     if (look?.dip) dip.style.background = look.dip;
   };
 
-  const drawOverlayLayer = () => {
+  /** What the overlay layer last drew (see drawOverlayLayer). */
+  const overlayLast = useRef<{ tl: Timeline; time: number; sel: string | null; source: boolean; at: number } | null>(null);
+  const drawOverlayLayer = (force = false) => {
     const c = overlayRef.current;
     if (!c) return;
     // Nothing on it and nothing to draw: leave the (large) layer alone.
-    const overlays = sourceRef.current ? [] : flattenTimeline(tlRef.current).overlays;
+    const flat = flattenTimeline(tlRef.current);
+    const overlays = sourceRef.current ? [] : flat.overlays;
     // The masks being edited are outlined (only here, never in the export).
     const outlines = sourceRef.current ? [] : maskOutlinesRef.current();
     const drawing = drawPts.current;
     if (!overlays.length && !outlines.length && !drawing && !c.dataset.drawn) return;
+    // Same edit, same moment, same selection as last time: the layer already shows it (paused,
+    // this is called on every screen refresh). Redrawn now and then anyway, for what comes in
+    // later (ride data being read, fonts).
+    const now = performance.now(), last = overlayLast.current, selId = selRef.current ? `${selRef.current.kind}:${selRef.current.id}` : null;
+    if (!force && !outlines.length && !drawing && last && last.tl === flat && last.time === player.time && last.sel === selId && last.source === !!sourceRef.current && now - last.at < OVERLAY_REFRESH_MS) return;
+    overlayLast.current = outlines.length || drawing ? null : { tl: flat, time: player.time, sel: selId, source: !!sourceRef.current, at: now };
     const ctx = c.getContext('2d')!;
     ctx.clearRect(0, 0, c.width, c.height);
     if (overlays.length || outlines.length || drawing) c.dataset.drawn = '1'; else delete c.dataset.drawn;
     const s = selRef.current;
-    if (overlays.length) drawOverlays(ctx, c.width, c.height, flattenTimeline(tlRef.current), player.time, s?.kind === 'overlay' ? s.id : null);
+    if (overlays.length) drawOverlays(ctx, c.width, c.height, flat, player.time, s?.kind === 'overlay' ? s.id : null);
+    if (!outlines.length && !drawing) return;
     const accent = getComputedStyle(c).getPropertyValue('--accent').trim() || '#3d8bfd';
     const path = (pts: [number, number][], close: boolean) => { ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x * c.width, y * c.height) : ctx.moveTo(x * c.width, y * c.height))); if (close) ctx.closePath(); };
     ctx.save();
@@ -502,8 +515,8 @@ export function App() {
   const drawOverlayRef = useRef(drawOverlayLayer);
   drawOverlayRef.current = drawOverlayLayer;
   // A Sound level gauge reads the clip's sound in the background: redraw as more of it is known.
-  useEffect(() => onSoundLevels(() => { if (!player.playing) drawOverlayRef.current(); }), []);
-  useEffect(() => onSpectrum(() => { if (!player.playing) drawOverlayRef.current(); }), []);
+  useEffect(() => onSoundLevels(() => { if (!player.playing) drawOverlayRef.current(true); }), []);
+  useEffect(() => onSpectrum(() => { if (!player.playing) drawOverlayRef.current(true); }), []);
 
   // Render loop.
   useEffect(() => {
@@ -519,6 +532,7 @@ export function App() {
       if (!making.has(ri)) {
         making.add(ri);
         void ReframeRenderer.create(canvasEls.current[ri]!).then(async (made) => {
+          made.skipUnchanged = true;
           await loadLut(made, tlRef.current.lutPath).catch(() => {});
           renderersRef.current[ri] = made;
         }).catch((e) => setError(`GPU: ${e}`));
@@ -528,6 +542,7 @@ export function App() {
     (async () => {
       try {
         const first = await Promise.all([0, 1].map((ri) => ReframeRenderer.create(canvasEls.current[ri]!)));
+        for (const r of first) r.skipUnchanged = true;
         for (const r of first) await loadLut(r, tlRef.current.lutPath).catch(() => {});
         renderersRef.current = [...first, ...Array.from({ length: MAX_LAYERS - 2 }, () => null)];
       } catch (e) {
@@ -595,6 +610,8 @@ export function App() {
             const sc = gradeView.scopes;
             const scoped = !!sc && performance.now() - gradeView.last > SCOPE_EVERY_MS && (gradeView.clipId === l.clip.id || (li === 0 && !res.layers!.some((x) => x.clip.id === gradeView.clipId)));
             if (scoped) r.tap = sc.analyse;
+            // Something waits to read this picture (it can only be read in the frame it is drawn).
+            if (renderWaiters.current.length) r.invalidate();
             presentLook(r, compareRef.current ? withoutEffects(look) : withOff(look, l.clip.off), { raw: raw && l.media.is360, time: ts, clip: compareRef.current ? null : l.clip });
             if (scoped) { gradeView.last = performance.now(); sc.drawn(); }
           });
@@ -1630,7 +1647,8 @@ export function App() {
           relink: (folder) => relinkRef.current(folder),
           crashForTest: () => setCrashTest(true),
         };
-        void runSelftest(api);
+        // (The self-tests are only loaded when they run: they are a large part of the code.)
+        void import('./selftest').then(({ runSelftest }) => runSelftest(api));
         return;
       }
       const text = await ace.autosaveLoad();

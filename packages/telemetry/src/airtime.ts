@@ -299,9 +299,85 @@ const HARD_LANDING_LOOKBACK_MS = 600;
 /** A sensor glitch is one sample; a real landing stays hard for a few. */
 const HARD_LANDING_MIN_MS = 80;
 
+/** A kicker pushes the rider up its face: the reading, averaged over ±RAMP_AVG_MS, stays at least
+ *  RAMP_G for at least RAMP_MS right up to the lip. In the air it can bounce well above 1 G for a
+ *  moment (skis and body moving, GS010144 at 2:00.7–2:01.1), but never for that long. */
+const RAMP_G = 1.5;
+const RAMP_MS = 250;
+const RAMP_AVG_MS = 110;
+/** How far before a hard landing to look for the ramp: a long jump is under about 3 s. */
+const RAMP_LOOKBACK_MS = 3000;
+/** Leaving the lip, the reading drops: below 1 G for takeoff, and below this within RAMP_DROP_MS
+ *  (a berm or a turn eases off instead). */
+const RAMP_DROP_G = 0.6;
+const RAMP_DROP_MS = 300;
+/** Riding along between the ramp and the landing means the ramp wasn't the takeoff: the averaged
+ *  reading holds steady near 1 G (within RIDING_BAND) for RIDING_STEADY_MS (GS010083 at 0:10.8,
+ *  0.4 s of it, then a separate hop). In the air it may bounce around 1 G but doesn't hold there
+ *  (GS010144 at 2:00.7, 0.1 s at most). */
+const RIDING_BAND = 0.15;
+const RIDING_STEADY_MS = 300;
+/** A landing starts at the first hard reading just before its hardest stretch. */
+const LANDING_START_MS = 100;
+
+/**
+ * When a rider left the lip of a kicker that ended in landing `land` (an index): the end of the
+ * last sustained push before it, where the reading drops below 1 G. Undefined when there's no ramp
+ * to see (then the landing's own dip is used). GS010144: skis at the lip at 2:00.16, tails off at
+ * 2:00.28, landing at 2:01.37: 1.08 s in the air, where the dip alone gave 0.16 s.
+ */
+function rampTakeoff(t: ArrayLike<number>, g: ArrayLike<number>, land: number, after: number): number | undefined {
+  const avgAt = (i: number) => {
+    let sum = 0, c = 0;
+    for (let k = i; k >= 0 && t[i]! - t[k]! <= RAMP_AVG_MS * 1000; k--) { sum += g[k]!; c++; }
+    for (let k = i + 1; k < land && t[k]! - t[i]! <= RAMP_AVG_MS * 1000; k++) { sum += g[k]!; c++; }
+    return sum / c;
+  };
+  // Walk back from the landing to the last sustained push.
+  let end = -1;
+  for (let i = land - 1; i > after && t[land]! - t[i]! <= RAMP_LOOKBACK_MS * 1000; i--) {
+    if (avgAt(i) < RAMP_G) continue;
+    let a = i;
+    while (a > after && avgAt(a - 1) >= RAMP_G) a--;
+    if ((t[i]! - t[a]!) / 1000 >= RAMP_MS) { end = i; break; }
+    i = a;
+  }
+  if (end < 0) return undefined;
+  // The last firm reading on the ramp, then the first one below 1 G after it.
+  let k = end;
+  while (k > 0 && g[k]! < RAMP_G) k--;
+  let i = k + 1;
+  while (i < land && g[i]! >= 1) i++;
+  if (i >= land) return undefined;
+  let dropped = false;
+  for (let j = i; j < land && t[j]! - t[i]! <= RAMP_DROP_MS * 1000; j++) if (g[j]! < RAMP_DROP_G) { dropped = true; break; }
+  if (!dropped) return undefined;
+  let steadyFrom = -1;
+  for (let j = i; j < land; j++) {
+    if (Math.abs(avgAt(j) - 1) <= RIDING_BAND) {
+      if (steadyFrom < 0) steadyFrom = j;
+      if ((t[j]! - t[steadyFrom]!) / 1000 >= RIDING_STEADY_MS) return undefined;
+    } else steadyFrom = -1;
+  }
+  const f = (1 - g[i - 1]!) / (g[i]! - g[i - 1]!);
+  return t[i - 1]! + Math.max(0, Math.min(1, f)) * (t[i]! - t[i - 1]!);
+}
+
+/** When a hard landing (its first reading over HARD_LANDING_G at index `i`) began: the first reading
+ *  over 0.6 × HARD_LANDING_G within LANDING_START_MS before it, crossed to the sample. */
+function landingStart(t: ArrayLike<number>, g: ArrayLike<number>, i: number): number {
+  const level = HARD_LANDING_G * 0.6;
+  let k = i;
+  for (let j = i - 1; j > 0 && (t[i]! - t[j]!) / 1000 <= LANDING_START_MS; j--) if (g[j]! >= level) k = j;
+  if (k < 1 || g[k - 1]! >= level) return t[k]!;
+  const f = (level - g[k - 1]!) / (g[k]! - g[k - 1]!);
+  return t[k - 1]! + Math.max(0, Math.min(1, f)) * (t[k]! - t[k - 1]!);
+}
+
 function findHardLandings(t: ArrayLike<number>, g: ArrayLike<number>): Jump[] {
   const n = Math.min(t.length, g.length);
   const out: Jump[] = [];
+  let lastLand = 0;
   let i = 0;
   while (i < n) {
     if (g[i]! >= HARD_LANDING_G) {
@@ -311,8 +387,14 @@ function findHardLandings(t: ArrayLike<number>, g: ArrayLike<number>): Jump[] {
       if (ms >= HARD_LANDING_MIN_MS) {
         let k = i, dipT = -1, dipG = Infinity;
         while (k > 0 && (t[i]! - t[k]!) / 1000 < HARD_LANDING_LOOKBACK_MS) { if (g[k]! < dipG) { dipG = g[k]!; dipT = t[k]!; } k--; }
-        if (dipG < HARD_LANDING_DIP_G && dipT >= 0) out.push({ startUs: Math.round(dipT), endUs: Math.round(t[i]!), airMs: Math.round((t[i]! - dipT) / 1000), landingG: Math.round(peak * 10) / 10 });
+        if (dipG < HARD_LANDING_DIP_G && dipT >= 0) {
+          // Off a kicker the time in the air runs from the lip, not from the lowest reading.
+          const from = Math.min(dipT, rampTakeoff(t, g, i, lastLand) ?? dipT);
+          const to = Math.max(from, landingStart(t, g, i));
+          out.push({ startUs: Math.round(from), endUs: Math.round(to), airMs: Math.round((to - from) / 1000), landingG: Math.round(peak * 10) / 10 });
+        }
       }
+      if (ms >= HARD_LANDING_MIN_MS) lastLand = j;
       i = j;
     } else i++;
   }

@@ -787,6 +787,8 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
       const set = { ...DEFAULT_AIRTIME, ...clip.airtime };
       const jumps = media.telemetry.jumps(clip.airtime ?? {}).filter((j) => j.startUs >= clip.inUs && j.startUs < clip.outUs);
       const st = airtimeStats(jumps);
+      // Removed jumps that would show in this clip otherwise.
+      const removedHere = clip.airtime?.removed?.length ? media.telemetry.jumps({ ...clip.airtime, removed: undefined }).filter((j) => j.startUs >= clip.inUs && j.startUs < clip.outUs).length - jumps.length : 0;
       const sec = (ms: number) => `${(ms / 1000).toFixed(2)} s`;
       // What the length setting leaves out, so moving it visibly does something.
       const shorter = media.telemetry.jumps({ below: set.below, minMs: 1 }).filter((j) => j.airMs < set.minMs && j.startUs >= clip.inUs && j.startUs < clip.outUs);
@@ -804,13 +806,22 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
               {st.farthestM === undefined && <p className="hint">{media.telemetry.hasGps ? 'Jump distances need GPS during the jumps.' : 'The camera had no GPS position in this clip, so how far each jump went can’t be worked out.'}</p>}
               <div className={`air-list${st.farthestM !== undefined ? ' dist' : ''}`}>
                 {jumps.map((j, i) => (
-                  <button key={j.startUs} className="air-row" title="Go to this jump" onClick={() => p.onSeekMedia(j.startUs)}>
-                    <span>Jump {i + 1}</span><span className="muted">{fmtTime(mediaToTimeline(clipStart, clip, j.startUs))}</span><b>{sec(j.airMs)}</b>{st.farthestM !== undefined && <span title={j.speedMs !== undefined ? `At ${(j.speedMs * 3.6).toFixed(0)} km/h (${(j.speedMs * 2.23694).toFixed(0)} mph)` : 'No GPS here'}>{j.distanceM !== undefined ? fmtJumpLength(j.distanceM) : '–'}</span>}<span className="muted">{j.landingG.toFixed(1)} G</span>
-                  </button>
+                  <div key={j.startUs} className="air-item">
+                    <button className="air-row" title="Go to this jump" onClick={() => p.onSeekMedia(j.startUs)}>
+                      <span>Jump {i + 1}</span><span className="muted">{fmtTime(mediaToTimeline(clipStart, clip, j.startUs))}</span><b>{sec(j.airMs)}</b>{st.farthestM !== undefined && <span title={j.speedMs !== undefined ? `At ${(j.speedMs * 3.6).toFixed(0)} km/h (${(j.speedMs * 2.23694).toFixed(0)} mph)` : 'No GPS here'}>{j.distanceM !== undefined ? fmtJumpLength(j.distanceM) : '–'}</span>}<span className="muted">{j.landingG.toFixed(1)} G</span>
+                    </button>
+                    <button className="air-remove" title="Not a jump: remove it from the timeline and the gauges" aria-label={`Remove jump ${i + 1}`} onClick={() => p.onClip({ airtime: { ...clip.airtime, removed: [...(clip.airtime?.removed ?? []), Math.round((j.startUs + j.endUs) / 2)] } }, 'air-remove')}><Icon name="trash" size={13} /></button>
+                  </div>
                 ))}
               </div>
             </>
           ) : <p className="hint">No jumps found in this clip. If it has some, raise “In the air below” or lower “Ignore jumps shorter than”.</p>}
+          {removedHere > 0 && (
+            <div className="air-removed">
+              <p className="hint">{removedHere === 1 ? '1 jump' : `${removedHere} jumps`} removed by you.</p>
+              <button onClick={() => p.onClip({ airtime: { ...clip.airtime, removed: undefined } }, 'air-restore')}>Bring back</button>
+            </div>
+          )}
           <Slider label="In the air below" value={set.below} min={0.1} max={0.8} step={0.05} reset={DEFAULT_AIRTIME.below} format={(v) => `${v.toFixed(2)} G`} units={{ digits: 2 }} hint="In the air, the camera reads close to 0 G; on the ground about 1 G. Readings below this count as airtime." onChange={(v) => p.onClip({ airtime: { ...clip.airtime, below: +v.toFixed(2) } }, 'air-below')} />
           <Slider label="Ignore jumps shorter than" value={set.minMs / 1000} min={0.05} max={1} step={0.01} reset={DEFAULT_AIRTIME.minMs / 1000} format={(v) => `${v.toFixed(2)} s`} units={{ digits: 2 }} hint="Moments in the air shorter than this (a bump, a small hop) aren’t counted as jumps. Raise it to keep only the big jumps." onChange={(v) => p.onClip({ airtime: { ...clip.airtime, minMs: Math.round(v * 1000) } }, 'air-min')} />
           <p className="hint air-left-out">{shorter.length

@@ -615,6 +615,8 @@ body:has(.drop-veil.timeline) .timeline-wrap { box-shadow: inset 0 0 0 3px var(-
 .clip-jump::before { content: ''; position: absolute; inset: 0 0 -4px; border: 2px solid #ffd60a; border-bottom: 0; border-radius: 50% 50% 0 0 / 100% 100% 0 0; filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.8)); }
 .clip-jump span { position: relative; top: -14px; font-size: 10px; font-weight: 600; color: #ffd60a; text-shadow: 0 1px 2px #000; white-space: nowrap; }
 .clip-jump:hover::before { border-color: #fff; }
+.clip-jump.selected::before { border-color: var(--accent); border-width: 3px; background: var(--accent-soft); }
+.clip-jump.selected span { color: var(--accent); }
 .air-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 2px 0 8px; }
 .air-stats span { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border-radius: 8px; background: var(--hover); color: var(--muted); font-size: 0.85em; text-align: center; }
 .air-stats b { color: var(--text); font-size: 1.25em; font-variant-numeric: tabular-nums; }
@@ -623,6 +625,13 @@ body:has(.drop-veil.timeline) .timeline-wrap { box-shadow: inset 0 0 0 3px var(-
 .air-stats.four { grid-template-columns: repeat(2, 1fr); }
 .air-list.dist .air-row { grid-template-columns: 1fr auto auto auto auto; }
 .air-row:hover { background: var(--hover); }
+.air-item { display: flex; align-items: center; }
+.air-item .air-row { flex: 1; min-width: 0; }
+.air-remove { flex: none; padding: 3px 5px; border: 0; background: transparent; color: var(--muted); border-radius: 6px; opacity: 0; }
+.air-item:hover .air-remove, .air-remove:focus-visible { opacity: 1; }
+.air-remove:hover { color: var(--error); background: var(--hover); }
+.air-removed { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.air-removed .hint { margin: 0; }
 .hl-list .air-row { grid-template-columns: 1fr auto; }
 /* HiLight tags on the film strip (like the jump arcs: a colour that reads over any picture). */
 .clip-star { position: absolute; bottom: 3px; width: 18px; height: 18px; min-width: 0; min-height: 0; margin-left: -9px; padding: 0; border: 0; background: transparent; box-shadow: none; z-index: 3; cursor: pointer; display: grid; place-items: center; color: #ffd60a; filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.9)); }

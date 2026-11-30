@@ -58,6 +58,11 @@ interface Props {
   speedLines: boolean;
   /** Mark the jumps (airtime) found in each clip. */
   jumpMarks: boolean;
+  /** Jumps picked on the timeline (for ⌫): clip and a media time inside each. */
+  jumpSel: { clipId: string; t: number }[];
+  /** A jump clicked (`add`: Shift or ⌘ held, to pick several). `t` is a media time inside it. */
+  onJump: (clipId: string, t: number, startUs: number, add: boolean) => void;
+  onJumpMenu: (clipId: string, t: number, x: number, y: number) => void;
   /** The speed point picked on the timeline. */
   speedPoint: { clipId: string; id: string } | null;
   onSpeedPoint: (clipId: string, id: string) => void;
@@ -513,7 +518,7 @@ function ClipMarks(p: Props & { clip: TimelineClip; startUs: number; widthPx: nu
   return (
     <>
       <TrackBand {...p} />
-      {p.jumpMarks && media?.telemetry.hasAccel && <JumpMarks clip={c} media={media} pps={p.pps} startUs={p.startUs} onSeek={p.onSeek} />}
+      {p.jumpMarks && media?.telemetry.hasAccel && <JumpMarks clip={c} media={media} pps={p.pps} picked={p.jumpSel} onJump={p.onJump} onMenu={p.onJumpMenu} />}
       {p.jumpMarks && media && media.hilights.length > 0 && <HilightMarks clip={c} media={media} pps={p.pps} startUs={p.startUs} onSeek={p.onSeek} />}
       {(p.speedLines || hasRamp(c)) && (
         <SpeedLine
@@ -547,22 +552,27 @@ function ClipMarks(p: Props & { clip: TimelineClip; startUs: number; widthPx: nu
   );
 }
 
-/** Jumps in a clip: an arc over each one's time in the air; click to go to its takeoff. */
-function JumpMarks({ clip: c, media, pps, startUs, onSeek }: { clip: TimelineClip; media: Media; pps: number; startUs: number; onSeek: (T: number) => void }) {
+/** Jumps in a clip: an arc over each one's time in the air. Click to go to its takeoff and pick it
+ *  (Shift or ⌘ to pick several), ⌫ or right-click to remove one that isn't a jump. */
+function JumpMarks({ clip: c, media, pps, picked, onJump, onMenu }: { clip: TimelineClip; media: Media; pps: number; picked: { clipId: string; t: number }[]; onJump: Props['onJump']; onMenu: Props['onJumpMenu'] }) {
   const jumps = media.telemetry.jumps(c.airtime ?? {}).filter((j) => j.endUs > c.inUs && j.startUs < c.outUs);
   return (
     <>
       {jumps.map((j) => {
         const a = localAt(c, Math.max(c.inUs, j.startUs)), b = localAt(c, Math.min(c.outUs, j.endUs));
         const left = (a / 1e6) * pps, width = Math.max(6, ((b - a) / 1e6) * pps);
+        const mid = Math.round((j.startUs + j.endUs) / 2);
+        const on = picked.some((x) => x.clipId === c.id && x.t >= j.startUs && x.t <= j.endUs);
         return (
           <button
             key={j.startUs}
-            className="clip-jump"
+            className={`clip-jump${on ? ' selected' : ''}`}
             style={{ left, width }}
-            title={`Jump: ${(j.airMs / 1000).toFixed(2)} s in the air${j.distanceM !== undefined ? `, ${fmtJumpLength(j.distanceM)} long` : ''}, landing ${j.landingG.toFixed(1)} G — click to go there`}
+            title={`Jump: ${(j.airMs / 1000).toFixed(2)} s in the air${j.distanceM !== undefined ? `, ${fmtJumpLength(j.distanceM)} long` : ''}, landing ${j.landingG.toFixed(1)} G — click to go there, ⌫ or right-click to remove it if it isn’t a jump`}
             aria-label={`Jump, ${(j.airMs / 1000).toFixed(2)} seconds`}
-            onPointerDown={(e) => { e.stopPropagation(); onSeek(startUs + a); }}
+            aria-pressed={on}
+            onPointerDown={(e) => { if (e.button !== 0 || e.ctrlKey) return; e.stopPropagation(); onJump(c.id, mid, Math.max(c.inUs, j.startUs), e.shiftKey || e.metaKey); }}
+            onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onMenu(c.id, mid, e.clientX, e.clientY); }}
           ><span>{(j.airMs / 1000).toFixed(1)}s</span></button>
         );
       })}

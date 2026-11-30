@@ -911,6 +911,35 @@ export function App() {
     const T = kfSel && kfTime(kfSel.clipId, kfSel.id);
     return kfSel && T !== null && Math.abs(T - player.time) < 60_000 ? kfSel : null;
   };
+  // --- Jumps ---------------------------------------------------------------------------------------
+  /** Jumps picked on the timeline (for ⌫), each a clip and a media time inside the jump. */
+  const [jumpSel, setJumpSel] = useState<{ clipId: string; t: number }[]>([]);
+  const pickJump = (clipId: string, t: number, startUs: number, add: boolean) => {
+    keepLayer(clipId);
+    setSpeedSel(null);
+    setKfSel(null);
+    setJumpSel((cur) => {
+      if (!add) return [{ clipId, t }];
+      const had = cur.some((x) => x.clipId === clipId && x.t === t);
+      return had ? cur.filter((x) => !(x.clipId === clipId && x.t === t)) : [...cur, { clipId, t }];
+    });
+    player.pause();
+    const spot = clipSpot(tlRef.current, clipId);
+    if (spot) seek(mediaToTimeline(spot.startUs, spot.clip, startUs));
+  };
+  /** Takes jumps that aren't jumps out of their clips: off the timeline, the Inspector and every gauge. */
+  const removeJumps = (picks: { clipId: string; t: number }[]) => {
+    let t = tlRef.current;
+    for (const id of new Set(picks.map((x) => x.clipId))) {
+      const c = findClip(t, id);
+      if (!c) continue;
+      const add = picks.filter((x) => x.clipId === id).map((x) => x.t);
+      t = updateClip(t, id, { airtime: { ...c.airtime, removed: [...(c.airtime?.removed ?? []), ...add] } });
+    }
+    if (t !== tlRef.current) commit(t);
+    setJumpSel([]);
+    setNotice(`${picks.length === 1 ? 'Jump' : `${picks.length} jumps`} removed. Undo, or Bring back in the Inspector’s Airtime section, to restore.`);
+  };
   const dragKeyframe = (clipId: string, id: string, t: number) => {
     const c = findClip(tlRef.current, clipId);
     if (!c) return;
@@ -1141,6 +1170,8 @@ export function App() {
     const t = tlRef.current;
     const s = selRef.current;
     const kf = pickedKf();
+    // Picked jumps go first: picking one on a V2–V6 clip also selects that clip, which must stay.
+    if (jumpSel.length) { removeJumps(jumpSel); return; }
     if (!s && pickedSpeed) { deleteSpeedPoint(pickedSpeed.clipId, pickedSpeed.id); return; }
     if (!s && kf) { deleteKeyframeById(kf.clipId, kf.id); return; }
     if (s?.kind === 'audio') commit(removeAudio(t, s.id));
@@ -1307,6 +1338,7 @@ export function App() {
     seek(side === 'left' ? start + 1 : Math.max(start, T - 1));
   };
   const [kfMenu, setKfMenu] = useState<{ clipId: string; id: string; x: number; y: number } | null>(null);
+  const [jumpMenu, setJumpMenu] = useState<{ x: number; y: number } | null>(null);
   const [ctxMenu, setCtxMenu] = useState<{ clipId: string; T: number; x: number; y: number } | null>(null);
   const ctxClip = ctxMenu ? tl.clips.find((c) => c.id === ctxMenu.clipId) ?? null : null;
   const ctxLayer = ctxMenu ? tl.connected.find((c) => c.id === ctxMenu.clipId) ?? null : null;
@@ -2595,9 +2627,9 @@ export function App() {
           playing={playing}
           selectedClipId={sel ? null : clip?.id ?? null}
           selection={sel}
-          onSeek={(t) => { if (sourceRef.current) closeSource(); seek(t); }}
-          onSelectClip={selectClip}
-          onSelect={setSel}
+          onSeek={(t) => { if (sourceRef.current) closeSource(); setJumpSel([]); seek(t); }}
+          onSelectClip={(id) => { setJumpSel([]); selectClip(id); }}
+          onSelect={(x) => { setJumpSel([]); setSel(x); }}
           onTransition={openTransition}
           onTrimClip={(id, i, o) => {
             const c = tlRef.current.clips.find((x) => x.id === id);
@@ -2611,6 +2643,9 @@ export function App() {
           onKeyframeMenu={(clipId, id, x, y) => { pickKeyframe(clipId, id); setKfMenu({ clipId, id, x, y }); }}
           speedLines={speedLines}
           jumpMarks={jumpMarks}
+          jumpSel={jumpSel}
+          onJump={pickJump}
+          onJumpMenu={(clipId, t, x, y) => { if (!jumpSel.some((j) => j.clipId === clipId && j.t === t)) setJumpSel([{ clipId, t }]); setJumpMenu({ x, y }); }}
           snapping={snapping}
           tool={tool}
           onProEdit={proEdit}
@@ -2761,6 +2796,13 @@ export function App() {
             { label: `Delete all ${c.keyframes.length} keyframes`, onClick: () => commit(updateClip(tlRef.current, c.id, { keyframes: [], look: k.look })) },
           ];
         })()}
+      />
+      <AppMenu
+        open={!!jumpMenu && jumpSel.length > 0}
+        at={jumpMenu ?? undefined}
+        title={jumpSel.length > 1 ? `${jumpSel.length} jumps` : 'Jump'}
+        onClose={() => setJumpMenu(null)}
+        items={[{ label: jumpSel.length > 1 ? `Remove ${jumpSel.length} jumps` : 'Remove jump', icon: 'trash', hint: '⌫', onClick: () => removeJumps(jumpSel) }]}
       />
       <AppMenu
         open={!!speedMenu}

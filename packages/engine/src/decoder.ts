@@ -120,7 +120,7 @@ export class TrackDecoder {
     const d = new VideoDecoder({
       // reset() discards everything queued, so frames arriving belong to the current run.
       output: (f) => this.onFrame(f, this.generation),
-      error: (e) => this.stats.errors.push(e.message),
+      error: (e) => { this.stats.errors.push(e.message); this.wake(); },
     });
     d.configure(decoderConfig(this.track));
     return d;
@@ -144,6 +144,7 @@ export class TrackDecoder {
     }
     this.frames.push(frame);
     this.frames.sort((a, b) => a.timestamp - b.timestamp);
+    this.wake();
     // Still on the way to the target: only the newest frame before it matters, so don't fill up
     // with the ones on the way (that would pace decoding by the screen's refreshes).
     while (this.frames.length > 1 && this.frames[1]!.timestamp <= this.target) this.frames.shift()!.close();
@@ -301,9 +302,26 @@ export class TrackDecoder {
     return f.timestamp <= us + 1000 && sure ? f : null;
   }
 
+  private lastTs: number | null = null;
   private isLastFrame(f: VideoFrame) {
-    const last = this.track.samples.reduce((m, s) => Math.max(m, s.timestamp), 0);
-    return f.timestamp >= last;
+    this.lastTs ??= this.track.samples.reduce((m, s) => Math.max(m, s.timestamp), 0);
+    return f.timestamp >= this.lastTs;
+  }
+
+  private waiters: (() => void)[] = [];
+  private wake() {
+    if (this.waiters.length) for (const w of this.waiters.splice(0)) w();
+  }
+  /**
+   * Resolves when the next frame comes out of the decoder (or it fails or closes), or after
+   * `ms` at most. For waiting on a frame without polling.
+   */
+  nextFrame(ms = 50): Promise<void> {
+    return new Promise((res) => {
+      const t = setTimeout(done, ms);
+      function done() { clearTimeout(t); res(); }
+      this.waiters.push(done);
+    });
   }
 
   /**
@@ -322,6 +340,7 @@ export class TrackDecoder {
 
   /** Releases frames and closes the decoder. */
   close() {
+    this.wake();
     this.generation++;
     for (const f of this.frames) f.close();
     this.frames = [];

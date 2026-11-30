@@ -19,7 +19,6 @@ import type { Media } from './media';
 
 /** Pictures analysed per second, and their size (square, the picture squeezed in). */
 const RATE = 10;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export type ReframeHow = 'motion' | 'heading' | 'gps' | 'camera' | 'tracked' | 'whole' | 'still';
 export interface ReframeResult {
@@ -74,7 +73,7 @@ async function measurePicture(m: Media, c: TimelineClip, onProgress: (f: number)
         f = dec.frameAt(times[i]!);
         if (f) break;
         if (tries > 3000) throw new Error(`Decoding stalled at ${(times[i]! / 1e6).toFixed(2)} s`);
-        await sleep(2);
+        await dec.nextFrame(20); // (waits for the next picture, not a fixed nap)
       }
       // Upright, squeezed into a square (measurements come back as shares of the picture).
       ctx.save();

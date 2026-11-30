@@ -54,6 +54,16 @@ export async function projectsCheck(api: EditorApi) {
   await sleep(700); // (after it fades in)
   await ace.capture('projects-page');
 
+  // Hovering a thumbnail lifts it but keeps the picture filling it (no shrinking or tiling).
+  const thumb = card()!.querySelector<HTMLElement>('.project-thumb')!;
+  const tr = thumb.getBoundingClientRect();
+  await ace.selftestInput({ type: 'mouseMove', x: Math.round(tr.x + tr.width / 2), y: Math.round(tr.y + tr.height / 2), button: 'left', modifiers: [] });
+  await until(() => thumb.matches(':hover'), 1500);
+  await sleep(300);
+  const hs = getComputedStyle(thumb);
+  ok('hovering a project keeps its picture filling the frame', thumb.matches(':hover') && hs.backgroundSize === 'cover' && hs.backgroundRepeat === 'no-repeat' && hs.backgroundPositionX === '50%' && hs.backgroundPositionY === '50%', { hover: thumb.matches(':hover'), size: hs.backgroundSize, repeat: hs.backgroundRepeat, pos: `${hs.backgroundPositionX} ${hs.backgroundPositionY}` });
+  await ace.selftestInput({ type: 'mouseMove', x: 4, y: 4, button: 'left', modifiers: [] });
+
   // Rename on the page.
   card()!.querySelector('b')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
   await until(() => !!document.querySelector('input.project-rename'));

@@ -188,7 +188,10 @@ export async function aiCheck(api: EditorApi) {
   const tl: Timeline = api.getTimeline();
   const c = tl.clips[0]!;
   ok('it writes pan keyframes on the clip', c.keyframes.length >= 2 && c.fit === 'fill' && c.keyframes.every((k) => k.look.pan && Math.abs(k.look.pan.x) <= 1), c.keyframes.map((k) => k.look.pan?.x.toFixed(2)));
-  ok('the note says what it followed', document.body.textContent?.includes('the frame follows what moves') ?? false);
+  // (The keyframes are in the edit a moment before the Inspector has drawn the note.)
+  const noted = () => document.body.textContent?.includes('the frame follows what moves') ?? false;
+  for (let i = 0; i < 30 && !noted(); i++) await sleep(100);
+  ok('the note says what it followed', noted());
 
   // Preview and export both show the ball, in the same place.
   for (const T of [0.5, 3, 5.5]) {

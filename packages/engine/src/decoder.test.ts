@@ -162,6 +162,24 @@ describe('TrackDecoder stepping back', () => {
     d.close();
   });
 
+  it('while on its way to a target, a frame kept behind is not shown for a later moment', async () => {
+    const d = new TrackDecoder(reader, track(120));
+    d.keepBehind(3);
+    d.seek(Math.round(58 * F));
+    // Part way there (some frames on the way are kept behind), aim a little lower.
+    while ((d.debug().behind.at(-1) ?? 0) < 40 * F) await new Promise((r) => setTimeout(r, 0));
+    d.seek(Math.round(55 * F));
+    const seen: number[] = [];
+    for (let n = 0; n < 200; n++) {
+      const f = d.frameAtOrBefore(Math.round(55 * F) + 10);
+      if (f && seen[seen.length - 1] !== f.timestamp) seen.push(f.timestamp);
+      if (f?.timestamp === Math.round(55 * F)) break;
+      await d.nextFrame(5);
+    }
+    expect(seen).toEqual([Math.round(55 * F)]);
+    d.close();
+  });
+
   it('catching up after a restart does not wait for screen refreshes', async () => {
     const d = new TrackDecoder(reader, track());
     d.seek(Math.round(59 * F));

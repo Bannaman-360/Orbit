@@ -288,6 +288,8 @@ export class TrackDecoder {
     if (head ? head.timestamp <= us + 1000 : b[b.length - 1]!.timestamp !== this.lastOut) return -1;
     let i = b.length - 1;
     while (i > 0 && b[i]!.timestamp > us + 1000) i--;
+    // It must be the frame for `us` itself, not just one before it (the decoder may still be on its way).
+    if (this.place(b[i]!.timestamp) !== this.place(us + 1000)) return -1;
     // Every frame from there on must follow the one before (nothing left out in between).
     const chain = [...b.slice(i), ...(head ? [head] : [])];
     for (let j = 1; j < chain.length; j++) if (this.place(chain[j]!.timestamp) !== this.place(chain[j - 1]!.timestamp) + 1) return -1;

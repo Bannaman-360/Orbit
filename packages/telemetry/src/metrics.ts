@@ -16,7 +16,7 @@ export interface GpsSample {
 
 interface TimedV { t: number; v: [number, number, number] }
 
-import { findJumps, jumpDistance, type AirtimeSettings, type Jump } from './airtime';
+import { findJumpsAdaptive, jumpDistance, type AirtimeSettings, type Jump } from './airtime';
 
 const G = 9.80665;
 const EARTH_R = 6_371_000;
@@ -147,10 +147,11 @@ export class TelemetrySeries {
   /** Jumps in this file (worked out once per setting). */
   jumps(s: Partial<AirtimeSettings> = {}): Jump[] {
     if (!this.hasAccel) return [];
-    const key = `${s.below ?? ''}|${s.minMs ?? ''}|${s.shape ?? ''}|${s.joinMs ?? ''}`;
+    const key = `${s.below ?? ''}|${s.minMs ?? ''}|${s.shape ?? ''}|${s.joinMs ?? ''}|${s.medianSamples ?? ''}|${s.hysteresis ?? ''}|${s.minLandingG ?? ''}`;
     let j = this.jumpCache.get(key);
     if (!j) {
-      j = findJumps(this.aT, this.rawG, s);
+      // GPS speed tells riding from standing still, so rough ground is judged per stretch of riding.
+      j = findJumpsAdaptive(this.aT, this.rawG, this.hasGps ? { t: this.gT, speed: this.speedV } : undefined, s);
       if (this.hasGps) { const [g0, g1] = this.gpsRange!; j = j.map((x) => (x.startUs >= g0 && x.endUs <= g1 ? jumpDistance(x, (t) => this.speedAt(t)) : x)); }
       this.jumpCache.set(key, j);
     }

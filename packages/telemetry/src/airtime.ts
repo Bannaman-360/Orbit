@@ -12,6 +12,13 @@ export interface AirtimeSettings {
   /** Stretches in the air closer together than this (ms) are one jump: a rider moving mid-air
    *  lifts the reading for a moment without landing. */
   joinMs: number;
+  /** Median filter over this many samples instead of the light average (rough ground, see
+   *  `findJumpsAdaptive`). 0 = off. */
+  medianSamples?: number;
+  /** Back on the ground only once the reading is this far above the threshold (G). */
+  hysteresis?: number;
+  /** A landing must reach at least this many G. */
+  minLandingG?: number;
 }
 export const DEFAULT_AIRTIME: AirtimeSettings = { below: 0.4, minMs: 200, shape: true, joinMs: 300 };
 /** Dip-then-spike: the dip may read this much above the threshold… */
@@ -67,14 +74,23 @@ export function jumpDistance(j: Jump, speedAt: (t: number) => number): Jump {
 
 /** Jumps in a G-force series (`t` in µs, `g` in G, gravity included), in time order. */
 export function findJumps(t: ArrayLike<number>, g: ArrayLike<number>, s: Partial<AirtimeSettings> = {}): Jump[] {
-  const { below, minMs, shape, joinMs } = { ...DEFAULT_AIRTIME, ...s };
+  const { below, minMs, shape, joinMs, medianSamples = 0, hysteresis = HYSTERESIS, minLandingG = MIN_LANDING_G } = { ...DEFAULT_AIRTIME, ...s };
   const n = Math.min(t.length, g.length);
   if (n < 3) return [];
   // Light smoothing (±~20 ms): enough to steady single noisy samples, not to blur takeoff.
   const rate = (n - 1) / ((t[n - 1]! - t[0]!) / 1e6 || 1);
   const r = Math.max(0, Math.round(rate * 0.02));
   const v = new Float64Array(n);
+  const half = medianSamples >> 1;
+  const win: number[] = [];
   for (let i = 0; i < n; i++) {
+    if (medianSamples >= 3) {
+      win.length = 0;
+      for (let k = Math.max(0, i - half); k <= Math.min(n - 1, i + half); k++) win.push(g[k]!);
+      win.sort((a, b) => a - b);
+      v[i] = win[win.length >> 1]!;
+      continue;
+    }
     let sum = 0, c = 0;
     for (let k = Math.max(0, i - r); k <= Math.min(n - 1, i + r); k++) { sum += g[k]!; c++; }
     v[i] = sum / c;
@@ -91,7 +107,7 @@ export function findJumps(t: ArrayLike<number>, g: ArrayLike<number>, s: Partial
     let inAir = false, s0 = 0;
     for (let i = 1; i < n; i++) {
       if (!inAir && v[i]! < level) { inAir = true; s0 = v[i - 1]! >= level ? cross(i, level) : t[i]!; }
-      else if (inAir && v[i]! > level + HYSTERESIS) {
+      else if (inAir && v[i]! > level + hysteresis) {
         inAir = false;
         let j = i;
         while (j > 1 && v[j - 1]! >= level) j--;
@@ -134,7 +150,7 @@ export function findJumps(t: ArrayLike<number>, g: ArrayLike<number>, s: Partial
     // Hardest moment within 0.4 s of touching down.
     let peak = 0;
     for (let k = x.ei; k < n && t[k]! - x.e < 400_000; k++) peak = Math.max(peak, g[k]!);
-    if (peak < MIN_LANDING_G) continue;
+    if (peak < minLandingG) continue;
     out.push({ startUs: Math.round(x.s), endUs: Math.round(x.e), airMs: Math.round(airMs), landingG: Math.round(peak * 10) / 10 });
   }
   return out;
@@ -145,4 +161,150 @@ export function airtimeStats(j: Jump[]) {
   const total = j.reduce((a, x) => a + x.airMs, 0);
   const far = j.filter((x) => x.distanceM !== undefined);
   return { farthestM: far.length ? far.reduce((a, x) => Math.max(a, x.distanceM!), 0) : undefined, count: j.length, longestMs: j.reduce((a, x) => Math.max(a, x.airMs), 0), totalMs: total, hardestG: j.reduce((a, x) => Math.max(a, x.landingG), 0) };
+}
+
+/** What the ground feels like over one stretch of riding. */
+export interface GroundFeel {
+  /** Typical reading on the ground (G). Rough ground and hard turns lift it above 1. */
+  baseline: number;
+  /** How much the reading jitters from one sample to the next (G). */
+  noise: number;
+}
+
+function median(a: number[]): number {
+  if (!a.length) return 0;
+  const b = [...a].sort((x, y) => x - y);
+  return b[b.length >> 1]!;
+}
+
+/** Baseline and jitter of a G series, ignoring the dips and landings of jumps. */
+export function groundFeel(g: ArrayLike<number>): GroundFeel {
+  const d: number[] = [], on: number[] = [];
+  for (let i = 1; i < g.length; i++) {
+    const x = g[i]!;
+    if (x > 0.7 && x < 2) { on.push(x); if (g[i - 1]! > 0.7 && g[i - 1]! < 2) d.push(Math.abs(x - g[i - 1]!)); }
+  }
+  return { baseline: median(on) || 1, noise: median(d) };
+}
+
+/** Settings that suit a ground feel. Smooth snow or tarmac reads cleanly, so a short filter and a
+ *  low threshold work. A bike on roots, or skis on a bumpy slope, jitter so much that the reading
+ *  in the air is a noisy 0.2 to 0.7 and never settles below 0.4: it needs a longer median filter
+ *  and a higher threshold, and a landing hard enough to stand out from the jitter. */
+export function settingsForGround(f: GroundFeel, base: Partial<AirtimeSettings> = {}): Partial<AirtimeSettings> {
+  const rough = Math.max(0, Math.min(1, (f.noise - 0.08) / 0.17));
+  return {
+    below: 0.4 + 0.2 * rough,
+    medianSamples: rough > 0.5 ? 5 : 3,
+    hysteresis: 0.15 + 0.1 * rough,
+    minLandingG: Math.max(MIN_LANDING_G, Math.min(1.8, f.baseline + 0.4 * rough + 0.3)),
+    ...base,
+  };
+}
+
+/** Stretches of riding: where the ground speed is at least this (m/s). Walking and handling the
+ *  camera are slower, and their dips aren't jumps. */
+const RIDING_MS = 2;
+/** Stretches of riding closer together than this (s) are one. */
+const RIDING_GAP_S = 4;
+const RIDING_PAD_S = 1.5;
+
+/** When a rider was moving: [startUs, endUs] pairs, from GPS ground speed (m/s) over time (µs). */
+export function ridingStretches(gt: ArrayLike<number>, speed: ArrayLike<number>): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 0; i < Math.min(gt.length, speed.length); i++) {
+    if (!(speed[i]! >= RIDING_MS)) continue;
+    const t = gt[i]!;
+    const last = out[out.length - 1];
+    if (last && t - last[1] < RIDING_GAP_S * 1e6) last[1] = t; else out.push([t, t]);
+  }
+  return out.map(([a, b]) => [a - RIDING_PAD_S * 1e6, b + RIDING_PAD_S * 1e6]);
+}
+
+/** Ground this rough (jitter in G, see `groundFeel`) hides jumps from the usual settings: the reading
+ *  in the air is a noisy 0.2 to 0.7 and never settles below 0.4 (GS010144 at 2:08 to 2:17 reads
+ *  0.25). A pump track ridden hard reads up to about 0.2 (GS010004), and its jumps are found as
+ *  they are, so it isn't touched. */
+const ROUGH_NOISE = 0.22;
+/** A jump found on rough ground must average under this in the air: falling reads close to 0 G
+ *  even with jitter on top. Unweighting over a crest stays nearer 0.7 (GS010144 at 1:58). */
+const ROUGH_AIR_MEAN_G = 0.6;
+
+/**
+ * Jumps on a clip whose ground changes: smooth snow or tarmac, then roots or a rough slope, or a
+ * clip that changes sport. Everything `findJumps` finds stays as it is. On top, the clip is cut
+ * into stretches of riding by GPS speed (the whole clip without GPS), each split again where the
+ * ground feel changes (`feelChanges`). Stretches standing still or riding smoothly are left alone;
+ * on very rough stretches the jumps are looked for again with settings suited to that ground
+ * (`settingsForGround`), and ones the usual settings missed are added.
+ */
+export function findJumpsAdaptive(
+  t: ArrayLike<number>,
+  g: ArrayLike<number>,
+  gps?: { t: ArrayLike<number>; speed: ArrayLike<number> },
+  s: Partial<AirtimeSettings> = {},
+): Jump[] {
+  const n = Math.min(t.length, g.length);
+  const out = findJumps(t, g, s);
+  if (n < 3) return out;
+  const stretches: [number, number][] = gps && gps.t.length >= 2 ? ridingStretches(gps.t, gps.speed) : [[t[0]!, t[n - 1]!]];
+  // The rider's own settings carry over: a higher threshold or a longer shortest jump moves the
+  // rough-ground settings the same way.
+  const shift = (s.below ?? DEFAULT_AIRTIME.below) - DEFAULT_AIRTIME.below;
+  const keep = { ...(s.minMs !== undefined ? { minMs: s.minMs } : {}), ...(s.joinMs !== undefined ? { joinMs: s.joinMs } : {}), ...(s.shape !== undefined ? { shape: s.shape } : {}) };
+  const added: Jump[] = [];
+  for (const [a, b] of stretches) {
+    let i0 = 0, i1 = n;
+    while (i0 < n && t[i0]! < a) i0++;
+    while (i1 > i0 && t[i1 - 1]! > b) i1--;
+    if (i1 - i0 < 3) continue;
+    const ts = Array.from({ length: i1 - i0 }, (_, k) => t[i0 + k]!);
+    const gs = Array.from({ length: i1 - i0 }, (_, k) => g[i0 + k]!);
+    for (const piece of feelChanges(ts, gs)) {
+      const feel = groundFeel(piece.g);
+      if (feel.noise < ROUGH_NOISE) continue;
+      const set = settingsForGround(feel);
+      for (const j of findJumps(piece.t, piece.g, { ...set, ...keep, below: set.below! + shift })) {
+        let sum = 0, c = 0;
+        for (let k = 0; k < piece.t.length; k++) if (piece.t[k]! >= j.startUs && piece.t[k]! <= j.endUs) { sum += piece.g[k]!; c++; }
+        if (!c || sum / c > ROUGH_AIR_MEAN_G) continue;
+        if ([...out, ...added].some((x) => x.startUs < j.endUs && j.startUs < x.endUs)) continue;
+        added.push(j);
+      }
+    }
+  }
+  return [...out, ...added].sort((x, y) => x.startUs - y.startUs);
+}
+
+/** Window for judging the ground feel (s). */
+const FEEL_WIN_S = 6;
+/** The ground feel has changed when the jitter moves this much between neighbouring windows (G). */
+const FEEL_STEP = 0.07;
+
+/**
+ * Split a riding stretch where the ground feel changes for good (a different sport or surface),
+ * so each part gets its own settings. Compares the jitter of neighbouring windows. A part under
+ * `FEEL_WIN_S` isn't split off.
+ */
+export function feelChanges(t: number[], g: number[]): { t: number[]; g: number[] }[] {
+  const n = t.length;
+  const rate = (n - 1) / ((t[n - 1]! - t[0]!) / 1e6 || 1);
+  const w = Math.round(rate * FEEL_WIN_S);
+  if (w < 10 || n < w * 2 + 2) return [{ t, g }];
+  const noise = (a: number, b: number) => groundFeel(g.slice(a, b)).noise;
+  const cuts: number[] = [];
+  let last = 0;
+  for (let i = w; i + w <= n; i += Math.round(w / 3)) {
+    if (i - last < w) continue;
+    if (Math.abs(noise(i, i + w) - noise(i - w, i)) >= FEEL_STEP) { cuts.push(i); last = i; }
+  }
+  const out: { t: number[]; g: number[] }[] = [];
+  let from = 0;
+  for (const c of [...cuts, n]) {
+    // Overlap a little so a jump over the cut isn't lost; duplicates are dropped by the caller.
+    const a = Math.max(0, from - Math.round(rate * 0.5));
+    out.push({ t: t.slice(a, c), g: g.slice(a, c) });
+    from = c;
+  }
+  return out;
 }

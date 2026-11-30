@@ -1192,8 +1192,8 @@ export function App() {
   };
 
   const step = (frames: number) => {
-    player.pause();
-    seek(player.time + (frames * 1e6) / (media?.fps ?? 30));
+    stopShuttle();
+    player.step(frames, media?.fps ?? 30);
   };
 
   // --- Overlays, transitions, audio ------------------------------------------------------------

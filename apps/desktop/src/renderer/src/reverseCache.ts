@@ -49,6 +49,9 @@ export class ReverseCache {
     if (!s) return null;
     let best: number | null = null;
     for (const t of s.frames.keys()) if (t <= us + 500 && (best === null || t > best)) best = t;
+    // While a stretch is still being made, only its picture for this very moment: an earlier one
+    // (the keyframe, say) would pull the picture back and then hold it there.
+    if (best !== null && !s.done && us - best > (1.5 * 1e6) / (this.media.fps || 30)) return null;
     return best === null ? null : s.frames.get(best)!;
   }
 

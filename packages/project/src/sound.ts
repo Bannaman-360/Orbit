@@ -151,6 +151,8 @@ export class WindReducer {
   private readonly im: Float32Array[];
   private readonly sxx: Float32Array; private readonly syy: Float32Array; private readonly sxr: Float32Array; private readonly sxi: Float32Array;
   private readonly gain: Float32Array;
+  private readonly rawTarget: Float32Array;
+  private readonly smoothTarget: Float32Array;
   private readonly top: number;
   private fill = WIND_FRAME - WIND_HOP;
   private readPos = 0;
@@ -167,6 +169,8 @@ export class WindReducer {
     const bins = WIND_FRAME / 2 + 1;
     this.sxx = new Float32Array(bins); this.syy = new Float32Array(bins); this.sxr = new Float32Array(bins); this.sxi = new Float32Array(bins);
     this.gain = new Float32Array(bins).fill(1);
+    this.rawTarget = new Float32Array(bins).fill(1);
+    this.smoothTarget = new Float32Array(bins).fill(1);
     this.top = Math.min(bins - 1, Math.round((900 * WIND_FRAME) / sampleRate));
   }
 
@@ -203,9 +207,10 @@ export class WindReducer {
     }
     mid = mid / Math.max(1, midN) + 1e-12;
     const floor = 1 - 0.94 * this.strength;
-    for (let k = 0; k < bins; k++) {
+    const top = this.top;
+    for (let k = 0; k <= top; k++) {
       let target = 1;
-      if (k <= this.top && this.strength > 0) {
+      if (this.strength > 0) {
         const p = (this.sxx[k]! + this.syy[k]!) / 2 + 1e-12;
         // How much louder than the middle of the spectrum: wind is far louder down here.
         const loud = Math.max(0, Math.min(1, (10 * Math.log10(p / mid) - 6) / 18));
@@ -215,8 +220,23 @@ export class WindReducer {
           windy = loud * Math.max(0, Math.min(1, (0.9 - coh) / 0.6)) + 0.1 * loud;
         }
         // Lower bins go down more; the top of the band fades back to untouched.
-        const tilt = 1 - (k / this.top) ** 2;
+        const tilt = 1 - (k / top) ** 2;
         target = Math.max(floor, 1 - Math.min(1, windy) * tilt * this.strength * 1.2);
+      }
+      this.rawTarget[k] = target;
+    }
+    // A bin gated on its own while its neighbours aren't sounds like hiss: wind is a contiguous
+    // low-frequency roar, not one bin at a time, so blend each bin's target with its neighbours
+    // (twice, for a wider blend) and let the mask follow the band instead of flickering bin by bin.
+    for (let k = 0; k <= top; k++) {
+      const prev = this.rawTarget[k === 0 ? 0 : k - 1]!, next = this.rawTarget[k === top ? top : k + 1]!;
+      this.smoothTarget[k] = 0.25 * prev + 0.5 * this.rawTarget[k]! + 0.25 * next;
+    }
+    for (let k = 0; k < bins; k++) {
+      let target = 1;
+      if (k <= top && this.strength > 0) {
+        const prev = this.smoothTarget[k === 0 ? 0 : k - 1]!, next = this.smoothTarget[k === top ? top : k + 1]!;
+        target = 0.25 * prev + 0.5 * this.smoothTarget[k]! + 0.25 * next;
       }
       // Turning down fast and back up slowly avoids warbling.
       const g = this.gain[k]!;

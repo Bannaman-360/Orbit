@@ -56,6 +56,20 @@ describe('wind reduction', () => {
     const [y] = run(new WindReducer(2, SR, 1), [bass, bass]);
     expect(Math.abs(10 * Math.log10(band(bass, 90, 130) / band(y!, 90, 130)))).toBeLessThan(3);
   });
+  it('smooths the suppression mask across neighbouring bins, so no bin flickers on its own', () => {
+    // A bin gated independently of its neighbours is what sounds like a hiss (musical noise):
+    // feed decorrelated rumble and watch the per-bin gain mask throughout, checking it never
+    // jumps sharply from one bin to the next within the band it ever touches.
+    const n = SR * 2;
+    const w = new WindReducer(2, SR, 1) as unknown as { process: WindReducer['process']; gain: Float32Array; top: number };
+    const l = rumble(n, 11), r = rumble(n, 42), out = [new Float32Array(128), new Float32Array(128)];
+    let maxJump = 0;
+    for (let i = 0; i < n; i += 128) {
+      w.process([l.subarray(i, i + 128), r.subarray(i, i + 128)], out);
+      for (let k = 1; k <= w.top; k++) maxJump = Math.max(maxJump, Math.abs(w.gain[k]! - w.gain[k - 1]!));
+    }
+    expect(maxJump).toBeLessThan(0.3);
+  });
 });
 
 describe('ducking', () => {

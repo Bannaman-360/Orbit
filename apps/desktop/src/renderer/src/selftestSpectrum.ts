@@ -12,9 +12,9 @@ import type { EditorApi } from './selftest';
 import { loadSpectrum, spectrumColumns, spectrumSource } from './soundSpectrum';
 import { bandEdges, barsAt } from './spectrum';
 import type { LayerFrame } from './timelinePlayer';
+import { sleep } from './sleep';
 
 const S = 1e6;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const TONES = [100, 1000, 8000];
 
 /** 6 s: 100 Hz, then 1 kHz, then 8 kHz, two seconds each; a plain grey picture. */

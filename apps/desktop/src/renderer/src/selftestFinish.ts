@@ -4,7 +4,7 @@
 // preview and the export agree; grading keeps up with 4K playback.
 
 import {
-  addClip, emptyTimeline, newClip, newMask, NEUTRAL_WHEELS, NO_EFFECTS, NEUTRAL_CURVES, DEFAULT_QUALIFIER, qualifierMatte, rgbToHsv, TRANSITIONS, transitionLook, updateClip,
+  addClip, emptyTimeline, newClip, newMask, NEUTRAL_WHEELS, NO_EFFECTS, NEUTRAL_CURVES, DEFAULT_QUALIFIER, qualifierMatte, rgbToHsv, TRANSITIONS, transitionLook,
   type Mask, type Qualifier, type Timeline, type TimelineClip, type TransitionKind, type Wheels,
 } from '@ace/project';
 import { quatToMat, mulMat, transpose, ReframeRenderer, ScopeRenderer, type Mat3 } from '@ace/media360';
@@ -19,9 +19,9 @@ import { compositeLayers, type CompLayer } from './overlayRender';
 import type { EditorApi } from './selftest';
 import { shakingClip } from './selftestFlat';
 import type { LayerFrame } from './timelinePlayer';
+import { sleep } from './sleep';
 
 const S = 1e6, DEG = 180 / Math.PI;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $$ = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
 
 interface Pic { w: number; h: number; d: Uint8ClampedArray }

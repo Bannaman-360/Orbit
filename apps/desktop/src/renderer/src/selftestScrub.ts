@@ -6,9 +6,9 @@ import { getMedia } from './media';
 import { setPreviewLevel } from './proxy';
 import { TimelinePlayer } from './timelinePlayer';
 import type { EditorApi } from './selftest';
+import { sleep } from './sleep';
 
 const S = 1e6;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function scrubBackCheck(api: EditorApi) {
   const out: Record<string, unknown> = {};
@@ -47,7 +47,6 @@ export async function scrubBackCheck(api: EditorApi) {
     const r0 = performance.now();
     let exact = -1;
     while (performance.now() - r0 < 3000) { await sleep(10); const ts = shownAt(); if (Math.abs(ts - to * S) < 1e6 / m.fps && api.lastResult()?.layers?.[0]?.level === 1) { exact = performance.now() - r0; break; } }
-    const perS = (shown.size * 1000) / ms;
     const label = `${name} back ${from - to}s in ${ms / 1000}s`;
     runs[`${label}|${keep}`] = { pictures: shown.size, forward, exactMs: Math.round(exact), peakMB: Math.round(peak / 1e6), level: [...levels].join('/') };
     if (keep) {

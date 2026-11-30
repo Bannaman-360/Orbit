@@ -8,6 +8,7 @@ import { equirectLayout, goproMaxLayout, ReframeRenderer, type EacLayout } from 
 import { ace, ipcReader } from './api';
 import { copyInput, specialColor } from './color';
 import type { Media } from './media';
+import { sleep } from './sleep';
 
 export type PreviewLevel = 1 | 2 | 4 | 8;
 
@@ -35,7 +36,6 @@ export function originalSource(m: Media): PreviewSource {
 }
 
 const KEYFRAME_S = 0.25;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Opened proxies, by media path and level. */
 const opened = new Map<string, PreviewSource>();

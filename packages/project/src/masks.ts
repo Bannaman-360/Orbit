@@ -5,6 +5,7 @@
 // and can follow the subject the clip is tracking.
 
 import { cleanWindowGrade, type WindowGrade } from './grading';
+import { newId } from './id';
 
 export type MaskShape = 'rect' | 'ellipse' | 'path';
 export type MaskEffect = 'blur' | 'pixelate' | 'hide' | 'grade';
@@ -56,11 +57,6 @@ export interface Mask extends MaskPose {
 export const MAX_MASKS = 4;
 
 export const MASK_EFFECTS: [MaskEffect, string][] = [['blur', 'Blur'], ['pixelate', 'Pixelate'], ['hide', 'Hide'], ['grade', 'Color']];
-export const MASK_SHAPES: [MaskShape, string][] = [['rect', 'Rectangle'], ['ellipse', 'Ellipse'], ['path', 'Freehand']];
-
-let counter = 0;
-const newId = (p: string) => `${p}${Date.now().toString(36)}${(counter++).toString(36)}`;
-
 export function newMask(shape: MaskShape, effect: MaskEffect = 'blur', at: Partial<MaskPose> & { points?: [number, number][] } = {}): Mask {
   return {
     id: newId('k'), shape, effect, color: '#000000', invert: false, follow: false, keys: [],

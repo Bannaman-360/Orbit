@@ -32,8 +32,6 @@ export interface ViewParams {
 }
 
 export const DEFAULT_VIEW: ViewParams = { yaw: 0, pitch: 0, roll: 0, fov: 100, fisheye: 0, autoLens: true };
-export const TINY_PLANET_VIEW: ViewParams = { yaw: 0, pitch: -90, roll: 0, fov: 260, fisheye: 1 / 3, autoLens: true };
-
 export const MIN_FOV = 1;
 export const ABS_MAX_FOV = 360;
 
@@ -41,7 +39,6 @@ const RAD = Math.PI / 180;
 
 export const MIN_FISHEYE = -0.5;
 export const lensK = (fisheye: number) => 1 - 1.5 * Math.max(MIN_FISHEYE, Math.min(1, fisheye));
-export const fisheyeForK = (k: number) => (1 - k) / 1.5;
 
 /** Widest horizontal FOV (degrees) a lens can show before rays wrap past straight back. */
 export function maxFovForK(k: number): number {

@@ -5,7 +5,7 @@ import {
   locate, overlayState, transitionLook, mediaAt, playLength, type TimelineClip,
   gaugeCount, pieceMedia, pieceTime, type GaugePiece,
   isIdentityXf, shownRect, type Transform,
-  type LayerXf, type Overlay, type OverlayFont, type Reveal, type Timeline, type TransitionLook,
+  type LayerXf, type Overlay, type Reveal, type Timeline, type TransitionLook,
 } from '@ace/project';
 import { TelemetrySeries } from '@ace/telemetry';
 import { mediaNow } from './media';

@@ -20,9 +20,9 @@ import { gaugeReading } from './overlayRender';
 import type { EditorApi } from './selftest';
 import type { LayerFrame } from './timelinePlayer';
 import { LAYOUTS } from './ui/prefs';
+import { sleep } from './sleep';
 
 const S = 1e6;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $ = (q: string) => document.querySelector<HTMLElement>(q);
 const $$ = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
 

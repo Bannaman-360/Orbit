@@ -8,8 +8,8 @@ import { TOUR } from './Tour';
 import { openPanels } from './ui/dockModel';
 import { defaultPrefs, getPrefs, setPrefs } from './ui/prefs';
 import type { EditorApi } from './selftest';
+import { sleep } from './sleep';
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $ = (q: string) => document.querySelector<HTMLElement>(q);
 
 export async function tourCheck(api: EditorApi) {

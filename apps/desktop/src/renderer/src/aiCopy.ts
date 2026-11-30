@@ -13,10 +13,10 @@ import { copyInput, specialColor } from './color';
 import { getMedia, type Media } from './media';
 import type { PreviewSource } from './proxy';
 import type { EnhanceIn, EnhanceOut } from './enhanceWorker';
+import { sleep } from './sleep';
 
 export const RIFE = 'rife-4.25-lite', ESRGAN = 'realesr-general-x4v3';
 const KEYFRAME_S = 0.5;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const keyOf = (c: TimelineClip) => `${c.mediaPath}|${enhanceKey(c)}`;
 /** Ready copies, by key. */

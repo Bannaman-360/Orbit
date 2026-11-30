@@ -12,9 +12,9 @@ import { exportTimeline } from './exporter';
 import { clipLookAt, cropReady, flatShot, presentLook, pushClipFrame, shownFov } from './frameRender';
 import { getMedia, type Media } from './media';
 import type { EditorApi } from './selftest';
+import { sleep } from './sleep';
 
 const S = 1_000_000, RAD = Math.PI / 180;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const look = (o: Partial<Look>): Look => ({ ...DEFAULT_LOOK, ...o });
 
 /** Where the virtual camera points (world directions of the 360 clip). */

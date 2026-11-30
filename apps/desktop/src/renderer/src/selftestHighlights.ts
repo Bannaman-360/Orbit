@@ -8,9 +8,8 @@ import { ace } from './api';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
 import { openSection } from './ui';
+import { sleep } from './sleep';
 
-const S = 1e6;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $$ = <T extends HTMLElement = HTMLElement>(q: string) => [...document.querySelectorAll<T>(q)];
 const button = (text: string) => $$<HTMLButtonElement>('button').find((b) => b.textContent === text);
 

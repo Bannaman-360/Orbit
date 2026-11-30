@@ -5,9 +5,9 @@ import { addClip, clipStarts, emptyTimeline, newClip, timelineDuration } from '@
 import { ace } from './api';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
+import { sleep } from './sleep';
 
 const S = 1e6;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $$ = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
 
 export async function proTrimCheck(api: EditorApi) {

@@ -144,9 +144,15 @@ export class TelemetrySeries {
   distanceAt(t: number) { return this.hasGps ? interp(this.gT, this.distV, t) : NaN; }
   /** G */
   gforceAt(t: number) { return this.hasAccel ? interp(this.aT, this.gV, t) : NaN; }
-  /** Jumps in this file (worked out once per setting). */
-  jumps(s: Partial<AirtimeSettings> = {}): Jump[] {
+  /** Jumps in this file (worked out once per setting), without the ones the rider removed: those
+   *  are media times (µs), and a jump goes when one falls within it. */
+  jumps(s: Partial<AirtimeSettings> & { removed?: readonly number[] } = {}): Jump[] {
     if (!this.hasAccel) return [];
+    const { removed, ...set } = s;
+    const all = this.foundJumps(set);
+    return removed?.length ? all.filter((j) => !removed.some((t) => t >= j.startUs && t <= j.endUs)) : all;
+  }
+  private foundJumps(s: Partial<AirtimeSettings>): Jump[] {
     const key = `${s.below ?? ''}|${s.minMs ?? ''}|${s.shape ?? ''}|${s.joinMs ?? ''}|${s.medianSamples ?? ''}|${s.hysteresis ?? ''}|${s.minLandingG ?? ''}`;
     let j = this.jumpCache.get(key);
     if (!j) {

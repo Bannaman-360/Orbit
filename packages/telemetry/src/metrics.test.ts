@@ -32,4 +32,20 @@ describe('TelemetrySeries', () => {
     const accl = Array.from({ length: 100 }, (_, i) => ({ t: i * 20_000, v: [0, 9.80665 * 2, 0] as [number, number, number] }));
     expect(new TelemetrySeries([], accl).gforceAt(1e6)).toBeCloseTo(2, 5);
   });
+
+  it('leaves out the jumps the rider removed', () => {
+    // 50 Hz, 1 G riding with two jumps: 2.0–2.5 s and 6.0–6.5 s, landing at 3 G.
+    const accl = Array.from({ length: 500 }, (_, i) => {
+      const s = i / 50, inAir = (s >= 2 && s < 2.5) || (s >= 6 && s < 6.5), land = (s >= 2.5 && s < 2.6) || (s >= 6.5 && s < 6.6);
+      return { t: s * 1e6, v: [0, 0, (inAir ? 0.05 : land ? 3 : 1) * 9.80665] as [number, number, number] };
+    });
+    const ts = new TelemetrySeries([], accl);
+    expect(ts.jumps()).toHaveLength(2);
+    // A time inside the jump removes it, even if its edges move a little.
+    expect(ts.jumps({ removed: [2.3e6] }).map((j) => Math.round(j.startUs / 1e6))).toEqual([6]);
+    expect(ts.jumps({ removed: [4e6] })).toHaveLength(2);
+    expect(ts.jumps({ minMs: 100, removed: [2.3e6, 6.2e6] })).toHaveLength(0);
+    // The full list is still there for bringing them back.
+    expect(ts.jumps()).toHaveLength(2);
+  });
 });

@@ -301,6 +301,32 @@ export async function airtimeCheck(api: EditorApi) {
   api.setTimeline(tl);
   await sleep(400);
   ok('clicking a mark goes to its takeoff', Math.abs(api.player.time - j[1]!.startUs) < 30_000, api.player.time);
+  // A jump that isn't one can be removed: pick two marks (the second with Shift), ⌫ takes both off
+  // the timeline and out of the gauges, and undo brings them back.
+  {
+    const marksNow = () => [...document.querySelectorAll<HTMLElement>('.clip-jump')];
+    const key = async (keyCode: string, modifiers: string[] = []) => {
+      await ace.selftestInput({ type: 'keyDown', keyCode, modifiers });
+      await ace.selftestInput({ type: 'keyUp', keyCode, modifiers });
+      await sleep(400);
+    };
+    const n0 = marksNow().length, clips0 = api.getTimeline().clips.length;
+    marksNow()[1]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    await sleep(200);
+    marksNow()[2]!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, shiftKey: true }));
+    await sleep(300);
+    ok('Shift-click picks several jumps', document.querySelectorAll('.clip-jump.selected').length === 2, document.querySelectorAll('.clip-jump.selected').length);
+    await ace.capture('airtime-picked');
+    await key('Backspace');
+    const after = api.getTimeline(), removed = after.clips[0]?.airtime?.removed ?? [];
+    ok('⌫ removes the picked jumps, not the clip', marksNow().length === n0 - 2 && removed.length === 2 && after.clips.length === clips0, { marks: marksNow().length, n0, removed, clips: after.clips.length });
+    const rt = { ...gauge, airShow: 'running' as const }, end = m.durationUs - 100_000;
+    const want = j.filter((_, i) => i !== 1 && i !== 2).reduce((a, x) => a + x.airMs / 1000, 0);
+    const got = gaugeReading(rt, after, end).num;
+    ok('removed jumps leave the gauges', Math.abs(got - want) < 0.01, [got, want]);
+    await key('Z', ['meta']);
+    ok('undo brings removed jumps back', marksNow().length === n0 && !api.getTimeline().clips[0]?.airtime?.removed?.length, marksNow().length);
+  }
   api.player.seek(mid.startUs + 250_000);
   await sleep(600);
   await ace.capture('airtime');

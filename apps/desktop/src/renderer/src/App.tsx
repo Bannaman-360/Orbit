@@ -10,7 +10,7 @@ import {
   type ClipTrack, type Easing, type GaugeDesign, type GaugeKind, type Grade, type Look, type Overlay, type Timeline, type TimelineClip, type Transition,
   TIMELINE_VERSION, toSrt, withCaptions, findClip, MAX_MASKS, frameToLayer, insidePolygon, layerToFrame, maskOutline, maskPoseAt, newMask, setMaskPose, type Mask, addTrack, applyLayout, cellTransform, LAYOUT_TEMPLATES, cleanXf, hitsLayer, stackAt, xfOf, layerLocated, moveConnected, newId, placeConnected, playLength, removeConnected, splitConnected, deleteSideConnected, trackFree, trackName, trimEmptyTracks, updateTrack, type Located, type ConnectedClip, type AudioClip, addMulticam, groupOf, switchAngle, flattenTimeline, storeSequence, sequenceTimeline, findSequence, sequenceIdOf, isCompound, makeCompound, breakApart, sourceDuration,
 } from '@ace/project';
-import { clipTrack } from '@ace/project';
+import { clipTrack, unwrapView, wrapView } from '@ace/project';
 import { ace, baseName, type FoundMedia, type ProjectMeta, type UpdateState } from './api';
 import { NameSheet, ProjectsPage, SaveFirstSheet } from './Projects';
 import { AudioPlayer } from './audioEngine';
@@ -2004,7 +2004,7 @@ export function App() {
   }, []);
 
   // --- Pointer on the preview: move overlays, or look around ---------------------------------------
-  const drag = useRef<{ kind: 'look'; x: number; y: number; look: Look } | { kind: 'overlay'; x: number; y: number; o: Overlay } | { kind: 'layer'; x: number; y: number; xf: Transform }
+  const drag = useRef<{ kind: 'look'; x: number; y: number; look: Look; free?: { yaw: number; pitch: number; roll: number } } | { kind: 'overlay'; x: number; y: number; o: Overlay } | { kind: 'layer'; x: number; y: number; xf: Transform }
     | { kind: 'mask'; clipId: string; id: string; t: number; u: number; v: number; x: number; y: number; xf: Transform | undefined } | { kind: 'drawmask' } | null>(null);
   /** The topmost clip on a track above the main row under a preview point (fractions of the frame). */
   const layerUnder = (fx: number, fy: number) => {
@@ -2129,6 +2129,18 @@ export function App() {
     // Regular clips: the field of view spans the picture, of which the output may show a part.
     const across = flat ? Math.min(1, aspect / (media!.width / media!.height)) : 1;
     const degPerPx = (Math.min(d.look.fov, 120) * across) / r.width;
+    // 360 clips: no limits. Dragging keeps going over the top (or under the bottom) and comes
+    // back round, upside down on the far side, as a camera on a gimbal would.
+    if (!flat) {
+      const v = (d.free ??= unwrapView(d.look));
+      // Upside down, the world turns the other way under a sideways drag.
+      const up = Math.cos((v.pitch * Math.PI) / 180) >= 0 ? 1 : -1;
+      v.yaw -= up * (e.clientX - d.x) * degPerPx;
+      v.pitch += (e.clientY - d.y) * degPerPx;
+      d.x = e.clientX; d.y = e.clientY;
+      editLook(wrapView(v.yaw, v.pitch, v.roll), 'drag');
+      return;
+    }
     let yaw = d.look.yaw - (e.clientX - d.x) * degPerPx;
     yaw = ((yaw + 540) % 360) - 180;
     const pitch = Math.max(-90, Math.min(90, d.look.pitch + (e.clientY - d.y) * degPerPx));

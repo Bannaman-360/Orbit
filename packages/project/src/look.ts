@@ -169,3 +169,26 @@ export function blurLabel(motionBlur: number, sourceFps: number): string {
   const shutter = Math.round(sourceFps / n);
   return `${n} frames · ≈1/${shutter}s shutter`;
 }
+
+const wrap180 = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
+
+/**
+ * A 360 view with pitch free to run past straight up or down, as when a drag carries the camera
+ * over the top. Past ±90° the stored look turns the other way round and upside down instead
+ * (yaw + 180°, roll + 180°), which shows the same picture.
+ */
+export function wrapView(yaw: number, pitch: number, roll: number): { yaw: number; pitch: number; roll: number } {
+  let p = wrap180(pitch);
+  if (Math.abs(p) > 90) {
+    p = (p > 0 ? 180 : -180) - p;
+    yaw += 180;
+    roll += 180;
+  }
+  return { yaw: wrap180(yaw), pitch: p, roll: wrap180(roll) };
+}
+
+/** The other way: a stored look that is upside down becomes one whose pitch has gone past ±90°. */
+export function unwrapView(look: Pick<Look, 'yaw' | 'pitch' | 'roll'>): { yaw: number; pitch: number; roll: number } {
+  if (Math.cos((look.roll * Math.PI) / 180) >= 0) return { yaw: look.yaw, pitch: look.pitch, roll: look.roll };
+  return { yaw: look.yaw + 180, pitch: (look.pitch >= 0 ? 180 : -180) - look.pitch, roll: look.roll - 180 };
+}

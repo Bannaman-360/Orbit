@@ -2,7 +2,7 @@
 // ones, shows them whole, gives a new project their shape, and moves, sizes and crops them as a
 // picture (on the preview and in the inspector), with the preview and the export alike.
 
-import { addClip, emptyTimeline, newClip, shownRect, stackAt, type Transform } from '@ace/project';
+import { addClip, emptyTimeline, newClip, shownRect, stackAt, wrapView, type Transform } from '@ace/project';
 import { ace } from './api';
 import { framesAt } from './calib';
 import { grabFrame } from './exporter';
@@ -135,6 +135,28 @@ export async function regularCheck(api: EditorApi) {
   await sleep(200);
   const c360 = api.getTimeline().clips[0]!;
   ok('and scrolling still zooms its view', c360.look.fov < 100 && !c360.look.xf && c360.look.yaw === yaw0, [c360.look.fov, c360.look.xf]);
+
+  // Dragging a 360 view has no limits: it carries on over the top and comes back round.
+  const stroke = async (down: number) => {
+    const f = frame.getBoundingClientRect();
+    const x0 = Math.round(f.left + f.width / 2), y0 = Math.round(f.top + f.height * (down > 0 ? 0.1 : 0.9));
+    const y1 = Math.round(y0 + down * f.height * 0.8);
+    await ace.selftestInput({ type: 'mouseMove', x: x0, y: y0 });
+    await ace.selftestInput({ type: 'mouseDown', x: x0, y: y0, button: 'left', clickCount: 1 });
+    for (let i = 1; i <= 8; i++) { await ace.selftestInput({ type: 'mouseMove', x: x0, y: Math.round(y0 + ((y1 - y0) * i) / 8), button: 'left', modifiers: ['leftButtonDown'] }); await sleep(20); }
+    await ace.selftestInput({ type: 'mouseUp', x: x0, y: y1, button: 'left', clickCount: 1 });
+    await sleep(150);
+    return api.getTimeline().clips[0]!.look;
+  };
+  const v0 = api.getTimeline().clips[0]!.look;
+  const step = (await stroke(1)).pitch - v0.pitch;
+  let lv = api.getTimeline().clips[0]!.look;
+  for (let k = 2; k <= 4; k++) lv = await stroke(1);
+  const want360 = wrapView(v0.yaw, v0.pitch + 4 * step, v0.roll);
+  const near = (a: number, b: number, tol: number) => Math.abs(((a - b + 540) % 360) - 180) < tol;
+  ok('dragging a 360 view goes over the top and on round', step > 20 && 4 * step > 100 && near(lv.yaw, want360.yaw, 1) && Math.abs(lv.pitch - want360.pitch) < 2 && near(lv.roll, want360.roll, 1), { step: +step.toFixed(1), got: [lv.yaw, lv.pitch, lv.roll].map((v) => +v.toFixed(1)), want: [want360.yaw, want360.pitch, want360.roll].map((v) => +v.toFixed(1)) });
+  for (let k = 1; k <= 4; k++) lv = await stroke(-1);
+  ok('and dragging back brings it back the same way', near(lv.yaw, v0.yaw, 1) && Math.abs(lv.pitch - v0.pitch) < 2 && near(lv.roll, v0.roll, 1), [lv.yaw, lv.pitch, lv.roll].map((v) => +v.toFixed(1)));
   return { fails, ...out };
 }
 

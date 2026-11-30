@@ -176,7 +176,10 @@ export class TimelinePlayer {
           s.seekedTo = kt;
           s.refineTo = mediaUs;
         } else {
-          for (const d of s.decoders) d.seek(mediaUs, !this.playing);
+          // (Going back without dragging, a step say: only its own frame, never the ones on the
+          // way from the keyframe, which would be behind it and then climb up to it.)
+          const back = s.shownTs >= 0 && mediaUs < s.shownTs - 1000;
+          for (const d of s.decoders) d.seek(mediaUs, !this.playing && (dragging || !back));
           s.seekedTo = mediaUs;
           s.refineTo = undefined;
           s.lastTarget = mediaUs;

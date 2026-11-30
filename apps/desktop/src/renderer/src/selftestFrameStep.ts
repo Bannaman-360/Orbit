@@ -19,13 +19,14 @@ export async function frameStepCheck(api: EditorApi) {
   const fails: string[] = [];
   const ok = (n: string, pass: boolean, info: unknown = undefined) => { out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; if (!pass) fails.push(n); };
   const all = await ace.listFixtures();
-  const layer = () => api.lastResult()?.layers?.[0];
   for (const [name, at] of [['GS010083.360', 10.6], ['GX010133.MP4', 6.6], ['GS010004.360', 200.6], ['GS010120.360', 8.6]] as [string, number][]) {
     const path = all.find((f) => f.endsWith(name));
     if (!path) { out[name] = 'fixture missing'; continue; }
     const m = await getMedia(path);
     setPreviewLevel(1, [m]);
     api.setTimeline(addClip(emptyTimeline(), newClip(m.path, m.durationUs, m.is360)));
+    // (Only this clip's pictures: right after switching, the last result is still the previous clip's.)
+    const layer = () => { const l = api.lastResult()?.layers?.[0]; return l && l.clip.mediaPath === m.path ? l : undefined; };
     const ts = m.tracks[0]!.samples.map((s) => s.timestamp).sort((a, b) => a - b);
     const keys = m.tracks[0]!.samples.filter((s) => s.isSync).map((s) => s.timestamp).sort((a, b) => a - b);
     const index = (t: number) => { let lo = 0, hi = ts.length - 1; while (lo < hi) { const md = (lo + hi + 1) >> 1; if (ts[md]! <= t + 1000) lo = md; else hi = md - 1; } return lo; };

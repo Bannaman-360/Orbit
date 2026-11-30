@@ -34,6 +34,7 @@ import { InspectorPanel, SelectionPanel, type InspectorProps } from './Inspector
 import { MediaBin, type BinItem } from './MediaBin';
 import { AppMenu, ShortcutsDialog } from './Menu';
 import { forgetMedia, getMedia, loadMusic, mediaNow, MISSING, whyCannotOpen, wholeRecordings } from './media';
+import { withoutSecondLens } from './cameras';
 import { ensureProxies, forgetProxies, onProxyChange, PREVIEW_LEVELS, setPreviewLevel, type PreviewLevel } from './proxy';
 import { drawOverlays, hitOverlay, layerCss, overlayBox, placedCss } from './overlayRender';
 import { alignBox, type Guides } from './alignGuides';
@@ -199,7 +200,7 @@ export function App() {
   const [, bump] = useState(0);
 
   const importPaths = useCallback(async (picked: string[]) => {
-    const paths = await wholeRecordings(picked);
+    const paths = withoutSecondLens(await wholeRecordings(picked), binRef.current.map((b) => b.path));
     const fresh = paths.filter((p) => !binRef.current.some((b) => b.path === p));
     if (!fresh.length) return paths;
     setBin((b) => [...b, ...fresh.map((path) => ({ path }))]);

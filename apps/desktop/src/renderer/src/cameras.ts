@@ -27,6 +27,18 @@ export interface OtherCamera {
 /** An Insta360 recording made as one file a lens: …_00_… and …_10_…. */
 const INSTA_LENS_FILE = /^(VID|PRO_VID|LRV)_.*_(00|10)_\d+\.insv$/i;
 
+/**
+ * Leaves out the second lens's file of an Insta360 recording kept in two files (…_10_…) when its
+ * first file (…_00_…) is also there or already imported: it opens with that one.
+ */
+export function withoutSecondLens(paths: string[], have: string[] = []): string[] {
+  const all = new Set([...paths, ...have].map((p) => p.toLowerCase()));
+  return paths.filter((p) => {
+    const m = /^(.*[\\/])?(VID_\d{8}_\d{6})_10_(\d+\.insv)$/i.exec(p);
+    return !m || !all.has(`${m[1] ?? ''}${m[2]}_00_${m[3]}`.toLowerCase());
+  });
+}
+
 const sameSize = (a?: VideoTrackInfo, b?: VideoTrackInfo) => !!a && !!b && a.width === b.width && a.height === b.height;
 
 /** A track whose samples are `by` bytes further on (its file comes after another in a joined reader). */

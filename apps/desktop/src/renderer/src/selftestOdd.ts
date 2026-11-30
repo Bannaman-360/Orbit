@@ -5,8 +5,8 @@ import { addClip, emptyTimeline, newClip } from '@ace/project';
 import { ace } from './api';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
+import { sleep } from './sleep';
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $$ = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
 
 /** What should happen to each file: open (and play), or be refused. */

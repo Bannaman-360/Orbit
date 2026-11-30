@@ -3,8 +3,8 @@
 
 import { ace } from './api';
 import type { EditorApi } from './selftest';
+import { sleep } from './sleep';
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $$ = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
 
 export async function compatCheck(api: EditorApi) {

@@ -14,9 +14,6 @@ let file = '';
 const home = os.homedir();
 const allowed = makeLimiter();
 
-/** Where the log lives (inside `dir`, normally userData/logs). */
-export function logFile() { return file; }
-
 export function log(level: 'error' | 'warn' | 'info', source: string, message: unknown) {
   if (!file) return;
   const text = message instanceof Error ? `${message.message}\n${message.stack ?? ''}`.trim() : String(message);

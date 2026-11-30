@@ -8,9 +8,9 @@ import { ace } from './api';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
 import { openSection } from './ui';
+import { sleep } from './sleep';
 
 const S = 1e6;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $$ = <T extends HTMLElement = HTMLElement>(q: string, root: ParentNode = document) => [...root.querySelectorAll<T>(q)];
 const setRange = (el: HTMLInputElement, v: number) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, String(v));

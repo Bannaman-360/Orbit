@@ -4,9 +4,9 @@ import { addClip, emptyTimeline, newClip } from '@ace/project';
 import { ace } from './api';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
+import { sleep } from './sleep';
 
 const S = 1e6;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const $$ = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
 const F = ace.selftestFiles;
 

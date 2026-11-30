@@ -12,6 +12,7 @@ import { getMedia, type Media } from './media';
 import { defaultPrefs, setPrefs } from './ui/prefs';
 import type { EditorApi } from './selftest';
 import { previewSource, proxiesIdle, setPreviewLevel } from './proxy';
+import { sleep } from './sleep';
 
 /** One frame of a file, decoded with (optionally) another colour description than the file's own. */
 export async function decodeOne(path: string, colorSpace?: VideoColorSpaceInit, index = 5): Promise<{ frame: VideoFrame; track: VideoTrackInfo }> {
@@ -246,7 +247,6 @@ export async function colorFacts() {
 }
 
 const S = 1_000_000;
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** The scene in the test clips' bottom third: linear Rec.709 light (see ten.swift). */
 const PATCHES: Rgb[] = [...[0, 0.005, 0.02, 0.05, 0.18, 0.36, 0.7, 1.0].map((v): Rgb => [v, v, v]), [0.4, 0.05, 0.05], [0.05, 0.4, 0.05], [0.05, 0.05, 0.4], [0.4, 0.4, 0.05], [0.3, 0.15, 0.1], [0.1, 0.2, 0.5], [0.02, 0.1, 0.03], [0.5, 0.45, 0.4]];
 

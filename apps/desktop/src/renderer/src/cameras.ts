@@ -24,6 +24,9 @@ export interface OtherCamera {
   note?: string;
 }
 
+/** An Insta360 recording made as one file a lens: …_00_… and …_10_…. */
+const INSTA_LENS_FILE = /^(VID|PRO_VID|LRV)_.*_(00|10)_\d+\.insv$/i;
+
 const sameSize = (a?: VideoTrackInfo, b?: VideoTrackInfo) => !!a && !!b && a.width === b.width && a.height === b.height;
 
 /** A track whose samples are `by` bytes further on (its file comes after another in a joined reader). */
@@ -32,7 +35,8 @@ const shifted = (t: VideoTrackInfo, by: number): VideoTrackInfo => ({ ...t, samp
 /** What another camera's file needs, or null when it is none of these (or a GoPro). */
 export async function otherCamera(path: string, reader: ByteReader, info: MediaInfo): Promise<OtherCamera | null> {
   if (info.gpmfTrack) return null;
-  if (await hasInstaTrailer(reader).catch(() => false)) return insta360(path, reader, info);
+  // (The second file of an X3 pair, …_10_…, has no trailer of its own: it is known by its name.)
+  if (INSTA_LENS_FILE.test(baseName(path)) || (await hasInstaTrailer(reader).catch(() => false))) return insta360(path, reader, info);
   if (djiTrack(info)) return dji(reader, info);
   return theta(reader, info);
 }
@@ -43,13 +47,12 @@ async function open(p: string) {
 }
 
 async function insta360(path: string, reader: ByteReader, info: MediaInfo): Promise<OtherCamera | null> {
-  let meta = await readInsta360(reader);
-  if (!meta) return null;
+  let meta = await readInsta360(reader).catch(() => null);
   let first = { path, reader, info };
   let second: typeof first | null = null, note: string | undefined, partner: string | undefined;
   const v = info.videoTracks;
   // One lens a file (X3, ONE X2, ONE RS): …_00_ has the first lens and the calibration, …_10_ the other.
-  if (v.length === 1 && (meta.perFile || !meta.offset)) {
+  if (v.length === 1 && (!meta || meta.perFile || !meta.offset)) {
     const pair = await ace.lensPair(path).catch(() => null);
     const other = pair && await open(pair.path).catch(() => null);
     if (other) partner = other.path;
@@ -57,9 +60,10 @@ async function insta360(path: string, reader: ByteReader, info: MediaInfo): Prom
     else if (other) {
       second = first;
       first = other;
-      meta = (await readInsta360(other.reader)) ?? meta;
+      meta = (await readInsta360(other.reader).catch(() => null)) ?? meta;
     } else note = `The other lens’s file (${baseName(path).replace(/_(00|10)_/, (_m, l: string) => (l === '00' ? '_10_' : '_00_'))}) isn’t in the folder, so only one lens can be shown.`;
   }
+  if (!meta) return note ? { model: 'Insta360', layout: null, tracks: v.slice(0, 1), orientation: null, note } : null;
   const model = meta.camera || 'Insta360';
   const orientation = meta.motion ? imuOrientation(meta.motion, INSTA_AXES) : null;
   const t0 = first.info.videoTracks[0];

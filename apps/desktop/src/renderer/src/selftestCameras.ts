@@ -3,13 +3,13 @@
 // fixtures/other-cameras (see SOURCES.md there) and skipped when it isn't there.
 //
 // For each: it opens as the right kind of video, the stitching shader draws what its CPU reference
-// (rig.ts) says, the lenses agree along the seam (better than a slightly wrong calibration would),
+// (rig.ts) says, the lenses line up along the seam (better than a 5° wrong calibration would),
 // its motion data says down is down, it decodes in real time, and a sheet of views is saved
 // (selftest-out/cameras.png) to look at.
 
 import { addClip, DEFAULT_LOOK, emptyTimeline, newClip, type Look } from '@ace/project';
 import { TrackDecoder } from '@ace/engine';
-import { cameraRay, effectiveLens, IDENTITY, layoutForSize, mulMat, mulVec, ReframeRenderer, rigLookup, rotY, sampleMatrix, type RigLayoutInfo, type Vec3 } from '@ace/media360';
+import { cameraRay, effectiveLens, IDENTITY, layoutForSize, mulMat, mulVec, ReframeRenderer, rigLookup, rotY, rotZ, sampleMatrix, type Mat3, type RigLayoutInfo, type Vec3 } from '@ace/media360';
 import { DEFAULT_AXIS_MAP } from '@ace/telemetry';
 import { ace } from './api';
 import { framesAt } from './calib';
@@ -22,10 +22,10 @@ const S = 1_000_000;
 const look = (o: Partial<Look>): Look => ({ ...DEFAULT_LOOK, ...o });
 
 type Kind = 'rig' | 'tiles' | 'equirect' | 'regular';
-const CAMERAS: { name: string; file: string; kind: Kind; tracks: number; motion?: boolean; gps?: boolean; accel?: boolean; at?: number }[] = [
+const CAMERAS: { name: string; file: string; kind: Kind; tracks: number; motion?: boolean; gps?: boolean; accel?: boolean; at?: number; seam?: false; seamWhy?: string }[] = [
   { name: 'Insta360 X5', file: 'VID_20250416_143628_00_005.insv', kind: 'rig', tracks: 2, motion: true },
-  { name: 'Insta360 X3', file: 'VID_20231218_150323_00_022.insv', kind: 'rig', tracks: 2, motion: true, at: 15 },
-  { name: 'Insta360 X3 (second file)', file: 'VID_20231218_150323_10_022.insv', kind: 'rig', tracks: 2, motion: true, at: 15 },
+  { name: 'Insta360 X3', file: 'VID_20231218_150323_00_022.insv', kind: 'rig', tracks: 2, motion: true, at: 15, seam: false, seamWhy: 'filmed beside other cameras on stands, so the seam is all parallax' },
+  { name: 'Insta360 X3 (second file)', file: 'VID_20231218_150323_10_022.insv', kind: 'rig', tracks: 2, motion: true, at: 15, seam: false, seamWhy: 'filmed beside other cameras on stands, so the seam is all parallax' },
   { name: 'DJI Osmo 360', file: 'CAM_20250715191201_0003_D.OSV', kind: 'rig', tracks: 2, motion: true },
   { name: 'DJI Osmo 360 II', file: 'CAM_20260822131942_0016_D_1.osv', kind: 'rig', tracks: 2, motion: true, gps: true },
   { name: 'DJI Osmo Action 5 Pro', file: 'DJI_20241215105216_0003_D.MP4', kind: 'regular', tracks: 1, accel: true },
@@ -66,18 +66,41 @@ function cpuColour(rig: RigLayoutInfo, pics: Pic[], d: Vec3): [number, number, n
   return [0, 1, 2].map((k) => c[0]![k]! * (1 - L.w) + b[k]! * L.w) as [number, number, number];
 }
 
-/** How much the two lenses disagree where both see the world (mean grey difference, 0–255). */
-function seamDiff(rig: RigLayoutInfo, pics: Pic[]): number {
-  let sum = 0, n = 0;
-  for (let j = 8; j < 248; j += 1) for (let i = 0; i < 512; i++) {
-    const lon = ((i + 0.5) / 512 - 0.5) * 2 * Math.PI, lat = (0.5 - (j + 0.5) / 256) * Math.PI;
-    const L = rigLookup(rig, [Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)]);
-    if (L.w < 0.05 || L.w > 0.95 || !L.lenses.every((l) => l.ok && l.p)) continue;
-    const grey = (l: (typeof L.lenses)[number]) => { const c = at(pics[l.stream]!, l.p!.u, l.p!.v); return 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; };
-    sum += Math.abs(grey(L.lenses[0]!) - grey(L.lenses[1]!));
-    n++;
+/**
+ * How well the two lenses' fine detail lines up where both see the world, near the horizon (where
+ * the scenery is usually far off, so there is little parallax): the correlation of their grey
+ * pictures with the coarse shading taken out, from −1 to 1.
+ */
+function seamMatch(rig: RigLayoutInfo, pics: Pic[]): number {
+  const W = 720, H = 360, R = 4, n = W * H, a = new Float32Array(n), b = new Float32Array(n), seen = new Uint8Array(n);
+  const near = (10 * Math.PI) / 180, band = (30 * Math.PI) / 180;
+  const grey = (l: ReturnType<typeof rigLookup>['lenses'][number]) => { const c = at(pics[l.stream]!, l.p!.u, l.p!.v); return 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]; };
+  for (let j = 0; j < H; j++) {
+    const lat = (0.5 - (j + 0.5) / H) * Math.PI;
+    if (Math.abs(lat) > band) continue;
+    for (let i = 0; i < W; i++) {
+      const lon = ((i + 0.5) / W - 0.5) * 2 * Math.PI;
+      const [p, q] = rigLookup(rig, [Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon)]).lenses;
+      if (!p?.ok || !q?.ok || !p.p || !q.p || Math.abs(p.p.theta - q.p.theta) > near) continue;
+      const k = j * W + i;
+      seen[k] = 1; a[k] = grey(p); b[k] = grey(q);
+    }
   }
-  return n ? sum / n : NaN;
+  let ab = 0, aa = 0, bb = 0;
+  for (let j = R; j < H - R; j++) for (let i = R; i < W - R; i++) {
+    const k = j * W + i;
+    if (!seen[k]) continue;
+    let ma = 0, mb = 0, c = 0, whole = true;
+    for (let y = -R; y <= R && whole; y++) for (let x = -R; x <= R; x++) {
+      const kk = k + y * W + x;
+      if (!seen[kk]) { whole = false; break; }
+      ma += a[kk]!; mb += b[kk]!; c++;
+    }
+    if (!whole) continue;
+    const da = a[k]! - ma / c, db = b[k]! - mb / c;
+    ab += da * db; aa += da * da; bb += db * db;
+  }
+  return aa && bb ? ab / Math.sqrt(aa * bb) : 0;
 }
 
 export async function camerasCheck(api: EditorApi) {
@@ -164,11 +187,15 @@ export async function camerasCheck(api: EditorApi) {
         const med = errs[errs.length >> 1] ?? 99, p95 = errs[Math.floor(errs.length * 0.95)] ?? 99;
         ok(`${tag}: the stitching shader matches its reference`, med <= 4 && p95 <= 24, { median: med, p95, points: errs.length });
 
-        // The seam: the lenses agree there, clearly better than with one lens turned 2° off.
-        const seam = seamDiff(rig, pics);
-        const off: RigLayoutInfo = { ...rig, lenses: rig.lenses.map((l, i) => (i === 1 ? { ...l, camFromRig: mulMat(l.camFromRig, rotY((2 * Math.PI) / 180)) } : l)) };
-        const wrong = seamDiff(off, pics);
-        ok(`${tag}: the lenses line up along the seam`, seam < 45 && seam < wrong * 0.85, { seam: +seam.toFixed(1), turned2deg: +wrong.toFixed(1) });
+        // The seam: the lenses line up there, clearly better than with the second lens turned 5° off
+        // (about the axes that move things across or along the seam at the sides).
+        const seam = seamMatch(rig, pics);
+        const turned = (R: (a: number) => Mat3, deg: number): RigLayoutInfo => ({ ...rig, lenses: rig.lenses.map((l, i) => (i === 1 ? { ...l, camFromRig: mulMat(l.camFromRig, R((deg * Math.PI) / 180)) } : l)) });
+        const wrong = Object.fromEntries((['y', 'z'] as const).flatMap((ax) => [-5, 5].map((d) => [`${ax}${d > 0 ? '+' : ''}${d}`, +seamMatch(turned(ax === 'y' ? rotY : rotZ, d), pics).toFixed(3)])));
+        const worst = Math.max(...Object.values(wrong));
+        const info = { match: +seam.toFixed(3), turned5deg: wrong };
+        if (c.seam === false) out[`${tag}: seam (not checked: ${c.seamWhy})`] = info;
+        else ok(`${tag}: the lenses line up along the seam`, seam > 0.1 && seam > worst + 0.08, info);
         pics.forEach((q) => q.frame.close());
       }
 

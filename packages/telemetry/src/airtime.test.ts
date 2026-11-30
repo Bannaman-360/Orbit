@@ -216,3 +216,42 @@ describe('airtime on changing ground', () => {
     expect(j[0]!.landingG).toBeGreaterThan(5);
   });
 });
+
+describe('airtime off a kicker', () => {
+  // 50 Hz: riding, a ramp pushing ~2.2 G up to the lip at 5 s, then `air` until a 7 G landing.
+  function kicker(air: (s: number) => number, landAt: number) {
+    let r = 7;
+    const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647 - 0.5;
+    const n = 10 * RATE, t = new Float64Array(n), g = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const s = i / RATE;
+      t[i] = s * 1e6;
+      g[i] = 1 + rnd() * 0.1;
+      if (s >= 4.4 && s < 5) g[i] = 2.2 + rnd() * 0.4;
+      if (s >= 5 && s < landAt) g[i] = air(s);
+      if (s >= landAt && s < landAt + 0.15) g[i] = 7;
+    }
+    return { t, g };
+  }
+
+  it('times the jump from the lip, even when the reading in the air bounces around 1 G', () => {
+    // As GS010144 at 2:00.3: off the lip the reading drops, then bounces (the body turning in
+    // the air), never settling near 0 G or holding at 1 G.
+    const { t, g } = kicker((s) => (s < 5.1 ? 0.4 : 1.3 + 0.5 * Math.sin((2 * Math.PI * (s - 5.1)) / 0.12)), 6.05);
+    expect(findJumps(t, g)).toHaveLength(0);
+    const j = findJumpsAdaptive(t, g);
+    expect(j).toHaveLength(1);
+    expect(Math.abs(j[0]!.startUs - 5e6)).toBeLessThan(30_000);
+    expect(Math.abs(j[0]!.endUs - 6.05e6)).toBeLessThan(30_000);
+    expect(Math.abs(j[0]!.airMs - 1050)).toBeLessThan(60);
+    expect(j[0]!.landingG).toBe(7);
+  });
+  it('riding on after the ramp: only the hop before the landing is in the air', () => {
+    // As GS010083 at 0:10.8: off the ramp, 0.5 s riding along at 1 G, then a short hop.
+    const { t, g } = kicker((s) => (s < 5.06 ? 0.4 : s < 5.7 ? 1 + 0.03 * Math.sin(s * 40) : s < 5.75 ? 1 : 0.7), 6.05);
+    const j = findJumpsAdaptive(t, g);
+    expect(j).toHaveLength(1);
+    expect(j[0]!.startUs).toBeGreaterThan(5.7e6);
+    expect(j[0]!.airMs).toBeLessThan(400);
+  });
+});

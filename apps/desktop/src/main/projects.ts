@@ -38,6 +38,20 @@ export function setupProjects(o: { allowMedia: (text: string) => void; chosen: (
   /** A project the renderer may touch: in the library, in the list, or just chosen in a dialog. */
   const known = async (p: string) => isProject(p) && (inLibrary(p) || path.resolve(p) in (await load()) || o.chosen(p));
   const guard = async (p: string) => { if (!(await known(p))) throw new Error('File access denied'); return path.resolve(p); };
+  /** Saves in turn per file (the window saves as you go, and Save can land at the same moment),
+   *  through a file next to it, so a project is never left half-written. */
+  const writing = new Map<string, Promise<void>>();
+  const writeSafely = (key: string, text: string) => {
+    const run = (writing.get(key) ?? Promise.resolve()).then(async () => {
+      const tmp = `${key}.saving`;
+      await writeFile(tmp, text);
+      await rename(tmp, key);
+    });
+    const tail = run.catch(() => {});
+    writing.set(key, tail);
+    void tail.then(() => { if (writing.get(key) === tail) writing.delete(key); });
+    return run;
+  };
   const namesIn = async (d: string) => readdir(d).catch(() => [] as string[]);
 
   /** Adds a project the user opened or saved somewhere to the list. */
@@ -82,9 +96,7 @@ export function setupProjects(o: { allowMedia: (text: string) => void; chosen: (
       await mkdir(dir(), { recursive: true });
       key = path.join(dir(), uniqueName(projectFileName(a.name ?? ''), await namesIn(dir()), EXT));
     }
-    const tmp = `${key}.saving`;
-    await writeFile(tmp, a.text);
-    await rename(tmp, key);
+    await writeSafely(key, a.text);
     await remember(key, { thumb: a.meta?.thumb, clips: a.meta?.clips, durationUs: a.meta?.durationUs });
     return key;
   });

@@ -292,6 +292,18 @@ ipcMain.handle('file:close', async (_e, p: string) => {
   writeHandles.delete(p);
   readable.add(path.resolve(p));
 });
+/** A cancelled or failed export: the half-written file goes, so no broken video is left behind. */
+ipcMain.handle('file:discard', async (_e, p: string) => {
+  if (!canWrite(p)) throw new Error('File access denied');
+  await writeHandles.get(p)?.close();
+  writeHandles.delete(p);
+  await unlink(p).catch(() => {});
+});
+
+/** Closes files kept open inside a folder that is about to be emptied (Windows can't delete open files). */
+async function releaseInside(dir: string) {
+  for (const [p, h] of [...handles]) if (inside(p, dir)) { handles.delete(p); await h.close().catch(() => {}); }
+}
 
 /** Lets go of a file opened for reading (a file kept open would stop its card from being ejected). */
 ipcMain.handle('file:release', async (_e, p: string) => {
@@ -385,7 +397,7 @@ ipcMain.handle('aicopy:usage', async () => {
   for (const n of names) bytes += (await stat(path.join(aiCopyDir(), n)).catch(() => ({ size: 0 }))).size;
   return { files: names.length, bytes };
 });
-ipcMain.handle('aicopy:clear', async () => { await rm(aiCopyDir(), { recursive: true, force: true }); });
+ipcMain.handle('aicopy:clear', async () => { await releaseInside(aiCopyDir()); await rm(aiCopyDir(), { recursive: true, force: true }); });
 
 // --- Relink: find where missing files went --------------------------------------------
 ipcMain.handle('media:relink', async (_e, wanted: Wanted[], folder?: string) => {
@@ -396,7 +408,8 @@ ipcMain.handle('media:relink', async (_e, wanted: Wanted[], folder?: string) => 
     dir = r.filePaths[0];
   }
   const found = await findImportable([dir]);
-  const candidates = await Promise.all([...found.video, ...found.audio].map(async (p) => ({ path: p, size: (await stat(p)).size })));
+  // (A file that can't be looked at, say it went while searching, is just left out.)
+  const candidates = (await Promise.all([...found.video, ...found.audio].map(async (p) => stat(p).then((s) => ({ path: p, size: s.size }), () => null)))).filter((c) => c !== null);
   const matches = matchMissing(wanted, candidates);
   allowRead(matches.map((m) => m.to));
   return { folder: path.basename(dir), matches };
@@ -410,6 +423,7 @@ ipcMain.handle('proxy:usage', async () => {
   return { files: files.filter((f) => f.endsWith('.mp4')).length, bytes };
 });
 ipcMain.handle('proxy:clear', async () => {
+  await releaseInside(proxyDir());
   const files = await readdir(proxyDir()).catch(() => [] as string[]);
   for (const f of files) if (/^[0-9a-f]{20}-\d+\.mp4(\.part)?$/.test(f)) await unlink(path.join(proxyDir(), f)).catch(() => {});
 });
@@ -436,9 +450,18 @@ ipcMain.handle('autosave:aside', async () => {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   await rename(autosavePath(), autosavePath().replace(/\.acproj$/, `-set-aside-${stamp}.acproj`)).catch(() => {});
 });
-ipcMain.handle('autosave:save', async (_e, text: string) => {
-  await mkdir(path.dirname(autosavePath()), { recursive: true });
-  await writeFile(autosavePath(), text);
+/** Saves one at a time (the window saves often), so two never write the same file at once. */
+let autosaving: Promise<void> = Promise.resolve();
+ipcMain.handle('autosave:save', (_e, text: string) => {
+  const run = autosaving.then(async () => {
+    await mkdir(path.dirname(autosavePath()), { recursive: true });
+    // Written next to it first: a crash or power cut mid-write never leaves a half-written autosave.
+    const tmp = `${autosavePath()}.saving`;
+    await writeFile(tmp, String(text));
+    await rename(tmp, autosavePath());
+  });
+  autosaving = run.catch(() => {});
+  return run;
 });
 
 // --- Self-test -------------------------------------------------------------------

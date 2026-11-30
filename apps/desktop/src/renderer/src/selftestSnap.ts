@@ -67,6 +67,8 @@ export async function snapCheck(api: EditorApi) {
   ok('N turns snapping off', Math.abs(off2.start - 3.45) < 0.02, off2);
   api.run!('snap');
   // Scrubbing the ruler stops on a beat, so a split lands on it.
+  // (The dragged text is still selected, and S cuts a selected text: let go of it first, as a rider would.)
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await sleep(100);
   const ruler = document.querySelector<HTMLElement>('.ruler')!.getBoundingClientRect();
   const scroller = document.querySelector<HTMLElement>('.timeline-scroll')!;

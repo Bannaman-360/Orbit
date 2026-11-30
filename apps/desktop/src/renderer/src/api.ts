@@ -99,6 +99,8 @@ export interface AceApi {
   createFile(path: string): Promise<void>;
   writeAt(path: string, position: number, data: Uint8Array): Promise<void>;
   closeFile(path: string): Promise<void>;
+  /** Closes and deletes a file being written (a cancelled or failed export). */
+  discardFile(path: string): Promise<void>;
   /** Stops keeping a file open. */
   release(path: string): Promise<void>;
   cards(): Promise<Card[]>;

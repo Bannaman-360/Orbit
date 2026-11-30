@@ -88,7 +88,14 @@ export function setupEncoder(o: { canWrite: (p: string) => boolean }) {
     if (!j) throw new Error('No such export');
     if (j.p.exitCode !== null) throw new Error(`The encoder stopped: ${j.log.join('').trim().slice(-400)}`);
     // Wait while the encoder catches up, so pictures don't pile up in memory.
-    if (!j.p.stdin.write(data)) await new Promise<void>((r) => { j.p.stdin.once('drain', r); j.p.once('close', () => r()); });
+    // (Both listeners go once either fires: a long export waits thousands of times.)
+    if (!j.p.stdin.write(data)) {
+      await new Promise<void>((r) => {
+        const go = () => { j.p.stdin.off('drain', go); j.p.off('close', go); r(); };
+        j.p.stdin.once('drain', go);
+        j.p.once('close', go);
+      });
+    }
   });
   ipcMain.handle('encoder:finish', async (_e, id: number) => {
     const j = jobs.get(id);

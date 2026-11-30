@@ -255,10 +255,12 @@ async function makeThumbnail(m: Pick<Media, 'tracks' | 'reader' | 'layout' | 'tu
   const first = track.samples.find((s) => s.isSync)!;
   const data = await m.reader.read(first.offset, first.size);
   const frame = await new Promise<VideoFrame>((resolve, reject) => {
-    const dec = new VideoDecoder({ output: (f) => { resolve(f); dec.close(); }, error: reject });
+    const done = () => { if (dec.state !== 'closed') dec.close(); };
+    const dec = new VideoDecoder({ output: (f) => { resolve(f); done(); }, error: (e) => { reject(e); done(); } });
     dec.configure(decoderConfig(track));
     dec.decode(new EncodedVideoChunk({ type: 'key', timestamp: first.timestamp, data }));
-    void dec.flush().catch(() => {});
+    // (A damaged first picture gives nothing back: without this the file stayed "Opening…" for good.)
+    void dec.flush().then(() => { reject(new Error('The first picture couldn’t be read')); done(); }, () => {});
   });
   seen?.(frame);
   const W = 192, H = 108;

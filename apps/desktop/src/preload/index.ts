@@ -56,6 +56,7 @@ contextBridge.exposeInMainWorld('ace', {
   createFile: inv('file:create'),
   writeAt: inv('file:write-at'),
   closeFile: inv('file:close'),
+  discardFile: inv('file:discard'),
   release: inv('file:release'),
   encoderAvailable: inv('encoder:available'),
   encoderStart: inv('encoder:start'),

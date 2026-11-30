@@ -50,11 +50,14 @@ Node comes from fnm. In a fresh shell run: `export PATH="$HOME/.local/share/fnm:
 
 ## Rules
 - **Tests run hidden.** Never use `--selftest-show` or anything that takes the user's screen, focus or sound.
-- **Work on your own:** do as much as possible without the user. Claude may commit, push, open and merge its own pull requests, start workflows and release without asking; ask only when something truly needs the user (their Mac, a purchase, a decision about the product).
+- **Work on your own:** the user is busy and often away, so don't wait for them. Claude may, without asking: commit, push branches, open pull requests and merge them into main once checks pass, delete branches already merged, start workflows, run self-tests on the Mac, and download what the work needs (see Downloads).
+- **Still ask first only for:** publishing a release, force-pushing, rewriting main's history, deleting anything not already merged, spending money, and decisions about the product. Everything else goes ahead; say what was done afterwards.
+- **One self-test run at a time on the Mac:** runs share the `ace-selftest` user-data folder, so overlapping runs give false timing failures. Check `pgrep -fl selftest` before starting one.
 - **Commits:** Claude may commit without asking. All commits must use the user's GitHub no-reply email (`360384248+Bannaman-360@users.noreply.github.com`), never their personal one. The remote is `github.com/Bannaman-360/Orbit`.
-- **Ask before every download:** packages, runtimes, ffmpeg builds, tools via `npx`.
+- **Downloads:** no need to ask. Claude may install packages, runtimes, ffmpeg source and builds, tools via `npx`, AI models and test footage. Keep large downloaded files out of git (they go in `fixtures/`, `build-deps/` or another ignored folder), and keep to the licensing rule below.
+- **Never commit `marketing/`:** it stays local.
 - **Licensing:** ffmpeg must stay LGPL; never add x264/x265 or other GPL parts. The app is unsigned for now.
 - **UI:** Apple-like and customizable through the theme tokens in `src/renderer/src/ui/theme.ts`; use the CSS variables, not fixed colours. It must not hurt playback performance (`perf` mode).
 - **Copy:** plain words a rider understands, sentence case; errors say what happened and what to do.
-- **AI models:** downloaded at first use from the `models-v1` release (see `src/main/models.ts`); new models need the user's OK, a pinned SHA-256 and an upload there.
+- **AI models:** downloaded at first use from the `models-v1` release (see `src/main/models.ts`); a new model needs a pinned SHA-256 and an upload there (no need to ask).
 - **Hardware limits:** WebCodecs on this Mac can't write 10-bit, so 10-bit and ProRes go through the bundled ffmpeg. The bundled ffmpeg is minimal: no lavfi and no H.264 encoder (HEVC via VideoToolbox only).

@@ -170,6 +170,13 @@ export class TrackDecoder {
     }
     this.frames.push(frame);
     this.frames.sort((a, b) => a.timestamp - b.timestamp);
+    // Frames left out just before this one (aiming further on meanwhile): the ones before the gap
+    // are of no use any more, and showing one of them would be the wrong picture.
+    const j = this.frames.indexOf(frame);
+    if (j > 0 && !this.fast && this.place(this.frames[j - 1]!.timestamp) !== this.place(frame.timestamp) - 1) {
+      for (const f of this.frames.splice(0, j)) f.close();
+      this.forget();
+    }
     this.wake();
     // Still on the way to the target: only the newest frame before it matters, so don't fill up
     // with the ones on the way (that would pace decoding by the screen's refreshes).
@@ -217,10 +224,12 @@ export class TrackDecoder {
       void this.pump();
       return false;
     }
-    const canContinue = sameRun && us >= head - 1000;
+    // (The frame for `us` must be queued, or still to come and not to be left out.)
+    const canContinue = sameRun && us >= head - 1000 && (this.queued(us) || this.notYetOut(us));
     if (canContinue) {
       // Same run: drop what is now behind us and keep going.
-      if (!progressive) this.discardBefore = Math.max(this.discardBefore, us);
+      if (!progressive) this.discardBefore = us;
+      else this.discardBefore = Math.min(this.discardBefore, us);
       while (this.frames.length > 1 && this.frames[1]!.timestamp <= us) this.retire(this.frames.shift()!);
       void this.pump();
       return false;
@@ -292,6 +301,11 @@ export class TrackDecoder {
     return true;
   }
 
+  /** The frame for `us` is in the queue. */
+  private queued(us: number) {
+    const want = this.place(us + 1000);
+    return this.frames.some((f) => this.place(f.timestamp) === want);
+  }
   /** The frame showing at `us` hasn't come out of the decoder yet in this run. */
   private notYetOut(us: number) {
     return this.lastOut < us + 1000 - this.frameUs;
@@ -301,8 +315,7 @@ export class TrackDecoder {
     if (this.behindFor(us) >= 0) return true;
     const k = this.keyframeBefore(us);
     if (!this.sameRun(k) || this.skimming) return false;
-    const head = this.frames[0]?.timestamp ?? this.discardBefore;
-    return us >= head - 1000 || this.notYetOut(us);
+    return this.queued(us) || this.notYetOut(us);
   }
 
   /** Still decoding towards the target after a restart (frames before it don't count). */

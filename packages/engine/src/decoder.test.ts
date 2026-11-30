@@ -140,6 +140,28 @@ describe('TrackDecoder stepping back', () => {
     d.close();
   });
 
+  it('aiming further on and then back a little still lands on the exact frame', async () => {
+    const d = new TrackDecoder(reader, track(120));
+    d.keepBehind(3);
+    d.seek(Math.round(35 * F));
+    expect(await frameAt(d, 35)).toBe(true);
+    d.seek(Math.round(38 * F));
+    expect(await frameAt(d, 38)).toBe(true);
+    d.seek(Math.round(36 * F));
+    expect(await frameAt(d, 36)).toBe(true);
+    // On, then back before getting there; then on and back after getting there.
+    d.seek(Math.round(50 * F));
+    d.seek(Math.round(44 * F));
+    expect(await frameAt(d, 44)).toBe(true);
+    d.seek(Math.round(55 * F));
+    expect(await frameAt(d, 55)).toBe(true);
+    d.seek(Math.round(47 * F));
+    expect(await frameAt(d, 47)).toBe(true);
+    d.seek(Math.round(48 * F));
+    expect(await frameAt(d, 48)).toBe(true);
+    d.close();
+  });
+
   it('catching up after a restart does not wait for screen refreshes', async () => {
     const d = new TrackDecoder(reader, track());
     d.seek(Math.round(59 * F));

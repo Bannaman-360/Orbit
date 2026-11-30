@@ -30,7 +30,8 @@ export async function frameStepCheck(api: EditorApi) {
     const keys = m.tracks[0]!.samples.filter((s) => s.isSync).map((s) => s.timestamp).sort((a, b) => a - b);
     const index = (t: number) => { let lo = 0, hi = ts.length - 1; while (lo < hi) { const md = (lo + hi + 1) >> 1; if (ts[md]! <= t + 1000) lo = md; else hi = md - 1; } return lo; };
     const shown = () => { const l = layer(); return l && l.level === 1 ? index(l.frames[0]!.timestamp) : -1; };
-    const settle = async (ms = 1500) => { const t0 = performance.now(); let last = -2, since = performance.now(); while (performance.now() - t0 < ms) { await Promise.race([api.nextRender(), sleep(30)]); const s = shown(); if (s !== last) { last = s; since = performance.now(); } else if (s >= 0 && performance.now() - since > 250) break; } return last; };
+    // Until the frame for the playhead is up (and has stayed up for a moment).
+    const settle = async (ms = 3000) => { const t0 = performance.now(); let since = performance.now(); while (performance.now() - t0 < ms) { await Promise.race([api.nextRender(), sleep(30)]); const l = layer(); const s = shown(); if (!l || s !== index(l.mediaUs)) since = performance.now(); else if (performance.now() - since > 250) break; } return shown(); };
     // Watches what is shown: every picture, and the longest time between asking and getting it.
     let watching = false;
     const seen: { i: number; t: number; level: number }[] = [];

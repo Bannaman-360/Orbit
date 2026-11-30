@@ -8,7 +8,6 @@ import { matToQuat, mulMat, quatToMat, rotZ, transpose, type Mat3 } from '@ace/m
 import { Stabilizer, type OrientationData } from '@ace/telemetry';
 import { ace } from './api';
 import type { Media } from './media';
-import { sleep } from './sleep';
 
 /** Width the frames are analysed at. */
 const ANALYSIS_W = 480;
@@ -125,7 +124,7 @@ export async function measureMotion(m: Media, fromUs: number, toUs: number, onPr
         f = dec.frameAt(times[i]!);
         if (f) break;
         if (tries > 3000) throw new Error(`Decoding stalled at ${(times[i]! / 1e6).toFixed(2)} s`);
-        await sleep(2);
+        await dec.nextFrame(20); // (waits for the next picture, not a fixed nap)
       }
       // Drawn upright, the way the lens describes the picture.
       ctx.save();

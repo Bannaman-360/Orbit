@@ -156,7 +156,7 @@ async function build(c: TimelineClip, m: Media, file: string, onProgress: (f: nu
       frames = decs.map((d) => d.frameAt(t));
       if (frames.every(Boolean)) break;
       if (tries > 3000) throw new Error(`Decoding stalled at ${(t / 1e6).toFixed(2)} s`);
-      await sleep(2);
+      await Promise.race(decs.map((d) => d.nextFrame(20))); // (waits for the next picture, not a fixed nap)
     }
     return frames.map((f, k) => {
       if (renderers) {

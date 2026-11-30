@@ -9,7 +9,6 @@ import { DEFAULT_LOOK, NEUTRAL_GRADE, NO_EFFECTS, type Look, type TimelineClip, 
 import { clipViewToWorld, presentLook, pushClipFrame, pushWorldView, WORLD_STABILIZE, worldInPicture } from './frameRender';
 import { backgroundShift, STILL } from './background';
 import type { Media } from './media';
-import { sleep } from './sleep';
 
 const RAD = Math.PI / 180;
 
@@ -469,7 +468,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       const frames = decs.map((d) => d.frameAt(t));
       if (frames.every(Boolean)) return frames as VideoFrame[];
       if (tries > 3000) throw new Error(`Decoding stalled at ${(t / 1e6).toFixed(2)}s`);
-      await sleep(2);
+      await Promise.race(decs.map((d) => d.nextFrame(20))); // (waits for the next picture, not a fixed nap)
     }
   };
 

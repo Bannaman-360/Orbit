@@ -4,3 +4,6 @@ export * from './audio';
 export * from './udta';
 export * from './spherical';
 export * from './chapters';
+export * from './protobuf';
+export * from './insta360';
+export * from './dji';

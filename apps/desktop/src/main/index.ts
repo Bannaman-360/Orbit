@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync } from 'node:fs';
 import { copyFile, constants as fsFlags, open, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { chaptersOf } from '@ace/engine/src/chapters';
+import { instaPartner } from '@ace/engine/src/insta360';
 import { extractOrientation, type GpmfRequest } from '@ace/telemetry/node';
 import { setupImporter } from './importer';
 import { deepEncoders, setupEncoder } from './encoder';
@@ -255,6 +256,20 @@ ipcMain.handle('media:chapters', async (_e, p: string) => {
   const found = chaptersOf(path.basename(p), names).map((c) => ({ path: path.join(dir, c.name), part: c.part }));
   allowRead(found.map((c) => c.path));
   return found;
+});
+
+/** The other file of a recording an Insta360 keeps in two (one lens each), which may then be read too. */
+ipcMain.handle('media:lens-pair', async (_e, p: string) => {
+  if (!canRead(p)) throw new Error('File access denied');
+  const other = instaPartner(path.basename(p));
+  if (!other) return null;
+  const dir = path.dirname(p);
+  const names = await readdir(dir).catch(() => [] as string[]);
+  const name = names.find((n) => n.toLowerCase() === other.name.toLowerCase());
+  if (!name) return null;
+  const found = path.join(dir, name);
+  allowRead([found]);
+  return { path: found, second: other.second };
 });
 
 ipcMain.handle('file:read', async (_e, p: string, offset: number, length: number) => asBytes(await readRange(p, offset, length)));

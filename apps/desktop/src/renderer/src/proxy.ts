@@ -4,7 +4,7 @@
 
 import { CanvasSource, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_MEDIUM, StreamTarget, type StreamTargetChunk } from 'mediabunny';
 import { find360Pair, openMedia, TrackDecoder, type ByteReader, type VideoTrackInfo } from '@ace/engine';
-import { equirectLayout, goproMaxLayout, ReframeRenderer, type EacLayout } from '@ace/media360';
+import { equirectLayout, goproMaxLayout, ReframeRenderer, layoutForSize, type EacLayout } from '@ace/media360';
 import { ace, ipcReader } from './api';
 import { copyInput, specialColor } from './color';
 import type { Media } from './media';
@@ -65,9 +65,10 @@ async function openProxy(m: Media, file: string, l: PreviewLevel): Promise<Previ
   const reader = ipcReader(file, size);
   const info = await openMedia(reader);
   const pair = find360Pair(info);
-  const tracks = pair ?? info.videoTracks.slice(0, 1);
+  // (A rig's lenses are on tracks of their own, which a pair of square pictures doesn't count as.)
+  const tracks = pair ?? info.videoTracks.slice(0, m.layout?.rig ? m.tracks.length : 1);
   if (!tracks.length) throw new Error('Proxy has no video');
-  const src: PreviewSource = { level: l, reader, tracks, layout: pair ? goproMaxLayout(pair[0].width, pair[0].height) : m.layout?.equirect ? equirectLayout(tracks[0]!.width, tracks[0]!.height) : null };
+  const src: PreviewSource = { level: l, reader, tracks, layout: m.layout?.rig ? layoutForSize(m.layout, tracks[0]!.width, tracks[0]!.height) : pair ? goproMaxLayout(pair[0].width, pair[0].height) : m.layout?.equirect ? equirectLayout(tracks[0]!.width, tracks[0]!.height) : null };
   // (The proxy holds the same pictures, so the colour where the lenses meet is the original's.)
   if (pair && src.layout) Object.defineProperty(src.layout, 'seamColor', { get: () => m.layout?.seamColor });
   opened.set(key(m.path, l), src);

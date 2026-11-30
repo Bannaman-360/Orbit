@@ -3,7 +3,7 @@
 // (Like a preview copy: the pictures hold the recorded values; see copyInput.)
 
 import { decoderConfig, type VideoTrackInfo } from '@ace/engine';
-import { equirectLayout, goproMaxLayout, ReframeRenderer, type EacLayout } from '@ace/media360';
+import { layoutForSize, ReframeRenderer, type EacLayout } from '@ace/media360';
 import { copyInput } from './color';
 import type { Media } from './media';
 
@@ -32,7 +32,7 @@ export class ReverseCache {
     const bytes = (l: number) => (t.width / l) * (t.height / l) * 4 * media.tracks.length * gop * KEEP;
     this.level = [2, 4, 8].find((l) => bytes(l) <= BUDGET) ?? 8;
     const w = Math.round(t.width / this.level / 2) * 2, h = Math.round(t.height / this.level / 2) * 2;
-    this.layout = media.layout ? (media.layout.equirect ? equirectLayout(w, h) : goproMaxLayout(w, h)) : null;
+    this.layout = media.layout ? layoutForSize(media.layout, w, h) : null;
   }
 
   private keyBefore(us: number) {

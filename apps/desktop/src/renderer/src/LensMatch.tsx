@@ -26,7 +26,7 @@ export function LensMatchSection(p: InspectorProps) {
   useEffect(() => () => setLensUi({ highlight: false }), []);
   const clip = p.clip!, pair = clip.lenses ?? {}, a = (pair[lens] ?? {}) as Partial<LensAdjust>;
   const two = hasTwoLenses(p.media);
-  const locked = two ? false : p.media?.layout?.equirect ? 'This 360 video was stitched before you downloaded it, so the two lenses can’t be told apart any more.' : 'This is for 360 clips with two lenses.';
+  const locked = two ? false : p.media?.layout?.rig ? 'Matching the two lenses isn’t available yet for this camera’s recordings.' : p.media?.layout?.equirect ? 'This 360 video was stitched before you downloaded it, so the two lenses can’t be told apart any more.' : 'This is for 360 clips with two lenses.';
   const set = (patch: Partial<LensAdjust>, key: string) => {
     const next = { ...a, ...patch };
     const clean = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== 0)) as Record<string, number>;

@@ -93,6 +93,8 @@ export interface AceApi {
   stat(path: string): Promise<{ path: string; size: number }>;
   /** Files of the same chaptered recording, in order. */
   chapters(path: string): Promise<{ path: string; part: number }[]>;
+  /** The other file of an Insta360 recording kept one lens a file (`second`: it holds the second lens), or null. */
+  lensPair(path: string): Promise<{ path: string; second: boolean } | null>;
   read(path: string, offset: number, length: number): Promise<Uint8Array>;
   readAll(path: string): Promise<Uint8Array>;
   writeFile(path: string, data: Uint8Array | string): Promise<string>;

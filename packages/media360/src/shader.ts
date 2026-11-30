@@ -3,6 +3,7 @@
 
 import { INPUT_WGSL } from './inputColor';
 import { LENS_WGSL } from './lensMatch';
+import { RIG_WGSL } from './rig';
 import { SEAM_BINS, SEAM_WGSL } from './seamColor';
 
 export const REFRAME_WGSL = /* wgsl */ `
@@ -14,7 +15,7 @@ struct Tile {
 };
 
 struct Uniforms {
-  m0 : vec4f, m1 : vec4f, m2 : vec4f,   // rows of the camera→footage matrix; w: m0 mask bars (1), m1 rolling-shutter rows, m2 stitched 360 picture (equirectangular)
+  m0 : vec4f, m1 : vec4f, m2 : vec4f,   // rows of the camera→footage matrix; w: m0 mask bars (1), m1 rolling-shutter rows, m2 stitched 360 picture (1 equirectangular, 2 two fisheye lenses: see rig.ts)
   params : vec4f,  // aspect, fov (radians), lens k (see projection.ts), mode (0 360, 1 flat, 2 raw debug, 3 flat through its lens)
   stream : vec4f,  // stream width, stream height, frame aspect (flat mode), show tile overlay
   src0 : vec4f,    // source lens polynomial c0..c3 (see sourceLens.ts)
@@ -92,6 +93,7 @@ fn sampleStreams(stream : f32, uv : vec2f) -> vec4f {
 
 ${LENS_WGSL}
 ${SEAM_WGSL}
+${RIG_WGSL}
 // A stitched 360 picture: longitude across, latitude down, wrapping round at the back.
 fn sampleEquirect(dir : vec3f) -> vec4f {
   let lon = atan2(dir.x, dir.z);
@@ -111,6 +113,7 @@ fn sampleEquirect(dir : vec3f) -> vec4f {
 // The sphere's colour there, and how much of it is the back lens's (a).
 fn sampleSphere(dirIn : vec3f) -> vec4f {
   let dir = normalize(dirIn);
+  if (u.m2.w > 1.5) { return sampleRig(dir); }
   if (u.m2.w > 0.5) { return vec4f(inputColor(sampleEquirect(dir)).rgb, 0.0); }
   var best = 0u;
   var bestDot = -2.0;

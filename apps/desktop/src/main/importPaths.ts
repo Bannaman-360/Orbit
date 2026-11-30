@@ -3,7 +3,7 @@
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-export const VIDEO_EXT = ['360', 'mp4', 'mov', 'lrv', 'm4v'];
+export const VIDEO_EXT = ['360', 'mp4', 'mov', 'lrv', 'm4v', 'insv', 'osv', 'glv'];
 export const AUDIO_EXT = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg'];
 const ext = (p: string) => path.extname(p).slice(1).toLowerCase();
 export const hasExt = (p: string, list: string[]) => list.includes(ext(p));
@@ -48,12 +48,31 @@ export async function findImportable(paths: string[]): Promise<Found> {
   // GoPro: GL010133.LRV is the proxy of GX010133.MP4 (same number, same folder).
   const full = new Set(files.filter((f) => !hasExt(f, ['lrv'])).map((f) => path.join(path.dirname(f), path.basename(f, path.extname(f)).slice(2).toLowerCase())));
   const video: string[] = [], audio: string[] = [];
+  const have = new Set(files.map((f) => f.toLowerCase()));
   for (const f of [...new Set(files)]) {
     if (hasExt(f, ['lrv']) && full.has(path.join(path.dirname(f), path.basename(f, path.extname(f)).slice(2).toLowerCase()))) continue;
+    if (otherCameraCopy(f, have)) continue;
     (hasExt(f, AUDIO_EXT) ? audio : video).push(f);
   }
   if (files.length >= MAX_FILES) skipped.push({ name: `More than ${MAX_FILES} files`, why: 'only the first ones were imported' });
   return { video, audio, skipped };
+}
+
+/**
+ * Files other cameras write next to a recording that aren't recordings of their own: an Insta360
+ * low-resolution copy (LRV_…_11_022.lrv beside VID_…_00_022.insv), the second lens of a recording
+ * kept in two files (VID_…_10_022.insv: it's opened with VID_…_00_022.insv), and a Garmin VIRB's
+ * low-resolution copy (V1160176.GLV beside V1160176.MP4). `have`: every path found, lower case.
+ */
+export function otherCameraCopy(f: string, have: Set<string>): boolean {
+  const dir = path.dirname(f), name = path.basename(f), lower = (n: string) => path.join(dir, n).toLowerCase();
+  let m = /^VID_(\d{8}_\d{6})_10_(\d+)\.insv$/i.exec(name);
+  if (m) return have.has(lower(`VID_${m[1]}_00_${m[2]}.insv`));
+  m = /^LRV_(\d{8}_\d{6})_\d{2}_(\d+)\.lrv$/i.exec(name);
+  if (m) return [...have].some((h) => path.dirname(h) === dir.toLowerCase() && new RegExp(`^vid_${m![1]}_\\d{2}_${m![2]}\\.insv$`).test(path.basename(h)));
+  m = /^(.+)\.glv$/i.exec(name);
+  if (m) return have.has(lower(`${m[1]}.mp4`));
+  return false;
 }
 
 export interface Wanted { path: string; size?: number }

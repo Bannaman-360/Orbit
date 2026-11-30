@@ -13,6 +13,7 @@ import { SEAM_BINS, seamUniforms } from './seamColor';
 import { highRange, inputUniforms, type InputColor } from './inputColor';
 import { type Mat3, IDENTITY } from './math';
 import { type ViewParams, effectiveLens, sampleMatrix } from './projection';
+import { rigUniforms } from './rig';
 import { REFRAME_WGSL } from './shader';
 import { finishKey, finishWgsl, type FinishParts } from './finish';
 import { gpRadiusMax, planeScale, reachX, srcRadius, srcThetaMax, type SourceLens } from './sourceLens';
@@ -343,7 +344,7 @@ export class ReframeRenderer {
     const data = new Float32Array(REFRAME_UNIFORM_BYTES / 4);
     const m = sampleMatrix(input.view, input.correction ?? IDENTITY);
     const rows = input.rowCorrections?.length === SHUTTER_ROWS ? input.rowCorrections : null;
-    data.set([m[0], m[1], m[2], input.maskBars ? 1 : 0, m[3], m[4], m[5], rows ? 1 : 0, m[6], m[7], m[8], layout?.equirect ? 1 : 0], 0);
+    data.set([m[0], m[1], m[2], input.maskBars ? 1 : 0, m[3], m[4], m[5], rows ? 1 : 0, m[6], m[7], m[8], layout?.rig ? 2 : layout?.equirect ? 1 : 0], 0);
     rows?.forEach((c, i) => {
       const q = sampleMatrix(input.view, c);
       data.set([q[0], q[1], q[2], 0, q[3], q[4], q[5], 0, q[6], q[7], q[8], 0], 56 + 96 + i * 12);
@@ -352,7 +353,7 @@ export class ReframeRenderer {
     data.set([w / h, lens.fov * (Math.PI / 180), lens.k, mode === '360' ? 0 : mode === 'flat' ? 1 : mode === 'lens' ? 3 : 2], 12);
     const sw = layout?.streamWidth ?? f0.displayWidth;
     const sh = layout?.streamHeight ?? f0.displayHeight;
-    data.set([sw, sh, upright, (mode === 'raw' ? input.showTiles : input.mode !== 'raw' && input.fill) ? 1 : 0], 16);
+    data.set([sw, sh, upright, (mode === 'raw' ? input.showTiles && !layout?.rig : input.mode !== 'raw' && input.fill) ? 1 : 0], 16);
     const l = input.lens;
     if (l) {
       const pic = mode === '360' ? (l.gopro ? l.aspect : l.aspect / l.stretch) : upright;
@@ -366,6 +367,7 @@ export class ReframeRenderer {
       data.set([l.gopro ? l.gopro.aspect : l.aspect, l.stretch, sx, sy], 28);
       data.set([input.outputLens === 'source' ? (mode === '360' ? 2 : 1) : 0, reachX(l, input.view.fov / 2), turns, pic], 32);
     } else { data.set([input.pan?.x ?? 0, input.pan?.y ?? 0, 0, 0], 28); data.set([0, 1, turns, upright], 32); }
+    if (layout?.rig) data.set(rigUniforms(layout.rig), 56);
     layout?.tiles.forEach((t, i) => {
       data.set([...t.center, t.stream, ...t.right, tileOverlap(t), ...t.down, 0, t.x, t.y, t.size, t.gap ?? 0], 56 + i * 16);
     });

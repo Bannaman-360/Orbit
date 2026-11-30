@@ -20,7 +20,6 @@ export interface FlowSegment { t: number[]; q: number[] }
 interface FlowFile { version: number; segments: FlowSegment[] }
 
 const segments = new Map<string, FlowSegment[]>();
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Whether a clip can be stabilised from its picture: a regular clip without the camera's motion data. */
 export const canAnalyse = (m: Media | null | undefined): m is Media => !!m && !!m.lens && !m.is360 && (!m.stabilizer.hasOrientation || motionFromPicture(m));
@@ -125,7 +124,7 @@ export async function measureMotion(m: Media, fromUs: number, toUs: number, onPr
         f = dec.frameAt(times[i]!);
         if (f) break;
         if (tries > 3000) throw new Error(`Decoding stalled at ${(times[i]! / 1e6).toFixed(2)} s`);
-        await sleep(2);
+        await dec.nextFrame(20); // (waits for the next picture, not a fixed nap)
       }
       // Drawn upright, the way the lens describes the picture.
       ctx.save();

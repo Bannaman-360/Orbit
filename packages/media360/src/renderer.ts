@@ -151,6 +151,12 @@ export function toHalf(v: number): number {
   return ((e + 15) << 10) | m;
 }
 
+function sameBytes(a: Uint8Array, b: Uint8Array) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 export class ReframeRenderer {
   private layout: EacLayout | null = null;
   private history: GPUTexture | null = null;
@@ -187,6 +193,14 @@ export class ReframeRenderer {
   private masks: MaskSet | null = null;
   private width = 0;
   private height = 0;
+  /**
+   * Preview: present() draws nothing when nothing it would draw has changed (paused, or the
+   * screen refreshing between two video frames); the canvas keeps the last picture.
+   */
+  skipUnchanged = false;
+  /** Bumped by everything that changes the picture other than present()'s own input. */
+  private gen = 0;
+  private lastPresent: { gen: number; pipe: GPURenderPipeline; w: number; h: number; mask: string; curve: string; film: string; bytes: Uint8Array } | null = null;
 
   private constructor(
     readonly device: GPUDevice,
@@ -254,6 +268,12 @@ export class ReframeRenderer {
   /** Forget blended frames (after a seek, or when the view jumps while paused). */
   resetHistory() {
     this.filled = 0;
+    this.gen++;
+  }
+
+  /** Makes the next present() draw even if nothing seems to have changed. */
+  invalidate() {
+    this.gen++;
   }
 
   get historyFilled() {
@@ -261,6 +281,7 @@ export class ReframeRenderer {
   }
 
   setLut(lut: Lut3D | null) {
+    this.gen++;
     if (!lut) {
       this.hasLut = false;
       return;
@@ -306,6 +327,7 @@ export class ReframeRenderer {
   }
 
   pushFrame(input: PushInput) {
+    this.gen++;
     this.high = highRange(input.input);
     this.lenses = mode0(input) ? input.lenses : undefined;
     this.ensureSize();
@@ -421,6 +443,12 @@ export class ReframeRenderer {
 
     const masked = !!(this.masks && this.maskTex && !input.bypass);
     const pipe = this.finishFor({ masks: masked, pro, nr: nrOn, fx2 });
+    if (this.skipUnchanged) {
+      const bytes = new Uint8Array(buf), last = this.lastPresent;
+      const mask = masked ? this.maskKey : '', w = this.canvas.width, h = this.canvas.height;
+      if (!this.tap && last && last.gen === this.gen && last.pipe === pipe && last.w === w && last.h === h && last.mask === mask && last.curve === this.curveKey && last.film === this.filmKey && sameBytes(last.bytes, bytes)) return;
+      this.lastPresent = { gen: this.gen, pipe, w, h, mask, curve: this.curveKey, film: this.filmKey, bytes };
+    }
     const bind = device.createBindGroup({
       layout: pipe.getBindGroupLayout(0),
       entries: [

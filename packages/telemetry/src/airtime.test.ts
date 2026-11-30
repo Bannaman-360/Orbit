@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { airtimeStats, findJumps, jumpDistance } from './airtime';
+import { airtimeStats, findJumps, findJumpsAdaptive, jumpDistance } from './airtime';
 
 const RATE = 50; // Hz, like the averaged GoPro accelerometer
 let seed = 3;
@@ -106,5 +106,69 @@ describe('airtime', () => {
     expect(jumpDistance(j, () => NaN).distanceM).toBeUndefined();
     expect(airtimeStats([d, { ...j, startUs: 9e6 }]).farthestM).toBe(5);
     expect(airtimeStats([j]).farthestM).toBeUndefined();
+  });
+});
+
+describe('airtime on changing ground', () => {
+  // 50 Hz. 0–20 s smooth riding, 20–40 s very rough (jitter like GS010144 at 2:08), 40–50 s still.
+  function changing() {
+    let r = 11;
+    const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647 - 0.5;
+    const n = 50 * RATE, t = new Float64Array(n), g = new Float64Array(n);
+    const smoothJumps = [5, 12], roughJumps = [24, 29, 34];
+    for (let i = 0; i < n; i++) {
+      const s = i / RATE;
+      t[i] = s * 1e6;
+      if (s < 20) {
+        g[i] = 1 + 0.1 * Math.sin(s * 3) + rnd() * 0.1;
+        for (const at of smoothJumps) { if (s >= at && s < at + 0.5) g[i] = 0.1 + Math.abs(rnd()) * 0.1; if (s >= at + 0.5 && s < at + 0.65) g[i] = 3.5; }
+      } else if (s < 40) {
+        g[i] = 1.25 + rnd() * 1;
+        // In the air the reading is noisy, with short knocks above 1 G (as in GS010144 at 2:15) that
+        // cut it into pieces too short to be jumps for the usual settings.
+        for (const at of roughJumps) {
+          if (s >= at && s < at + 0.32) g[i] = i % 10 === 4 || i % 10 === 5 ? 1.5 : 0.3 + rnd() * 0.3;
+          if (s >= at + 0.32 && s < at + 0.47) g[i] = 3;
+        }
+      } else g[i] = 1 + rnd() * 0.04;
+    }
+    return { t, g, smoothJumps, roughJumps };
+  }
+  const riding = (until: number) => {
+    const gt = Array.from({ length: 500 }, (_, i) => i * 1e5);
+    return { t: gt, speed: gt.map((x) => (x < until * 1e6 ? 9 : 0)) };
+  };
+
+  it('finds the jumps on smooth and on very rough ground', () => {
+    const { t, g, smoothJumps, roughJumps } = changing();
+    // The usual settings see only the smooth ones.
+    expect(findJumps(t, g).map((j) => Math.round(j.startUs / 1e6))).toEqual(smoothJumps);
+    const j = findJumpsAdaptive(t, g, riding(40));
+    expect(j.map((x) => Math.round(x.startUs / 1e6))).toEqual([...smoothJumps, ...roughJumps]);
+    for (const x of j.slice(2)) expect(Math.abs(x.airMs - 320)).toBeLessThan(90);
+    // Without GPS the clip is judged by how it feels: the same jumps.
+    expect(findJumpsAdaptive(t, g).length).toBe(5);
+  });
+  it('no jumps while standing still, however the camera is shaken', () => {
+    const { t, g } = changing();
+    // GPS says the rider stood still from 20 s: the rough stretch is handling, not riding.
+    expect(findJumpsAdaptive(t, g, riding(20)).map((x) => Math.round(x.startUs / 1e6))).toEqual([5, 12]);
+    // Standing still with no GPS reads smooth: nothing is added there either.
+    const still = Array.from({ length: 10 * RATE }, (_, i) => 1 + Math.sin(i) * 0.02);
+    expect(findJumpsAdaptive(Array.from(still, (_, i) => (i / RATE) * 1e6), still)).toHaveLength(0);
+  });
+  it('unweighting over a crest on rough ground isn’t a jump', () => {
+    let r = 5;
+    const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647 - 0.5;
+    const n = 20 * RATE, t = new Float64Array(n), g = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const s = i / RATE;
+      t[i] = s * 1e6;
+      g[i] = 1.25 + rnd();
+      // Light for a third of a second (about 0.7 G, as at 1:58 in GS010144), then a hard hit.
+      if (s >= 8 && s < 8.35) g[i] = 0.7 + rnd() * 0.3;
+      if (s >= 8.35 && s < 8.5) g[i] = 3;
+    }
+    expect(findJumpsAdaptive(t, g)).toHaveLength(0);
   });
 });

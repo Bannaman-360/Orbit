@@ -11,6 +11,7 @@
 // here are the reference implementation that the unit tests check.
 
 import { type Vec3, cross, dot, normalize } from './math';
+import type { RigLayoutInfo } from './rig';
 
 export type FaceName = 'front' | 'back' | 'left' | 'right' | 'up' | 'down';
 
@@ -52,6 +53,18 @@ export interface EacLayout {
   equirect?: boolean;
   /** How the lenses' colour differs along the seam, once measured (see seamColor.ts). */
   seamColor?: Float32Array | null;
+  /** Two fisheye pictures stitched as they are drawn (Insta360, DJI, Theta; see rig.ts). No tiles. */
+  rig?: RigLayoutInfo;
+}
+
+/** Fisheye lenses, each with its own picture (or side by side in one). */
+export const rigLayout = (name: string, width: number, height: number, rig: RigLayoutInfo): EacLayout => ({ name, streamWidth: width, streamHeight: height, tiles: [], rig });
+
+/** The same layout for pictures of another size (preview copies). */
+export function layoutForSize(layout: EacLayout, width: number, height: number): EacLayout {
+  if (layout.rig) return { ...layout, streamWidth: width, streamHeight: height };
+  if (layout.equirect) return equirectLayout(width, height);
+  return goproMaxLayout(width, height);
 }
 
 /** A stitched 360 picture: longitude across (front in the middle), latitude down. */

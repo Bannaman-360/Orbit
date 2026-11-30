@@ -50,6 +50,7 @@ contextBridge.exposeInMainWorld('ace', {
   reveal: inv('file:reveal'),
   stat: inv('file:stat'),
   chapters: inv('media:chapters'),
+  lensPair: inv('media:lens-pair'),
   read: inv('file:read'),
   readAll: inv('file:read-all'),
   writeFile: inv('file:write'),

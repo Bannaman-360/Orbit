@@ -33,7 +33,7 @@ Windows version can't, so it shows a **Download** link instead.
 
 1. Drag a few videos (or a whole folder from your card) onto the window.
 2. Put clips on the timeline, trim and split them, try a speed ramp.
-3. For 360 videos: drag in the preview to aim, and try subject tracking.
+3. For 360 videos: drag in the preview to aim, and try subject tracking. Insta360 (.insv), DJI Osmo 360 (.OSV) and Ricoh Theta S recordings work too: tell us if the join between the lenses ever shows.
 4. Add gauges (speed, G-force, airtime, jump distance) and try a few designs.
 5. Grade a clip with the color wheels and curves, with View ▸ Scopes open, and try a film look.
 6. A phone or older action-camera clip: Stabilize ▸ Stabilize from the picture.

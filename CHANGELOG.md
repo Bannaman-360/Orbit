@@ -7,6 +7,13 @@
 - Holding an arrow key keeps the picture moving and stops exactly where the presses add up to, without jumping forward on the way.
 - Dragging the playhead slowly backward, for example with the trackpad, no longer freezes on an earlier picture for a second or more.
 
+**Other cameras**
+- 360 recordings from Insta360 (X3, X4, X5 and newer, .insv), DJI Osmo 360 and Osmo 360 II (.OSV) and Ricoh Theta S now open as 360: the two lenses are stitched as you watch, using the calibration each camera keeps in its files. Aim, track, stabilize, level the horizon and export them like GoPro clips.
+- Their motion sensors are read, so stabilizing and levelling work without "Stabilize from the picture". The Osmo 360 II's GPS and the cameras' accelerometers feed the speed, map and G-force gauges.
+- An Insta360 X3 recording kept in two files (…_00_… and …_10_…, one lens each) opens as one clip; import either file. Insta360's low-resolution LRV copies and the Garmin VIRB's GLV copies are left out when the full recording is there.
+- DJI Osmo Action 5 Pro clips open and play, with their accelerometer for the G-force gauge. Garmin VIRB 360 and the original GoPro MAX open as before.
+- Not yet: matching the colour of the two lenses on these cameras, and older Insta360 cameras (ONE X2, ONE RS).
+
 ## 0.1.0-beta.21
 
 **Faster**

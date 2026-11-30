@@ -15,7 +15,7 @@ let queue: Promise<unknown> = Promise.resolve();
 
 /** Starts measuring (once); resolves when the clip's layout has its seam colour, or none can be had. */
 export function seamColorReady(m: Media): Promise<void> {
-  if (!m.layout || m.layout.equirect || m.tracks.length !== 2 || m.layout.seamColor !== undefined) return Promise.resolve();
+  if (!m.layout || m.layout.equirect || m.layout.rig || m.tracks.length !== 2 || m.layout.seamColor !== undefined) return Promise.resolve();
   let p = pending.get(m);
   if (!p) {
     p = queue.then(() => measure(m)).catch(() => { if (m.layout) m.layout.seamColor = null; });

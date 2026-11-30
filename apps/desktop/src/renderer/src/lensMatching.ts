@@ -16,7 +16,7 @@ export const lensUi = () => ui;
 export const useLensUi = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => ui);
 
 /** Two lenses recorded in two pictures: can be corrected one by one. */
-export const hasTwoLenses = (m: Media | null | undefined) => !!m?.is360 && !!m.layout && !m.layout.equirect && m.tracks.length === 2;
+export const hasTwoLenses = (m: Media | null | undefined) => !!m?.is360 && !!m.layout && !m.layout.equirect && !m.layout.rig && m.tracks.length === 2;
 
 const BW = 12, BH = 16;
 

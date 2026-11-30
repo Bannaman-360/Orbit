@@ -31,6 +31,8 @@ export interface OrientationData {
   gyro?: TimedVec3[];
   /** Every stream key found in the file, for diagnostics. */
   streams: string[];
+  /** CORI is known to use the default axis map (other cameras' data, see cameras.ts): nothing to fit. */
+  axesKnown?: boolean;
 }
 
 export type StabilizeMode = 'off' | 'horizon' | 'lock';
@@ -293,7 +295,7 @@ export class Stabilizer {
   readonly gyroFit: GyroFit | null = null;
 
   constructor(readonly data: OrientationData | null, ioriMode: IoriMode = DEFAULT_IORI_MODE) {
-    const fits = data ? fitCoriMapping(data) : [];
+    const fits = data?.axesKnown ? [{ axisMap: DEFAULT_AXIS_MAP, invert: false, score: 0 }] : data ? fitCoriMapping(data) : [];
     // Only trust the fit when it is clearly consistent; otherwise fall back to the gravity mapping.
     this.coriFit = fits[0] && fits[0].score < 0.02 ? fits[0] : null;
     this.image = data ? { ...data, cori: imageOrientation(data, ioriMode) } : null;

@@ -7,7 +7,9 @@ import path from 'node:path';
 import { findBox } from '@ace/engine/src/boxes';
 import { chapterName } from '@ace/engine/src/chapters';
 
-const VIDEO = /\.(360|mp4|mov|m4v)$/i;
+const VIDEO = /\.(360|mp4|mov|m4v|insv|osv)$/i;
+/** An Insta360 recording kept one lens a file: VID_…_00_022.insv and VID_…_10_022.insv. */
+const LENS_FILE = /^(VID_\d{8}_\d{6})_(00|10)_(\d+)\.insv$/i;
 
 export interface CardFile { path: string; name: string; size: number; mtimeMs: number; /** Length (s); 0 when it can't be told. */ seconds: number; /** When it was recorded by the camera's clock (as if that were UTC). */ created: number }
 export interface CardRecording {
@@ -111,9 +113,10 @@ export async function scanCard(root: string): Promise<CardRecording[]> {
   // Parts of one recording: same folder, same recording number, part numbers that follow on.
   const groups = new Map<string, { part: number; f: (typeof files)[number] }[]>();
   for (const f of files) {
-    const c = chapterName(f.name);
-    const k = `${f.dir}|${c?.key ?? f.name}`;
-    (groups.get(k) ?? groups.set(k, []).get(k)!).push({ part: c?.part ?? 1, f });
+    const c = chapterName(f.name), lens = LENS_FILE.exec(f.name);
+    // (The two lenses' files are copied together, as one recording.)
+    const k = lens ? `${f.dir}|${lens[1]}_${lens[3]}`.toLowerCase() : `${f.dir}|${c?.key ?? f.name}`;
+    (groups.get(k) ?? groups.set(k, []).get(k)!).push({ part: lens ? (lens[2] === '00' ? 1 : 2) : c?.part ?? 1, f });
   }
   const out: CardRecording[] = [];
   for (const g of groups.values()) {
@@ -121,10 +124,10 @@ export async function scanCard(root: string): Promise<CardRecording[]> {
     let run: typeof g = [];
     const end = () => {
       if (!run.length) return;
-      const list = run.map((x) => x.f), first = list[0]!;
+      const list = run.map((x) => x.f), first = list[0]!, lenses = LENS_FILE.test(first.name);
       out.push({
-        id: first.path, name: first.name, files: list.map(({ dir: _d, unfinished: _u, ...f }) => f), size: list.reduce((s, f) => s + f.size, 0), seconds: list.reduce((s, f) => s + f.seconds, 0),
-        created: first.created, day: new Date(first.created).toISOString().slice(0, 10), is360: /\.360$/i.test(first.name) || /^GS\w{2}\d{4}/i.test(first.name),
+        id: first.path, name: first.name, files: list.map(({ dir: _d, unfinished: _u, ...f }) => f), size: list.reduce((s, f) => s + f.size, 0), seconds: lenses ? first.seconds : list.reduce((s, f) => s + f.seconds, 0),
+        created: first.created, day: new Date(first.created).toISOString().slice(0, 10), is360: /\.(360|insv|osv)$/i.test(first.name) || /^GS\w{2}\d{4}/i.test(first.name),
         thumb: thumbFor(first, all), unfinished: list.some((f) => f.unfinished),
       });
     };

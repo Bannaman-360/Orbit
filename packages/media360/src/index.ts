@@ -13,3 +13,4 @@ export * from './lensMatch';
 export * from './seamColor';
 export * from './scopes';
 export * from './flow';
+export * from './rig';

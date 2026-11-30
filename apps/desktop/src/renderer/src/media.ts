@@ -24,6 +24,7 @@ import { alignToFrames, cameraInfo, hilightTags, parseKlv, joinOrientation, smoo
 import { ace, baseName, ipcReader } from './api';
 import { measureBrowser, mediaColor, type MediaColor } from './color';
 import { loadPictureMotion } from './flowStab';
+import { otherCamera } from './cameras';
 import { seamColorReady } from './lensSeam';
 
 export interface Media {
@@ -154,21 +155,28 @@ async function loadMedia(path: string): Promise<Media> {
     if (!next || why) { partsNote = `${baseName(c.path)} wasn’t joined: ${why}.`; break; }
     files.push(next);
   }
-  const { reader, info, starts } = files.length > 1 ? joinMedia(files) : { ...files[0]!, starts: [0] };
+  const joined = files.length > 1 ? joinMedia(files) : { ...files[0]!, starts: [0] };
+  const { starts } = joined;
+  let { reader, info } = joined;
   const size = reader.size;
   const pair = find360Pair(info);
-  const tracks = pair ?? info.videoTracks.slice(0, 1);
+  // Insta360, DJI, Theta: their own way of keeping two lenses, and their own motion data.
+  const other = !pair && files.length === 1 ? await otherCamera(path, reader, info).catch(() => null) : null;
+  if (other?.reader && other.info) ({ reader, info } = other);
+  if (other?.note) partsNote = other.note;
+  const tracks = pair ?? other?.tracks ?? info.videoTracks.slice(0, 1);
   // A stitched 360 video (from GoPro's player or other software) says so in its 360 tags. A file's
   // name and shape alone don't make it 360: a regular video exported from a 360 one (reframed)
   // keeps GoPro's 360 name and can be 2:1, and must be treated as an ordinary video.
   const one = tracks[0];
-  const stitched = !pair && !!one && await isEquirect(files[0]!.reader).catch(() => false);
+  const stitched = !pair && !other?.layout && !!one && await isEquirect(files[0]!.reader).catch(() => false);
+  const rig = other?.layout ?? null;
   if (!tracks.length) throw new Error(`${baseName(path)}: no video track`);
   const support = await Promise.all(tracks.map(probeDecoder));
   const bad = support.find((s) => !s.supported);
   if (bad) throw new Error(`${baseName(path)}: this computer cannot decode ${bad.codec}`);
 
-  let orientation: OrientationData | null = null;
+  let orientation: OrientationData | null = other?.orientation ?? null;
   let telemetryError: string | undefined;
   if (info.gpmfTrack) {
     try {
@@ -201,6 +209,7 @@ async function loadMedia(path: string): Promise<Media> {
   } catch {
     /* no settings block: nothing is known about the camera */
   }
+  if (other && !camera.model) camera = { ...camera, model: other.model };
   // HiLight tags, from each file a long recording is made of.
   const hilights: number[] = [];
   for (const [i, f] of files.entries()) {
@@ -211,7 +220,8 @@ async function loadMedia(path: string): Promise<Media> {
       /* no tags */
     }
   }
-  const turns = pair || stitched ? 0 : t0.turns;
+  const is360 = !!pair || stitched || !!rig;
+  const turns = is360 ? 0 : t0.turns;
   const [width, height] = turns % 2 ? [t0.height, t0.width] : [t0.width, t0.height];
   const durationUs = Math.min(...tracks.map((t) => t.samples.reduce((m, s) => Math.max(m, s.timestamp + s.duration), 0)));
   const m: Media = {
@@ -220,10 +230,10 @@ async function loadMedia(path: string): Promise<Media> {
     size,
     reader,
     info,
-    is360: !!pair || stitched,
+    is360,
     tracks,
-    layout: pair ? goproMaxLayout(pair[0].width, pair[0].height) : stitched ? equirectLayout(t0.width, t0.height) : null,
-    lens: pair || stitched ? null : lensFor(camera, width, height),
+    layout: pair ? goproMaxLayout(pair[0].width, pair[0].height) : rig ?? (stitched ? equirectLayout(t0.width, t0.height) : null),
+    lens: is360 ? null : lensFor(camera, width, height),
     camera,
     hilights,
     turns,
@@ -270,6 +280,12 @@ async function makeThumbnail(m: Pick<Media, 'tracks' | 'reader' | 'layout' | 'tu
     // The middle: straight ahead.
     const sw = frame.displayWidth * 0.36, sh = sw * (9 / 16);
     ctx.drawImage(frame, (frame.displayWidth - sw) / 2, (frame.displayHeight - sh) / 2, sw, sh, 0, 0, W, H);
+  } else if (m.layout?.rig) {
+    // The middle of the first track's lens, 16:9.
+    const lens = m.layout.rig.lenses.find((l) => l.stream === 0) ?? m.layout.rig.lenses[0]!;
+    const fw = frame.displayWidth, fh = frame.displayHeight;
+    const sw = Math.abs(lens.fx) * fw * 1.2, sh = sw * (9 / 16);
+    ctx.drawImage(frame, lens.cx * fw - sw / 2, lens.cy * fh - sh / 2, sw, sh, 0, 0, W, H);
   } else if (m.layout) {
     const front = m.layout.tiles.find((t) => t.face === 'front')!;
     // Middle band of the front face, 16:9.
@@ -359,7 +375,7 @@ export function clipSound(m: Media): Sound | null {
 /** A sound decoded all at once (music). */
 const wholeSound = (buffer: AudioBuffer): Sound => ({ seconds: buffer.duration, blockS: Infinity, ready: () => buffer, fetch: () => Promise.resolve(buffer) });
 
-const VIDEO_RE = /\.(360|mp4|mov|lrv|m4v)$/i;
+const VIDEO_RE = /\.(360|mp4|mov|lrv|m4v|insv|osv|glv)$/i;
 
 export function getMusic(path: string): Promise<Music> {
   let p = music.get(path);

@@ -49,6 +49,8 @@ export interface MediaInfo {
   videoTracks: VideoTrackInfo[];
   /** GoPro telemetry (GPMF, sample entry 'gpmd'). */
   gpmfTrack?: DataTrackInfo;
+  /** Every other track that is neither picture nor sound (other cameras' motion data, such as DJI's 'djmd'). */
+  dataTracks?: DataTrackInfo[];
   audioTracks: AudioTrackInfo[];
   /** Kept for diagnostics. */
   audioTrackCount: number;
@@ -185,11 +187,14 @@ export async function openMedia(reader: ByteReader): Promise<MediaInfo> {
   });
 
   const gp = movie.tracks.find((t) => t.codec.startsWith('gpmd'));
+  const media = new Set([...movie.videoTracks, ...movie.audioTracks].map((t) => t.id));
+  const data = movie.tracks.filter((t) => t !== gp && !media.has(t.id) && t.nb_samples > 0);
   return {
     durationUs: toUs(movie.duration, movie.timescale),
     created: movie.created,
     videoTracks,
     gpmfTrack: gp ? { id: gp.id, codec: gp.codec, name: gp.name, samples: refs(gp.id) } : undefined,
+    dataTracks: data.map((t) => ({ id: t.id, codec: t.codec, name: t.name, samples: refs(t.id) })),
     audioTracks: movie.audioTracks.map((t) => ({
       id: t.id,
       codec: t.codec,

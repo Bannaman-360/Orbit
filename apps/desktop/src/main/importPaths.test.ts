@@ -55,3 +55,16 @@ describe('relink', () => {
     expect(r).toHaveLength(1);
   });
 });
+
+describe('other cameras’ extra files', () => {
+  it('leaves out copies and second-lens files, keeping the recordings', async () => {
+    const files = await Promise.all([
+      'insta/VID_20231218_150323_00_022.insv', 'insta/VID_20231218_150323_10_022.insv', 'insta/LRV_20231218_150323_11_022.lrv',
+      'insta/VID_20231218_160000_10_023.insv', // its first file isn't here: kept
+      'virb/V1160176.MP4', 'virb/V1160176.GLV', 'virb/V1160177.GLV', 'dji/CAM_20250715191201_0003_D.OSV',
+    ].map(f));
+    const found = await findImportable(files);
+    const names = found.video.map((p) => path.basename(p)).sort();
+    expect(names).toEqual(['CAM_20250715191201_0003_D.OSV', 'V1160176.MP4', 'V1160177.GLV', 'VID_20231218_150323_00_022.insv', 'VID_20231218_160000_10_023.insv']);
+  });
+});

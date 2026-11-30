@@ -5,7 +5,7 @@
 
 import { CanvasSource, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_VERY_HIGH, StreamTarget, type StreamTargetChunk } from 'mediabunny';
 import { find360Pair, openMedia, TrackDecoder, type VideoTrackInfo } from '@ace/engine';
-import { equirectLayout, goproMaxLayout, ReframeRenderer } from '@ace/media360';
+import { equirectLayout, goproMaxLayout, ReframeRenderer, layoutForSize } from '@ace/media360';
 import { enhancedSize, enhanceKey, enhanceOn, framesPerGap, type TimelineClip } from '@ace/project';
 import { ace, ipcReader } from './api';
 import { ensureModel, modelFile } from './aiModels';
@@ -57,7 +57,7 @@ async function openCopy(c: TimelineClip, m: Media, file: string): Promise<Previe
   const reader = ipcReader(file, size);
   const info = await openMedia(reader);
   const pair = find360Pair(info);
-  const raw = pair ?? info.videoTracks.slice(0, 1);
+  const raw = pair ?? info.videoTracks.slice(0, m.layout?.rig ? m.tracks.length : 1);
   if (!raw.length) throw new Error('The copy has no video');
   // Written from 0: back onto the recording's own times.
   const base = sourceTimes(c, m)[0] ?? 0;
@@ -66,7 +66,7 @@ async function openCopy(c: TimelineClip, m: Media, file: string): Promise<Previe
     return { ...t, samples: t.samples.map((s) => ({ ...s, timestamp: s.timestamp + shift })) };
   });
   const t0 = tracks[0]!;
-  return { level: 1, reader, tracks, layout: pair ? goproMaxLayout(t0.width, t0.height) : m.layout?.equirect ? equirectLayout(t0.width, t0.height) : null };
+  return { level: 1, reader, tracks, layout: m.layout?.rig ? layoutForSize(m.layout, t0.width, t0.height) : pair ? goproMaxLayout(t0.width, t0.height) : m.layout?.equirect ? equirectLayout(t0.width, t0.height) : null };
 }
 
 // --- The models, in a worker ---------------------------------------------------------------------

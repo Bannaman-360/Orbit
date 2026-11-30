@@ -1,0 +1,94 @@
+// Stepping back through long-GOP video: a decoder that is still on its way to the target
+// aims lower instead of starting over, and catching up doesn't wait for screen refreshes.
+
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TrackDecoder } from './decoder';
+import type { SampleRef, VideoTrackInfo } from './source';
+
+const F = 1e6 / 30;
+const GOP = 30;
+
+/** A pretend hardware decoder: frames come out in order, a moment after they go in. */
+class FakeDecoder {
+  static decodes = 0;
+  state: 'unconfigured' | 'configured' | 'closed' = 'unconfigured';
+  decodeQueueSize = 0;
+  private gen = 0;
+  constructor(private init: { output: (f: unknown) => void; error: (e: Error) => void }) {}
+  configure() { this.state = 'configured'; }
+  reset() { this.gen++; this.decodeQueueSize = 0; this.state = 'unconfigured'; }
+  close() { this.gen++; this.state = 'closed'; }
+  decode(c: { timestamp: number; duration: number }) {
+    FakeDecoder.decodes++;
+    this.decodeQueueSize++;
+    const g = this.gen;
+    setTimeout(() => {
+      if (g !== this.gen) return;
+      this.decodeQueueSize--;
+      this.init.output({ timestamp: c.timestamp, duration: c.duration, close() {} });
+    }, 1);
+  }
+  flush() { return new Promise((r) => setTimeout(r, 5)); }
+}
+
+const g = globalThis as Record<string, unknown>;
+beforeEach(() => {
+  FakeDecoder.decodes = 0;
+  g.VideoDecoder = FakeDecoder;
+  g.EncodedVideoChunk = class { constructor(o: object) { Object.assign(this, o); } };
+});
+afterEach(() => { delete g.VideoDecoder; delete g.EncodedVideoChunk; });
+
+function track(n = 90): VideoTrackInfo {
+  const samples: SampleRef[] = Array.from({ length: n }, (_, i) => ({ offset: i * 10, size: 10, timestamp: Math.round(i * F), duration: Math.round(F), dts: Math.round(i * F), isSync: i % GOP === 0 }));
+  return { id: 1, codec: 'hvc1', width: 64, height: 32, samples, fps: 30, turns: 0 };
+}
+const reader = { size: 1e6, read: async (_o: number, len: number) => new Uint8Array(len) };
+/** Waits for the frame at frame number `i` without anything else calling pump() (no screen refreshes). */
+async function frameAt(d: TrackDecoder, i: number, ms = 2000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    const f = d.frameAtOrBefore(Math.round(i * F) + 10);
+    if (f && Math.abs(f.timestamp - Math.round(i * F)) < 2) return true;
+    if (f && f.timestamp > Math.round(i * F) + 2) return false;
+    await d.nextFrame(20);
+  }
+  return false;
+}
+
+describe('TrackDecoder stepping back', () => {
+  it('a step back to a frame the decoder has not reached yet carries on from the same keyframe', async () => {
+    const d = new TrackDecoder(reader, track());
+    expect(d.seek(Math.round(55 * F))).toBe(true);
+    // Straight away (nothing decoded yet): two more steps back.
+    expect(d.seek(Math.round(54 * F))).toBe(false);
+    expect(d.seek(Math.round(53 * F))).toBe(false);
+    expect(await frameAt(d, 53)).toBe(true);
+    // From the keyframe at 30 to 53 once, plus what is read ahead: not three runs.
+    expect(FakeDecoder.decodes).toBeLessThan(23 + 16);
+    d.close();
+  });
+
+  it('a step back past what was already decoded starts again from the keyframe, and lands exactly', async () => {
+    const d = new TrackDecoder(reader, track());
+    d.seek(Math.round(55 * F));
+    expect(await frameAt(d, 55)).toBe(true);
+    expect(d.reaches(Math.round(54 * F))).toBe(false);
+    expect(d.seek(Math.round(54 * F))).toBe(true);
+    expect(await frameAt(d, 54)).toBe(true);
+    // Across a keyframe: the one before.
+    d.seek(Math.round(29 * F));
+    expect(await frameAt(d, 29)).toBe(true);
+    d.close();
+  });
+
+  it('catching up after a restart does not wait for screen refreshes', async () => {
+    const d = new TrackDecoder(reader, track());
+    d.seek(Math.round(59 * F));
+    const t0 = Date.now();
+    expect(await frameAt(d, 59)).toBe(true);
+    // 30 frames at about 1 ms each, not 6 refreshes' worth of 5 frames.
+    expect(Date.now() - t0).toBeLessThan(500);
+    d.close();
+  });
+});

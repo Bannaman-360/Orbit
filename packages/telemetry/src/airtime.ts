@@ -229,6 +229,12 @@ const ROUGH_NOISE = 0.22;
 /** A jump found on rough ground must average under this in the air: falling reads close to 0 G
  *  even with jitter on top. Unweighting over a crest stays nearer 0.7 (GS010144 at 1:58). */
 const ROUGH_AIR_MEAN_G = 0.6;
+/** Rough ground is only looked at again for hidden jumps when its baseline sits close to gravity:
+ *  real hopping over roots or moguls still averages close to 1 G. A baseline pushed well above that
+ *  (GS010144 at 2:08–2:16, 1.3 G: picking a way across a choppy, refrozen car park between two
+ *  parked cars) is constant jostling, not jumping, and the usual settings' "6 jumps" there were
+ *  never real. */
+const ROUGH_BASELINE_SLACK = 0.15;
 
 /**
  * Jumps on a clip whose ground changes: smooth snow or tarmac, then roots or a rough slope, or a
@@ -263,6 +269,7 @@ export function findJumpsAdaptive(
     for (const piece of feelChanges(ts, gs)) {
       const feel = groundFeel(piece.g);
       if (feel.noise < ROUGH_NOISE) continue;
+      if (Math.abs(feel.baseline - 1) > ROUGH_BASELINE_SLACK) continue;
       const set = settingsForGround(feel);
       for (const j of findJumps(piece.t, piece.g, { ...set, ...keep, below: set.below! + shift })) {
         let sum = 0, c = 0;
@@ -272,8 +279,44 @@ export function findJumpsAdaptive(
         added.push(j);
       }
     }
+    for (const j of findHardLandings(ts, gs)) {
+      if ([...out, ...added].some((x) => x.startUs < j.endUs && j.startUs < x.endUs)) continue;
+      added.push(j);
+    }
   }
   return [...out, ...added].sort((x, y) => x.startUs - y.startUs);
+}
+
+/** A landing far harder than anything nearby is unmistakable even where the ground before it is too
+ *  broken for the usual shape test to see one clean dip — a few scattered low samples rather than a
+ *  smooth one (GS010144 at 2:01: a bumpy run-in the ground-roughness pass doesn't reach, 0.13 G of
+ *  jitter, under what counts as very rough, ending in a hit over 7 G). Ordinary chatter, even a rough
+ *  parking lot's, doesn't land anywhere near this hard. */
+const HARD_LANDING_G = 4;
+/** Some reduction beforehand, even a broken one, to tell a landing from a plain hard knock. */
+const HARD_LANDING_DIP_G = 0.9;
+const HARD_LANDING_LOOKBACK_MS = 600;
+/** A sensor glitch is one sample; a real landing stays hard for a few. */
+const HARD_LANDING_MIN_MS = 80;
+
+function findHardLandings(t: ArrayLike<number>, g: ArrayLike<number>): Jump[] {
+  const n = Math.min(t.length, g.length);
+  const out: Jump[] = [];
+  let i = 0;
+  while (i < n) {
+    if (g[i]! >= HARD_LANDING_G) {
+      let j = i, peak = g[i]!;
+      while (j < n && g[j]! >= HARD_LANDING_G * 0.6) { peak = Math.max(peak, g[j]!); j++; }
+      const ms = (t[Math.min(j, n - 1)]! - t[i]!) / 1000;
+      if (ms >= HARD_LANDING_MIN_MS) {
+        let k = i, dipT = -1, dipG = Infinity;
+        while (k > 0 && (t[i]! - t[k]!) / 1000 < HARD_LANDING_LOOKBACK_MS) { if (g[k]! < dipG) { dipG = g[k]!; dipT = t[k]!; } k--; }
+        if (dipG < HARD_LANDING_DIP_G && dipT >= 0) out.push({ startUs: Math.round(dipT), endUs: Math.round(t[i]!), airMs: Math.round((t[i]! - dipT) / 1000), landingG: Math.round(peak * 10) / 10 });
+      }
+      i = j;
+    } else i++;
+  }
+  return out;
 }
 
 /** Window for judging the ground feel (s). */

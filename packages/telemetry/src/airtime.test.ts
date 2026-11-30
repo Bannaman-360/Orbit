@@ -123,7 +123,7 @@ describe('airtime on changing ground', () => {
         g[i] = 1 + 0.1 * Math.sin(s * 3) + rnd() * 0.1;
         for (const at of smoothJumps) { if (s >= at && s < at + 0.5) g[i] = 0.1 + Math.abs(rnd()) * 0.1; if (s >= at + 0.5 && s < at + 0.65) g[i] = 3.5; }
       } else if (s < 40) {
-        g[i] = 1.25 + rnd() * 1;
+        g[i] = 1.1 + rnd() * 1;
         // In the air the reading is noisy, with short knocks above 1 G (as in GS010144 at 2:15) that
         // cut it into pieces too short to be jumps for the usual settings.
         for (const at of roughJumps) {
@@ -164,11 +164,55 @@ describe('airtime on changing ground', () => {
     for (let i = 0; i < n; i++) {
       const s = i / RATE;
       t[i] = s * 1e6;
-      g[i] = 1.25 + rnd();
+      g[i] = 1 + rnd();
       // Light for a third of a second (about 0.7 G, as at 1:58 in GS010144), then a hard hit.
       if (s >= 8 && s < 8.35) g[i] = 0.7 + rnd() * 0.3;
       if (s >= 8.35 && s < 8.5) g[i] = 3;
     }
     expect(findJumpsAdaptive(t, g)).toHaveLength(0);
+  });
+  it('jostling across a rough car park doesn’t hide extra jumps the way real rough ground does', () => {
+    // A baseline pushed well above gravity (1.3, not ~1): constant jostling, not hopping, as when
+    // picking a way across a choppy, refrozen car park between parked cars (GS010144 at 2:08-2:16).
+    // The dip alone is too shallow for the usual settings (it never reaches 0.4): on real rough
+    // ground the ground-roughness pass would rescue it, but ground this jostled isn't trusted to
+    // hide real jumps, so it's left alone.
+    let r = 7;
+    const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647 - 0.5;
+    const n = 20 * RATE, t = new Float64Array(n), g = new Float64Array(n);
+    const bumps = [5, 9, 13];
+    for (let i = 0; i < n; i++) {
+      const s = i / RATE;
+      t[i] = s * 1e6;
+      g[i] = 1.3 + rnd();
+      for (const at of bumps) {
+        if (s >= at && s < at + 0.3) g[i] = 0.5 + Math.abs(rnd()) * 0.1;
+        if (s >= at + 0.3 && s < at + 0.42) g[i] = 2.3;
+      }
+    }
+    expect(findJumps(t, g)).toHaveLength(0);
+    expect(findJumpsAdaptive(t, g)).toHaveLength(0);
+  });
+  it('a landing far harder than anything nearby is a jump, even where the ground is too mild to call rough', () => {
+    // The accelerometer reading at GS010144 2:00–2:02 (ms, G), the jump the ground-roughness pass
+    // doesn't reach (noise 0.13, under ROUGH_NOISE) because the broken, scattered low samples
+    // beforehand never read as one clean dip — yet it lands over 7 G.
+    const raw: [number, number][] = [
+      [5, 1.707], [25, 1.891], [45, 1.8], [65, 1.816], [85, 2.07], [105, 2.297], [125, 2.481], [144, 1.978], [164, 1.719], [184, 1.545],
+      [204, 2.397], [224, 2.127], [244, 2.025], [264, 2.967], [284, 2.377], [304, 2.523], [324, 3.446], [344, 2.992], [364, 1.874], [384, 1.584],
+      [404, 1.64], [424, 1.059], [444, 0.539], [464, 0.786], [484, 1.317], [504, 2.983], [524, 2.773], [544, 0.803], [564, 0.855], [584, 1.19],
+      [604, 0.897], [624, 0.501], [664, 0.655], [684, 0.593], [704, 0.627], [724, 0.62], [744, 0.86], [764, 0.59], [783, 0.183], [803, 1.095],
+      [823, 0.946], [843, 1.729], [863, 1.545], [883, 0.78], [903, 0.86], [923, 1.502], [943, 1.538], [963, 1.135], [983, 1.051], [1003, 1.349],
+      [1023, 1.57], [1043, 1.686], [1063, 1.785], [1083, 1.167], [1103, 0.758], [1123, 0.662], [1143, 1.269], [1163, 0.63], [1183, 2.223], [1203, 1.403],
+      [1223, 1.228], [1243, 1.505], [1263, 2.078], [1283, 2.043], [1303, 0.676], [1323, 0.607], [1343, 0.803], [1363, 1.29], [1383, 0.854], [1402, 0.351],
+      [1422, 0.542], [1442, 1.552], [1462, 1.1], [1482, 0.983], [1502, 3.493], [1522, 7.198], [1542, 1.126], [1562, 8.042], [1582, 6.735], [1602, 7.696],
+      [1622, 8.003], [1642, 6.94], [1662, 5.968], [1682, 4.299], [1702, 2.778], [1722, 2.034], [1742, 2.712], [1762, 2.863], [1782, 3.253], [1802, 3.916],
+      [1822, 3.456], [1842, 1.066], [1862, 1.088], [1882, 1.275], [1902, 1.347], [1922, 0.694], [1942, 0.886], [1962, 1.911], [1982, 2.768],
+    ];
+    const t = raw.map(([ms]) => ms * 1000), g = raw.map(([, v]) => v);
+    expect(findJumps(t, g)).toHaveLength(0);
+    const j = findJumpsAdaptive(t, g);
+    expect(j).toHaveLength(1);
+    expect(j[0]!.landingG).toBeGreaterThan(5);
   });
 });

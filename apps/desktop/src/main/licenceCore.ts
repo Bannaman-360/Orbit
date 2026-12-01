@@ -15,7 +15,7 @@ import { FREE_HD_PER_MONTH, TRIAL_DAYS } from '@ace/project/src/pro';
 
 /** Our licence public key (Ed25519). The private half signs keys. */
 export const LICENCE_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAfKwp7F07Fa4u4Q5hRMITogxhx490dQ3Zx1Vro7No0Qw=
+MCowBQYDK2VwAyEA44vTNjCUm1oXkF4HxyztNG+zJs/MHNpCLJvJiUlf47E=
 -----END PUBLIC KEY-----`;
 
 export interface LicencePayload {

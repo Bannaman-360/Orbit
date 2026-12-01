@@ -126,6 +126,39 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .shot-bar { display: flex; gap: 7px; padding: 11px 14px; background: #1c1c1e; }
 .shot-bar i { width: 11px; height: 11px; border-radius: 50%; background: #3a3a3c; }
 
+/* Footage with gauges drawn on it, the way the app shows them.
+   Sizes are in em off the frame's width, so gauges scale with the picture. */
+.frame { position: relative; container-type: inline-size; }
+.frame img { width: 100%; }
+.g-pos { position: absolute; font-size: clamp(6px, 1.45cqw, 15px); }
+.g { color: #fff; font-family: var(--mono); text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.g-panel {
+  min-width: 8.5em; padding: .6em .8em .7em; border-radius: .7em;
+  background: rgba(12,14,18,.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255,255,255,.14);
+  display: grid; gap: .15em;
+}
+.g-panel span { font: 700 .75em/1 var(--display); letter-spacing: .12em; text-transform: uppercase; opacity: .85; }
+.g-panel b { font: 700 2.2em/1 var(--display); letter-spacing: .01em; font-variant-numeric: tabular-nums; }
+.g-panel b i { font: 600 .42em/1 var(--mono); font-style: normal; margin-left: .3em; color: var(--accent-hi); }
+.g-graph { width: 100%; height: 1.8em; margin-top: .2em; }
+.g-graph polyline { fill: none; stroke: var(--accent); stroke-width: 2.2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.g-dial { position: relative; width: 7.5em; height: 7.5em; display: grid; place-items: center; align-content: center; }
+.g-dial svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.g-dial .g-bg { fill: rgba(12,14,18,.6); stroke: rgba(255,255,255,.14); stroke-width: 1; }
+.g-dial .g-track, .g-dial .g-arc { fill: none; stroke-width: 6; stroke-linecap: round; }
+.g-dial .g-track { stroke: rgba(255,255,255,.16); }
+.g-dial .g-arc { stroke: var(--accent); }
+.g-dial b { position: relative; font: 700 2.3em/1 var(--display); }
+.g-dial i { position: relative; font: 600 .7em/1.2 var(--mono); font-style: normal; color: var(--accent-hi); }
+.g-dial em { position: relative; font: 700 .6em/1 var(--display); font-style: normal; letter-spacing: .12em; text-transform: uppercase; opacity: .8; margin-top: .25em; }
+.track { position: absolute; border: 2px solid var(--accent-hi); border-radius: 10px; box-shadow: 0 0 0 1px rgba(0,0,0,.25); }
+.track span {
+  position: absolute; left: -2px; top: -2px; transform: translateY(-100%);
+  font: 600 clamp(9px, 1.1cqw, 12px)/1 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+  background: var(--accent-hi); color: var(--on-accent); padding: .45em .6em; border-radius: 6px 6px 0 0;
+}
+
 /* Telemetry readout under the screenshot */
 .hud {
   list-style: none; margin: 0; padding: 0;
@@ -182,13 +215,12 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 580px) { .grid { grid-template-columns: 1fr; } }
 
-.pair { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 16px; align-items: start; }
+.pair { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .pair figure { margin: 0; display: grid; gap: 10px; min-width: 0; }
 .pair img { border-radius: var(--r); border: 1px solid var(--line); }
 .pair figcaption { font: 500 13px/1.3 var(--mono); color: var(--muted); }
 @media (max-width: 860px) {
-  .pair { grid-template-columns: 1fr 1fr; }
-  .pair-wide { grid-column: 1 / -1; }
+  .pair { grid-template-columns: 1fr; }
 }
 
 /* Pricing */
@@ -268,3 +300,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   .compare caption { padding: 14px 10px 4px; }
   .compare tbody th { width: 28%; }
 }
+
+/* Gauges read larger on the smaller feature pictures; the hero is cropped to a video frame. */
+.feat-img .g-pos { font-size: clamp(7px, 2.1cqw, 15px); }
+.shot .frame img { aspect-ratio: 16 / 9; object-fit: cover; object-position: center 45%; }

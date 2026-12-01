@@ -4,6 +4,8 @@
 
 import { exportTimeline, type ExportOptions, type ExportProgress, type ExportResult } from './exporter';
 import type { Timeline } from '@ace/project';
+import { ace } from './api';
+import { licenceNow, setLicence } from './Pro';
 
 export type JobStatus = 'waiting' | 'running' | 'paused' | 'done' | 'failed' | 'cancelled';
 export interface ExportJob {
@@ -80,10 +82,20 @@ async function pump() {
   const r = (running = { id: j.id, abort: new AbortController(), resume: null as (() => void) | null, paused: false });
   patch(j.id, { status: 'running', progress: { fraction: 0, stage: 'Starting' } });
   const gate = () => (r.paused ? new Promise<void>((res) => { r.resume = res; }) : Promise.resolve());
+  // Free plan: a 1080p export uses one of the month's, given back if it doesn't finish.
+  let claim: string | undefined;
   try {
+    if (j.opts.claimHd) {
+      const c = await ace.licenceClaimHd();
+      setLicence(c.state);
+      if (!c.ok) throw new Error(`this month’s ${c.state.hdLimit} free 1080p exports are used. Export at 720p, or get Pro for no limit`);
+      claim = c.claim;
+    }
     const result = await exportTimeline(j.timeline, { ...j.opts, gate }, (p) => patch(j.id, { progress: p }), r.abort.signal);
+    if (claim) { await ace.licenceSpendHd(claim); claim = undefined; }
     patch(j.id, { status: 'done', result, progress: { fraction: 1, stage: 'Done' } });
   } catch (e) {
+    if (claim) setLicence(await ace.licenceRefundHd(claim).catch(() => licenceNow()));
     const cancelled = e instanceof DOMException && e.name === 'AbortError';
     patch(j.id, cancelled ? { status: 'cancelled' } : { status: 'failed', error: e instanceof Error ? e.message : String(e) });
   } finally {

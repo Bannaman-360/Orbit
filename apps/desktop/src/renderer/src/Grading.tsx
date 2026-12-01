@@ -3,11 +3,12 @@
 
 import { useRef, useState } from 'react';
 import {
-  CURVE_NAMES, DEFAULT_QUALIFIER, FILM_LOOKS, NEUTRAL_CURVES, NEUTRAL_WHEEL, NEUTRAL_WHEELS, QUALIFIER_PRESETS, WHEEL_NAMES, curveNeutral, curvesNeutral, filmCube, hueAt,
+  CURVE_NAMES, DEFAULT_QUALIFIER, FILM_LOOKS, isProFilmLook, NEUTRAL_CURVES, NEUTRAL_WHEEL, NEUTRAL_WHEELS, QUALIFIER_PRESETS, WHEEL_NAMES, curveNeutral, curvesNeutral, filmCube, hueAt,
   isHueCurve, isToneCurve, puckRgb, setCurvePoint, toneAt, wheelsNeutral,
   type CurvePoints, type Denoise, type GradeCurveName, type GradeCurves, type Look, type OffKey, type Qualifier, type TimelineClip, type Wheel, type WheelName, type Wheels,
 } from '@ace/project';
 import { ace } from './api';
+import { ProBadge } from './Pro';
 import { gradeView } from './gradeView';
 import { Section, Slider, type Units } from './ui';
 
@@ -73,7 +74,7 @@ export function WheelsSection({ look, keyed, onLook, sw }: GradingProps) {
   const on = !wheelsNeutral(look.wheels);
   const t = sw('wheels');
   return (
-    <Section title="Color wheels" badge={on ? (t.on ? 'On' : 'Off') : undefined} actions={on ? <button className="link" onClick={() => onLook({ wheels: undefined }, 'wheels-reset')}>Reset</button> : undefined}>
+    <Section title="Color wheels" pro badge={on ? (t.on ? 'On' : 'Off') : undefined} actions={on ? <button className="link" onClick={() => onLook({ wheels: undefined }, 'wheels-reset')}>Reset</button> : undefined}>
       <div className={`wheels${t.on ? '' : ' is-off'}`}>
         {WHEEL_NAMES.map(([k, label, sub]) => <WheelPad key={k} name={k} label={label} sub={sub} wheel={w[k] ?? NEUTRAL_WHEEL} onChange={set(k)} onDone={() => {}} />)}
       </div>
@@ -136,7 +137,7 @@ export function CurvesSection({ clip, onClip, sw }: GradingProps) {
   const used = !curvesNeutral(clip.curves);
   const t = sw('curves');
   return (
-    <Section title="Curves" id="Color curves" badge={used ? (t.on ? 'On' : 'Off') : undefined} actions={used ? <button className="link" onClick={() => onClip({ curves: undefined }, 'curves-reset')}>Reset</button> : undefined}>
+    <Section title="Curves" id="Color curves" pro badge={used ? (t.on ? 'On' : 'Off') : undefined} actions={used ? <button className="link" onClick={() => onClip({ curves: undefined }, 'curves-reset')}>Reset</button> : undefined}>
       <div className="chips curve-pick">
         {CURVE_NAMES.map(([k, n]) => <button key={k} className={`${which === k ? 'on' : ''}${curveNeutral(k, curves[k]) ? '' : ' changed'}`} onClick={() => setWhich(k)}>{n}</button>)}
       </div>
@@ -167,7 +168,7 @@ export function QualifierSection({ clip, onClip }: GradingProps) {
   const showMatte = (on: boolean) => { gradeView.matteClip = on ? clip.id : null; setMatte(on); };
   const hueBg = `linear-gradient(90deg, ${Array.from({ length: 7 }, (_, i) => `hsl(${i * 60} 85% 55%)`).join(', ')})`;
   return (
-    <Section title="Qualifier" badge={q ? (q.off ? 'Off' : 'On') : undefined} actions={q ? <button className="link" onClick={() => { showMatte(false); onClip({ qualifier: undefined }, 'q-remove'); }}>Remove</button> : undefined}>
+    <Section title="Qualifier" pro badge={q ? (q.off ? 'Off' : 'On') : undefined} actions={q ? <button className="link" onClick={() => { showMatte(false); onClip({ qualifier: undefined }, 'q-remove'); }}>Remove</button> : undefined}>
       {!q ? (
         <>
           <p className="hint">Changes only one range of colours, like making the sky bluer or the grass greener. Start from one:</p>
@@ -207,7 +208,7 @@ export function NoiseSection({ clip, onClip, sw }: GradingProps) {
   const on = !!clip.denoise;
   const t = sw('denoise');
   return (
-    <Section title="Noise reduction" badge={on ? (t.on ? 'On' : 'Off') : undefined}>
+    <Section title="Noise reduction" pro badge={on ? (t.on ? 'On' : 'Off') : undefined}>
       <Slider label="In each frame" value={d.spatial} min={0} max={1} reset={0} units={PCT} format={pct} toggle={on ? t : undefined} hint="Smooths grain and colour speckle while keeping edges sharp" onChange={(v) => set({ spatial: v }, 'nr-s')} />
       <Slider label="Across frames" value={d.temporal} min={0} max={1} reset={0} units={PCT} format={pct} hint="Averages each pixel with the frames before it where nothing moved: the cleanest result for night and indoor shots" onChange={(v) => set({ temporal: v }, 'nr-t')} />
       <div className="chips">
@@ -239,7 +240,7 @@ export function FilmSection({ clip, onClip, sw }: GradingProps) {
         {FILM_LOOKS.map(([name, hint]) => (
           <button key={name} className={`film-chip${f?.look === name ? ' on' : ''}`} title={hint} onClick={() => onClip({ film: { look: name, mix: f?.mix ?? 1 } }, `film-${name}`)}>
             <span className={`film-swatch film-${name.replace(/\W+/g, '-').toLowerCase()}`} aria-hidden />
-            {name}
+            {name}{isProFilmLook(name) && <ProBadge />}
           </button>
         ))}
       </div>

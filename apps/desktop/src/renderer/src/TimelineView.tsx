@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Icon } from './ui/Icon';
 import { MARKER_HEX } from './Markers';
 import { analyseBeats, beatsOf, useBeatsVersion } from './musicBeats';
+import { hasPro, useLicence } from './Pro';
 import { usePrefs } from './ui/prefs';
 import {
   assignLanes, audioSpan, clipDuration, clipStarts, GAUGES, hasRamp, localAt, mediaAt, mediaToTimeline, speedAt, speedRange, timelineDuration, trackExtent, trackRange, transitionUs, TRANSITIONS,
@@ -148,6 +149,8 @@ export function TimelineView(p: Props) {
   const [guide, setGuide] = useState<number | null>(null);
   const snapRef = useRef<Snapper | null>(null);
   useBeatsVersion();
+  // Beats are shown on the free plan; snapping to them is Pro.
+  const beatSnap = hasPro(useLicence());
   useEffect(() => { for (const a of tl.audio) if (!a.linkedClipId) analyseBeats(a.path); });
   const targets: (SnapTarget & { id?: string })[] = [{ t: p.time, kind: 'playhead', id: 'playhead' }];
   starts.forEach((s0, i) => { const c = tl.clips[i]!; targets.push({ t: s0, kind: 'edge', id: c.id }, { t: s0 + clipDuration(c), kind: 'edge', id: c.id }); });
@@ -157,7 +160,7 @@ export function TimelineView(p: Props) {
   for (const a of tl.audio) {
     const span = audioSpan(tl, a);
     targets.push({ t: span.start, kind: 'item', id: a.id }, { t: span.end, kind: 'item', id: a.id });
-    const g = !a.linkedClipId ? beatsOf(a.path) : null;
+    const g = !a.linkedClipId && beatSnap ? beatsOf(a.path) : null;
     if (g) {
       const bars = new Set(g.downbeats);
       g.beats.forEach((b, k) => { const m = b * 1e6; if (m >= a.inUs && m <= a.outUs) targets.push({ t: span.start + localAt(a, m), kind: bars.has(k) ? 'bar' : 'beat', id: a.id }); });

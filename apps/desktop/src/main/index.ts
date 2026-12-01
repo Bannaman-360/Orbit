@@ -12,6 +12,7 @@ import { log, setupDiagnostics } from './diagnostics';
 import { AUDIO_EXT, findImportable, hasExt, matchMissing, VIDEO_EXT, type Wanted } from './importPaths';
 import { setupProjects } from './projects';
 import { setupUpdater } from './updater';
+import { setupLicence } from './licence';
 import { cancelModel, downloadModel, modelStates, readModelFile, removeModel } from './models';
 
 const SELFTEST = process.argv.includes('--selftest');
@@ -39,6 +40,7 @@ else {
     try { cpSync(before, now, { recursive: true }); } catch { /* start fresh */ }
   }
 }
+setupLicence({ userData: app.getPath('userData'), testPro: SELFTEST && !app.isPackaged && SELFTEST_MODE !== 'licence', selftest: SELFTEST, appName: APP_NAME });
 setupDiagnostics({ dir: path.join(app.getPath('userData'), 'logs'), window: () => win, encoders: () => deepEncoders(), quiet: SELFTEST });
 if (HIDDEN) {
   if (process.platform === 'darwin') app.setActivationPolicy('prohibited');

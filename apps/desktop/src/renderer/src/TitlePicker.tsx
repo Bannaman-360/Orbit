@@ -2,7 +2,8 @@
 // is over it), and the controls for text on a path.
 
 import { useEffect, useRef, useState } from 'react';
-import { newTitleOverlay, TEXT_PATHS, TITLE_CATEGORIES, TITLE_TEMPLATES, type Overlay, type TextPath, type TitleCategory } from '@ace/project';
+import { isProTitle, newTitleOverlay, TEXT_PATHS, TITLE_CATEGORIES, TITLE_TEMPLATES, type Overlay, type TextPath, type TitleCategory } from '@ace/project';
+import { ProBadge } from './Pro';
 import { drawTitle } from './motionTitles';
 import { Seg, Slider } from './ui';
 
@@ -54,7 +55,7 @@ export function TitlePicker({ o, onPick }: { o: Overlay; onPick: (id: string | n
             <button key={t.id} role="option" aria-selected={on} className={`look${on ? ' on' : ''}`} title={`${t.name}: point at it to see it move`} data-title={t.id}
               onPointerEnter={() => setHover(t.id)} onPointerLeave={() => setHover((h) => (h === t.id ? null : h))} onClick={() => onPick(t.id)}>
               <Thumb o={s} play={hover === t.id} />
-              <span>{t.name}</span>
+              <span>{t.name}{isProTitle(t.id) && <ProBadge />}</span>
             </button>
           );
         })}

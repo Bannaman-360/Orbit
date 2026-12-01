@@ -4,6 +4,7 @@ import { Children, createContext, Fragment, isValidElement, useContext, useEffec
 import { createPortal } from 'react-dom';
 import { closestAt, insertionAt, overlayRoot, showMarker, startDrag } from './ui/drag';
 import { Icon } from './ui/Icon';
+import { ProBadge } from './Pro';
 import { getPrefs, isInspectorPanel, moveSection, sectionList, setPrefs, toggleSectionHidden, useArranging, usePrefs } from './ui/prefs';
 
 export const fmtTime = (us: number) => {
@@ -331,8 +332,10 @@ function Rows({ section, children }: { section: string; children: ReactNode }) {
  * A titled group of controls that opens and closes like a drop-down. `badge` is a short status
  * shown on the right, so a closed section still says whether it's doing something.
  */
-export function Section({ title, id = title, children, actions, badge, defaultOpen = false }: {
+export function Section({ title, id = title, children, actions, badge, defaultOpen = false, pro = false }: {
   title: string; id?: string; children: ReactNode; actions?: ReactNode; badge?: ReactNode; defaultOpen?: boolean;
+  /** A Pro tool: shows the Pro badge on the free plan. */
+  pro?: boolean;
 }) {
   const state = useSyncExternalStore(subscribeSections, () => sectionState);
   const list = useContext(ListContext);
@@ -349,6 +352,7 @@ export function Section({ title, id = title, children, actions, badge, defaultOp
         <button type="button" className="section-toggle" aria-expanded={open} title={list ? 'Click to open or close · drag to move' : undefined} onPointerDown={(e) => list && dragSection(e, id, title, list)} onClick={() => saveSections({ [id]: !open })}>
           <span className="chevron" aria-hidden />
           <h3>{title}</h3>
+          {pro && <ProBadge />}
           {badge && <span className="section-badge">{badge}</span>}
         </button>
         {open && !arranging && actions}

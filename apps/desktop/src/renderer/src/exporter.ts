@@ -46,6 +46,10 @@ export interface ExportOptions {
   autoReframe?: boolean;
   /** Awaited after each frame: the queue holds a paused export here. */
   gate?: () => Promise<void>;
+  /** Free plan: these words go in the bottom corner of every frame. */
+  watermark?: string;
+  /** Free plan: this export uses one of the month's 1080p exports (claimed when it starts). */
+  claimHd?: boolean;
 }
 
 export interface ExportResult {
@@ -71,6 +75,22 @@ export async function loadLut(r: ReframeRenderer, path: string | null) {
   if (!path) return r.setLut(null);
   const text = new TextDecoder().decode(await ace.readAll(path));
   r.setLut(parseCube(text));
+}
+
+/** The free plan's mark: small words in the bottom-right corner, white with a soft shadow, readable on any picture. */
+export function drawWatermark(ctx: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D, w: number, h: number, text: string) {
+  const size = Math.max(12, Math.round(Math.min(w, h) * 0.03));
+  const pad = Math.round(Math.min(w, h) * 0.03);
+  ctx.save();
+  ctx.font = `600 ${size}px -apple-system, "SF Pro Text", "Segoe UI", system-ui, sans-serif`;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'alphabetic';
+  ctx.shadowColor = 'rgba(0,0,0,0.55)';
+  ctx.shadowBlur = size * 0.35;
+  ctx.shadowOffsetY = size * 0.06;
+  ctx.fillStyle = 'rgba(255,255,255,0.78)';
+  ctx.fillText(text, w - pad, h - pad);
+  ctx.restore();
 }
 
 /** Most pictures on screen at once: the main row in a transition (2) plus tracks V2–V6. */
@@ -148,6 +168,12 @@ class Compositor {
     const comp: CompLayer[] = [];
     for (const l of layers) comp.push({ src: (await this.rendererFor(l.clip.id)).canvas as OffscreenCanvas, xf: shownXf(l.clip, mediaNow(l.clip.mediaPath), l.look, this.width / this.height), role: l.role, track: l.track });
     compositeLayers(this.ctx, this.width, this.height, comp, look);
+    this.overlays(tl, T);
+    if (this.watermark) drawWatermark(this.ctx, this.width, this.height, this.watermark);
+  }
+  /** Free plan: the words drawn in the corner of every frame. */
+  watermark: string | null = null;
+  private overlays(tl: Timeline, T: number) {
     if (!this.toFile) { drawOverlays(this.ctx, this.width, this.height, tl, T); return; }
     // Text and gauges are drawn as they should look on screen, then turned into file values too.
     if (!tl.overlays.some((o) => overlayState(o, T))) return;
@@ -282,6 +308,7 @@ export async function exportTimeline(tlIn: Timeline, opts: ExportOptions, onProg
   const layout: YuvLayout | null = deepKind === 'prores' ? 'p210le' : deepKind ? 'p010le' : null;
 
   const comp = await Compositor.create(width, height, tl.lutPath, true, layout);
+  if (opts.watermark) comp.watermark = opts.watermark;
   // (Let go of on every way out, including a cancel while clips are still being prepared.)
   try {
     return await exportWith(tl, opts, comp, { width, height, total, deepKind, codec, layout }, onProgress, signal);
@@ -486,7 +513,7 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
 }
 
 /** Renders what is on screen at timeline time T at full output resolution and saves it as JPEG or PNG. */
-export async function grabFrame(tl: Timeline, T: number, layers: LayerFrame[], path: string, res: Resolution = 2160): Promise<void> {
+export async function grabFrame(tl: Timeline, T: number, layers: LayerFrame[], path: string, res: Resolution = 2160, watermark?: string): Promise<void> {
   const { width, height } = outputSize(tl.framing, res);
   // Keep our own hold on the frames right away: the preview may recycle them while we set up.
   const held = layers.map((l) => {
@@ -497,6 +524,7 @@ export async function grabFrame(tl: Timeline, T: number, layers: LayerFrame[], p
   await prepareSoundLevels(tl);
   await prepareSpectrum(tl);
   const comp = await Compositor.create(width, height, tl.lutPath);
+  if (watermark) comp.watermark = watermark;
   try {
     const looks: ComposeLayer[] = [];
     for (const [i, l] of layers.entries()) {

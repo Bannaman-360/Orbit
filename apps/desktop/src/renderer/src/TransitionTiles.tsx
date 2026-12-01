@@ -2,7 +2,8 @@
 // the pointer is over it. Drawn by the export's own compositing, so the tile moves like the edit.
 
 import { useEffect, useRef } from 'react';
-import { transitionLook, type TransitionKind } from '@ace/project';
+import { isProTransition, transitionLook, type TransitionKind } from '@ace/project';
+import { ProBadge } from './Pro';
 import { compositeLayers, type CompLayer } from './overlayRender';
 
 const TW = 160, TH = 90;
@@ -60,7 +61,7 @@ export function TransitionTile({ kind, label, on, onPick }: { kind: TransitionKi
   return (
     <button className={`tr-tile${on ? ' on' : ''}`} onClick={onPick} onPointerEnter={play} onPointerLeave={stop} onFocus={play} onBlur={stop} title={label} aria-pressed={on}>
       <canvas ref={ref} width={TW} height={TH} aria-hidden />
-      <span>{label}</span>
+      <span>{label}{isProTransition(kind) && <ProBadge />}</span>
     </button>
   );
 }

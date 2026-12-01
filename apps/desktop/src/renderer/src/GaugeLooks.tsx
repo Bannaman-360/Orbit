@@ -1,8 +1,9 @@
 // A grid of every look a gauge can take, each drawn live as a small preview.
 
 import { useEffect, useRef } from 'react';
-import { gaugeLooks, lookPatch, newGaugeOverlay, type GaugeDesign, type GaugeKind, type GaugeStyle, type Overlay } from '@ace/project';
+import { isProGauge, gaugeLooks, lookPatch, newGaugeOverlay, type GaugeDesign, type GaugeKind, type GaugeStyle, type Overlay } from '@ace/project';
 import { drawGaugePreview, overlayBox } from './overlayRender';
+import { ProBadge } from './Pro';
 
 const TW = 132, TH = 78;
 
@@ -35,7 +36,7 @@ export function GaugeLookPicker({ o, onPick }: { o: Overlay; onPick: (design: Ga
         return (
           <button key={`${l.design}-${l.style}`} role="option" aria-selected={on} className={`look${on ? ' on' : ''}`} title={l.name} onClick={() => onPick(l.design, l.style)}>
             <Thumb o={sample} />
-            <span>{l.name}</span>
+            <span>{l.name}{isProGauge(kind, l.design) && <ProBadge />}</span>
           </button>
         );
       })}

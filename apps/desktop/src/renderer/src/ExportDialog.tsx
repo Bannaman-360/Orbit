@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { timelineDuration, type Timeline } from '@ace/project';
+import { FREE_MAX_FPS, FREE_MAX_RESOLUTION, proExportSettings, proUses, timelineDuration, usesHdExport, type Timeline } from '@ace/project';
 import { ace } from './api';
 import { outputSize, type ExportOptions, type Quality, type Resolution } from './exporter';
 import { mediaNow } from './media';
@@ -7,6 +7,11 @@ import { EXPORT_PRESETS, LOUDNESS_CHOICES, presetSettings, saveUserPresets, user
 import { cancelJob, enqueue, onQueue, queueJobs } from './exportQueue';
 import type { LoudnessResult } from './loudness';
 import { fmtTime } from './ui';
+import { motionFromPicture } from './flowStab';
+import { askPro, hasPro, hdLeftText, needPro, ProBadge, refreshLicence, useLicence, watermarkFor } from './Pro';
+
+/** Whether a clip's stabilizing uses motion worked out from its picture (a Pro feature). */
+export const pictureStab = (c: { mediaPath: string }) => { const m = mediaNow(c.mediaPath); return !!m && motionFromPicture(m); };
 
 /** Loudness and peak of an exported sound, on a scale from −40 to 0. */
 export function LoudnessMeter({ sound, target }: { sound: LoudnessResult; target: number | null }) {
@@ -45,8 +50,17 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
     const flat = [...timeline.clips, ...timeline.connected].map((c) => mediaNow(c.mediaPath)).filter((m) => m && !m.is360);
     return flat.length ? Math.max(...flat.map((m) => Math.min(m!.width, m!.height))) : 1080;
   })();
+  const lic = useLicence();
+  const free = !hasPro(lic);
   const pickPreset = (p: ExportPreset) => {
     const s = presetSettings(p, firstFps, tallest, timeline.framing);
+    // Free plan: the preset within its limits (1080p, 30 fps, H.264).
+    if (free) {
+      if (s.resolution > FREE_MAX_RESOLUTION) s.resolution = FREE_MAX_RESOLUTION;
+      if (s.fps > FREE_MAX_FPS) s.fps = p.fps.filter((f) => f <= FREE_MAX_FPS).pop() ?? FREE_MAX_FPS;
+      if (s.codec !== 'avc') s.codec = 'avc';
+      if (s.bitrate) s.bitrate = Math.min(s.bitrate, 12e6);
+    }
     const c = s.codec === 'prores' && !deep.prores ? 'avc' : s.codec;
     setRes(s.resolution); setFps(s.fps); setCodec(c); setLoudness(s.loudness);
     setPreset({ id: p.id, name: p.name, note: p.note, maxSeconds: p.maxSeconds, framing: s.framing, bitrate: c === 'prores' || !s.bitrate ? undefined : s.bitrate });
@@ -72,16 +86,30 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
   const seconds = timelineDuration(timeline) / 1e6;
   const busy = !!job && (job.status === 'running' || job.status === 'waiting' || job.status === 'paused');
 
-  const options = (path: string): Omit<ExportOptions, 'gate'> => ({ path, resolution: res, fps, codec, quality, loudness, ...(framing !== timeline.framing ? { framing, autoReframe } : {}), ...(preset?.bitrate ? { bitrate: preset.bitrate } : {}) });
+  const options = (path: string): Omit<ExportOptions, 'gate'> => {
+    const mark = watermarkFor();
+    return { path, resolution: res, fps, codec, quality, loudness, ...(framing !== timeline.framing ? { framing, autoReframe } : {}), ...(preset?.bitrate ? { bitrate: preset.bitrate } : {}), ...(mark ? { watermark: mark, ...(usesHdExport(res) ? { claimHd: true } : {}) } : {}) };
+  };
+  /** Free plan: whether this export may go ahead (asks for Pro when the edit or settings need it). */
+  const allowed = async () => {
+    const s = await refreshLicence();
+    if (hasPro(s)) return true;
+    const uses = [...proUses(timeline, { pictureStab }), ...proExportSettings({ resolution: res, fps, codec, reframes: framing !== timeline.framing && autoReframe })];
+    if (uses.length) return askPro({ why: 'needs', uses });
+    if (usesHdExport(res) && s.hdUsed >= s.hdLimit) return askPro({ why: 'hd', onSmaller: () => byHand(setRes)(720) });
+    return true;
+  };
   const ask = async () => {
     const mov = codec === 'prores';
     return ace.saveDialog(mov ? 'mov' : 'video', `Edit ${new Date().toISOString().slice(0, 16).replace(/[T:]/g, '-')}.${mov ? 'mov' : 'mp4'}`);
   };
   const start = async () => {
+    if (!(await allowed())) return;
     const path = await ask();
     if (path) setJobId(enqueue(path.split(/[\\/]/).pop()!, timeline, options(path)));
   };
   const queue = async () => {
+    if (!(await needPro('queue', 'The export queue')) || !(await allowed())) return;
     const path = await ask();
     if (!path) return;
     enqueue(path.split(/[\\/]/).pop()!, timeline, options(path));
@@ -115,19 +143,19 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
         <div className="form">
           <label>Resolution
             <select value={res} disabled={busy} onChange={(e) => byHand(setRes)(+e.target.value as Resolution)}>
-              <option value={720}>720p</option><option value={1080}>1080p</option><option value={1440}>1440p</option><option value={2160}>4K</option>
+              <option value={720}>720p</option><option value={1080}>1080p</option><option value={1440}>1440p{free ? ' (Pro)' : ''}</option><option value={2160}>4K{free ? ' (Pro)' : ''}</option>
             </select>
           </label>
           <label>Frame rate
             <select value={fps} disabled={busy} onChange={(e) => byHand(setFps)(+e.target.value)}>
-              {[24, 25, 30, 50, 60].map((f) => <option key={f} value={f}>{f} fps</option>)}
+              {[24, 25, 30, 50, 60].map((f) => <option key={f} value={f}>{f} fps{free && f > FREE_MAX_FPS ? ' (Pro)' : ''}</option>)}
             </select>
           </label>
           <label>Codec
             <select value={codec} disabled={busy} onChange={(e) => byHand(setCodec)(e.target.value as Codec)}>
-              <option value="avc">H.264 (plays everywhere)</option><option value="hevc">HEVC / H.265 (smaller files)</option>
-              <option value="hevc10" disabled={!deep.hevc10}>HEVC 10-bit (smoothest gradients){deep.hevc10 ? '' : ' — not on this computer'}</option>
-              <option value="prores" disabled={!deep.prores}>ProRes 422 HQ (.mov, for further editing){deep.prores ? '' : ' — not on this computer'}</option>
+              <option value="avc">H.264 (plays everywhere)</option><option value="hevc">HEVC / H.265 (smaller files){free ? ' (Pro)' : ''}</option>
+              <option value="hevc10" disabled={!deep.hevc10}>HEVC 10-bit (smoothest gradients){deep.hevc10 ? (free ? ' (Pro)' : '') : ' — not on this computer'}</option>
+              <option value="prores" disabled={!deep.prores}>ProRes 422 HQ (.mov, for further editing){deep.prores ? (free ? ' (Pro)' : '') : ' — not on this computer'}</option>
             </select>
           </label>
           <label>Quality
@@ -149,6 +177,12 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
             Reframe each clip for {framing}: 360 views keep your direction and zoom, and regular clips follow the action. Check titles and gauges still sit well.
           </label>
         )}
+        {free && (
+          <p className="hint free-plan">
+            Free plan: up to 1080p at 30 fps, with a small watermark. {usesHdExport(res) ? hdLeftText(lic) : '720p exports have no monthly limit.'}{' '}
+            <button className="link" onClick={() => void askPro({ why: 'account' })}>{lic.trialUsed ? 'Get Pro' : 'Try Pro free'}</button>
+          </p>
+        )}
         <p className="muted">{size.width}×{size.height} ({framing}) · {fmtTime(timelineDuration(timeline))} · {timeline.clips.length} clips{timeline.audio.length ? ' + music' : ''}</p>
         {naming !== null ? (
           <div className="field-row">
@@ -157,7 +191,7 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
             <button className="ghost" onClick={() => setNaming(null)}>Cancel</button>
           </div>
         ) : (
-          !busy && <button className="link" onClick={() => setNaming(preset?.name ? `${preset.name} (mine)` : '')}>Save these settings…</button>
+          !busy && <button className="link" onClick={() => void needPro('presets', 'Saving export settings').then((ok) => ok && setNaming(preset?.name ? `${preset.name} (mine)` : ''))}>Save these settings… <ProBadge /></button>
         )}
         {job && job.progress && job.status !== 'failed' && job.status !== 'cancelled' && (
           <div className="progress">
@@ -182,7 +216,7 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
           ) : (
             <>
               <button onClick={onClose}>Close</button>
-              <button onClick={queue} title="Export in the background after the exports already waiting, and keep editing">Add to queue…</button>
+              <button onClick={queue} title="Export in the background after the exports already waiting, and keep editing">Add to queue… <ProBadge /></button>
               <button className="primary" onClick={start}>{job?.status === 'done' ? 'Export again…' : 'Export…'}</button>
             </>
           )}

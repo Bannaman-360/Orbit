@@ -15,6 +15,7 @@ An Electron editor for GoPro and action-camera footage (Mac and Windows), meant 
 - `fixtures/`: local test footage, never committed.
   - `max2/` has the real rides, including `GS010004.360` (7.7 min, 6.7 GB, has GPS).
   - `synthetic/` has generated files; `synthetic/odd/` has broken and unusual ones.
+- `site/`: the marketing website (static; name and prices in `site/site.config.json`, see `site/README.md`). Published to GitHub Pages by `.github/workflows/site.yml`.
 - `scripts/build-ffmpeg-mac.sh`: builds the bundled LGPL ffmpeg into `apps/desktop/resources/ffmpeg/`.
 - `docs/LICENSING.md`: what's free and what's Pro, licence keys and the free plan's count.
 - `docs/INSTALL.md` (install and build), `docs/BETA.md` (testers' guide), `CHANGELOG.md`.

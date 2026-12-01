@@ -1,0 +1,33 @@
+# Website
+
+The app's marketing site: one page with features, supported cameras, pricing (free and Pro),
+downloads and questions. Plain HTML, CSS and a little JavaScript; no packages.
+
+- `site.config.json`: the app's name, tagline, prices, launch month, shop link and repo.
+  **To rename the app or change a price, edit this file only.** Every `{{key}}` in
+  `src/index.html` comes from it.
+- `buyUrl`: empty until the shop (Paddle) is open. While empty, the Pro card says when Pro goes on
+  sale and points to the free trial; once set, it shows a Buy Pro button.
+- `src/`: the page (`index.html`), styles, scripts and pictures (`img/`, screenshots from the
+  self-tests, cropped and saved as WebP).
+- Download buttons link straight to the newest installers on GitHub Releases. The build bakes the
+  links in, and the page checks for a newer release when it loads. A platform whose file hasn't
+  been uploaded yet keeps the previous release's link.
+
+## Build and look at it
+
+```
+node site/build.mjs            # writes site/dist
+cd site/dist && python3 -m http.server 8000   # then open http://localhost:8000
+```
+
+`node site/build.mjs --preview` also writes `site/dist-preview/preview.html`, a one-file copy.
+Without GitHub access the build still works; download buttons then open the releases page
+(or set `SITE_RELEASES_JSON` to a saved copy of the release list).
+
+## Publishing
+
+`.github/workflows/site.yml` builds the site on every change and publishes it to GitHub Pages from
+`main` once the repository variable `PUBLISH_SITE` is `true` and Pages is set to GitHub Actions.
+It then lives at https://bannaman-360.github.io/Orbit/ until a domain is added
+(Settings → Pages → Custom domain, and update `siteUrl` in `site.config.json`).

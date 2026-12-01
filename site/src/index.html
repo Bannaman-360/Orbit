@@ -9,7 +9,7 @@
 <meta property="og:description" content="{{description}}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{{siteUrl}}">
-<meta property="og:image" content="{{siteUrl}}img/app-reframe.webp">
+<meta property="og:image" content="{{siteUrl}}img/hero-moto.webp">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0c0e12">
 <link rel="icon" href="img/logo.svg" type="image/svg+xml">
@@ -51,12 +51,16 @@
   <div class="wrap shot-wrap">
     <figure class="shot">
       <div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i></div>
-      <img src="img/app-reframe.webp" width="2000" height="1250" alt="{{name}} editing a GoPro MAX 360 ride: the media list on the left, the reframed mountain view in the middle with a speed gauge and title, and reframe controls on the right.">
+      <div class="frame">
+        <img src="img/hero-moto.webp" width="2200" height="1469" alt="A motocross rider leaning into a sandy berm, roost flying behind the back wheel, with speed and G-force gauges on the footage.">
+        <div class="g-pos" style="left:3.5%;bottom:5%"><div class="g g-dial" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" class="g-bg"/><path d="M22.4 77.6 A39 39 0 1 1 77.6 77.6" class="g-track"/><path d="M22.4 77.6 A39 39 0 1 1 77.6 77.6" class="g-arc" pathLength="100" stroke-dasharray="62 100"/></svg><b>58</b><i>km/h</i><em>Speed</em></div></div>
+        <div class="g-pos" style="right:3.5%;top:6%"><div class="g g-panel " aria-hidden="true"><span>G-force</span><b>2.5<i>G</i></b><svg class="g-graph" viewBox="0 0 120 30" preserveAspectRatio="none"><polyline points="0,22 10,18 20,24 30,14 40,19 50,9 60,16 70,6 80,13 90,4 100,11 110,7 120,3"/></svg></div></div>
+      </div>
     </figure>
-    <ul class="hud" aria-label="Read from real rides in {{name}}">
+    <ul class="hud" aria-label="Read from the camera's own sensors">
       <li><span class="hud-k">Airtime</span><span class="hud-v" data-count="1.07" data-dec="2">1.07</span><span class="hud-u">s</span></li>
       <li><span class="hud-k">G-force</span><span class="hud-v" data-count="2.5" data-dec="1">2.5</span><span class="hud-u">G</span></li>
-      <li><span class="hud-k">Speed</span><span class="hud-v" data-count="38" data-dec="0">38</span><span class="hud-u">km/h</span></li>
+      <li><span class="hud-k">Speed</span><span class="hud-v" data-count="58" data-dec="0">58</span><span class="hud-u">km/h</span></li>
     </ul>
   </div>
 </section>
@@ -91,7 +95,8 @@
           <li>Import straight from the camera's card</li>
         </ul>
       </div>
-      <figure class="feat-img"><img src="img/track-rider.webp" width="1400" height="784" loading="lazy" alt="A rider on a yellow mountain bike, kept in the middle of the frame by subject tracking."></figure>
+      <figure class="feat-img frame"><img src="img/forest-rider.webp" width="1400" height="933" loading="lazy" alt="A mountain biker on a forest dirt jump, with a tracking box around them.">
+        <div class="track" style="left:32%;top:16%;width:26%;height:58%" aria-hidden="true"><span>Tracking</span></div></figure>
     </article>
 
     <article class="feat flip">
@@ -105,7 +110,10 @@
           <li>Kilometres or miles</li>
         </ul>
       </div>
-      <figure class="feat-img"><img src="img/pumptrack-title.webp" width="1400" height="600" loading="lazy" alt="A mountain bike park with a Pump Track Session title, a speed dial at 37 km/h, a G-force bar, a timer and an altitude graph."></figure>
+      <figure class="feat-img frame"><img src="img/powder-skier.webp" width="1400" height="931" loading="lazy" alt="A skier carving down a steep powder face, with speed, altitude and G-force gauges on the footage.">
+        <div class="g-pos" style="left:4%;top:6%"><div class="g g-panel " aria-hidden="true"><span>Speed</span><b>64<i>km/h</i></b></div></div>
+        <div class="g-pos" style="right:4%;top:6%"><div class="g g-panel " aria-hidden="true"><span>Altitude</span><b>2,310<i>m</i></b><svg class="g-graph" viewBox="0 0 120 30" preserveAspectRatio="none"><polyline points="0,22 10,18 20,24 30,14 40,19 50,9 60,16 70,6 80,13 90,4 100,11 110,7 120,3"/></svg></div></div>
+        <div class="g-pos" style="right:4%;bottom:6%"><div class="g g-dial" aria-hidden="true"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" class="g-bg"/><path d="M22.4 77.6 A39 39 0 1 1 77.6 77.6" class="g-track"/><path d="M22.4 77.6 A39 39 0 1 1 77.6 77.6" class="g-arc" pathLength="100" stroke-dasharray="45 100"/></svg><b>1.8</b><i>G</i><em>G-force</em></div></div></figure>
     </article>
 
     <article class="feat">
@@ -119,7 +127,9 @@
           <li>Star your best takes and find them later</li>
         </ul>
       </div>
-      <figure class="feat-img"><img src="img/gauges-pumptrack.webp" width="1400" height="784" loading="lazy" alt="Sunset at a pump track with a G-force graph reading 2.5 G and a G-force dial on the footage."></figure>
+      <figure class="feat-img frame"><img src="img/bike-air.webp" width="1400" height="933" loading="lazy" alt="A mountain biker high in the air off a dirt jump, with airtime and jump distance gauges on the footage.">
+        <div class="g-pos" style="left:4%;bottom:7%"><div class="g g-panel " aria-hidden="true"><span>Airtime</span><b>1.07<i>s</i></b></div></div>
+        <div class="g-pos" style="left:calc(4% + 9.5em);bottom:7%"><div class="g g-panel " aria-hidden="true"><span>Jump</span><b>6.4<i>m</i></b></div></div></figure>
     </article>
 
     <div class="grid">
@@ -150,9 +160,9 @@
     </div>
 
     <div class="pair">
-      <figure><img src="img/gauge-looks.webp" width="600" height="915" loading="lazy" alt="The gauge look picker showing number, dial, meter, bar, graph and minimal designs for G-force."><figcaption>Pick a look for each gauge</figcaption></figure>
-      <figure><img src="img/colour-wheels.webp" width="600" height="915" loading="lazy" alt="Colour wheels for lift, gamma, gain and offset, with curves below."><figcaption>Grade with wheels and curves</figcaption></figure>
-      <figure class="pair-wide"><img src="img/speed-designs.webp" width="1200" height="1208" loading="lazy" alt="Twenty-four speed gauge designs, all reading 38 kilometres per hour."><figcaption>Two dozen ways to show 38 km/h</figcaption></figure>
+      <figure><img src="img/snow-grab.webp" width="1000" height="626" loading="lazy" alt="A snowboarder grabbing their board high above a snow park kicker."><figcaption>Park laps</figcaption></figure>
+      <figure><img src="img/moto-air.webp" width="1000" height="667" loading="lazy" alt="A motocross rider in the air on a dirt bike."><figcaption>Motocross</figcaption></figure>
+      <figure><img src="img/surf-barrel.webp" width="1000" height="667" loading="lazy" alt="A surfer crouched inside a green barrelling wave."><figcaption>Surf</figcaption></figure>
     </div>
   </div>
 </section>

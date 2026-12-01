@@ -31,3 +31,9 @@ Without GitHub access the build still works; download buttons then open the rele
 `main` once the repository variable `PUBLISH_SITE` is `true` and Pages is set to GitHub Actions.
 It then lives at https://bannaman-360.github.io/Orbit/ until a domain is added
 (Settings → Pages → Custom domain, and update `siteUrl` in `site.config.json`).
+
+## Pictures
+
+The photos in `src/img/` are placeholders for the demo, from Unsplash (free to use under the
+Unsplash licence). The gauges and the tracking box on them are drawn by the page (`.g-*` and
+`.track` in `styles.css`), not baked into the photos. Swap in real footage from the app before launch.

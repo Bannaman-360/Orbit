@@ -8,6 +8,12 @@
 - Pro removes the mark and the limits, and unlocks 4K, 60 fps, HEVC, 10-bit and ProRes, layers, masks, multicam, compound clips, advanced colour, every title, transition, effect, film look and gauge, the sound tools, the AI tools, the export queue, batch export and saved export settings.
 - Menu ▸ Get Pro… shows your plan, takes a licence key and starts the trial.
 
+**Gauges**
+- The Carbon gauges are rebuilt from a photo of real carbon fibre weave, under a glossy clear coat, set in a brushed gunmetal rim with a fine line in the accent colour.
+- The Cockpit gauges get a brushed metal plate, proper screws, a lit face and round numbers on the scale. The Moto rev counter's scale uses round numbers too.
+- Speedometers have a tapered needle with a metal centre cap; dials glow and show a dot at the reading; bars are filled in the accent colour with a gloss line; gauge names are quieter and spaced out; and the shadow behind numbers is stronger, so they read better on bright skies and snow.
+- Retro LCD, Ring and Badge are gone. Gauges you made in them now use Sport (Retro LCD and Badge) or Arc (Ring), in the same place and size.
+
 ## 0.1.0-beta.24
 
 **Jumps**

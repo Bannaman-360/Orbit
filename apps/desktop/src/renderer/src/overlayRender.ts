@@ -246,8 +246,8 @@ export function fillTokens(s: string, o: Overlay, tl: Timeline, T: number): stri
 
 function withShadow(ctx: Ctx2D, o: Overlay, px: number) {
   if (o.background === 'shadow') {
-    ctx.shadowColor = 'rgba(0,0,0,0.65)';
-    ctx.shadowBlur = px * 0.12;
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = px * 0.14;
     ctx.shadowOffsetY = px * 0.03;
   } else if (o.background === 'glow') {
     ctx.shadowColor = o.color;
@@ -357,6 +357,17 @@ function valueWithUnit(ctx: Ctx2D, o: Overlay, r: GaugeReading, x: number, y: nu
   }
 }
 
+/** A gauge's name: small capitals, spaced out and a little quieter than the reading. */
+function label(ctx: Ctx2D, o: Overlay, text: string, x: number, y: number, px: number) {
+  const a = ctx.globalAlpha;
+  ctx.globalAlpha = a * 0.78;
+  ctx.font = font(o, px, 700);
+  (ctx as CanvasRenderingContext2D).letterSpacing = `${(px * 0.12).toFixed(1)}px`;
+  ctx.fillText(text.toUpperCase(), x + (ctx.textAlign === 'center' ? px * 0.06 : 0), y);
+  (ctx as CanvasRenderingContext2D).letterSpacing = '0px';
+  ctx.globalAlpha = a;
+}
+
 function drawDigital(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number) {
   const s = o.size * H;
   const cx = o.x * W, cy = o.y * H;
@@ -366,8 +377,7 @@ function drawDigital(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: numb
   ctx.globalAlpha *= r.available ? 1 : 0.55;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'center';
-  ctx.font = font(o, s * 0.24, 600);
-  ctx.fillText(r.label.toUpperCase(), cx, cy - s * 0.28);
+  label(ctx, o, r.label, cx, cy - s * 0.28, s * 0.2);
   valueWithUnit(ctx, o, r, cx, cy + s * 0.36, s * 0.62, s * 0.26, 'center');
 }
 
@@ -385,14 +395,24 @@ function drawDial(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number)
   }
   ctx.lineCap = 'round';
   ctx.lineWidth = s * 0.07;
-  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
   ctx.beginPath();
   ctx.arc(cx, cy, rad * 0.86, a0, a1);
   ctx.stroke();
-  ctx.strokeStyle = o.accent;
+  const f = Math.max(0.001, Math.min(1, r.fraction)), ae = a0 + (a1 - a0) * f;
+  const g = ctx.createConicGradient(a0, cx, cy);
+  g.addColorStop(0, rgba(o.accent, 0.45)); g.addColorStop(0.75, o.accent); g.addColorStop(1, o.accent);
+  ctx.save();
+  ctx.shadowColor = rgba(o.accent, 0.55); ctx.shadowBlur = s * 0.06; ctx.shadowOffsetY = 0;
+  ctx.strokeStyle = g;
   ctx.beginPath();
-  ctx.arc(cx, cy, rad * 0.86, a0, a0 + (a1 - a0) * Math.max(0.001, r.fraction));
+  ctx.arc(cx, cy, rad * 0.86, a0, ae);
   ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(cx + Math.cos(ae) * rad * 0.86, cy + Math.sin(ae) * rad * 0.86, s * 0.022, 0, Math.PI * 2);
+  ctx.fill();
   withShadow(ctx, o, s);
   ctx.fillStyle = o.color;
   ctx.textAlign = 'center';
@@ -401,7 +421,7 @@ function drawDial(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number)
   ctx.fillText(r.value, cx, cy - s * 0.02);
   ctx.font = font(o, s * 0.11, 600);
   ctx.fillText(r.unit, cx, cy + s * 0.2);
-  ctx.fillText(r.label.toUpperCase(), cx, cy + s * 0.36);
+  label(ctx, o, r.label, cx, cy + s * 0.36, s * 0.085);
 }
 
 /** Classic speedometer: ticks, numbers and a needle. */
@@ -429,6 +449,7 @@ function drawNeedle(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: numbe
     const major = i % 5 === 0;
     const r1 = R * (major ? 0.8 : 0.87), r2 = R * 0.95;
     ctx.lineWidth = major ? s * 0.016 : s * 0.007;
+    ctx.globalAlpha = major ? 1 : 0.6;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
     ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
@@ -438,31 +459,47 @@ function drawNeedle(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: numbe
       ctx.fillText(Number.isInteger(v) ? String(v) : v.toFixed(1), cx + Math.cos(a) * R * 0.66, cy + Math.sin(a) * R * 0.66);
     }
   }
-  // Red zone in the accent colour.
-  ctx.strokeStyle = o.accent;
-  ctx.lineWidth = s * 0.03;
+  ctx.globalAlpha = 1;
+  // Red zone in the accent colour, fading in.
+  const zone = ctx.createConicGradient(a0 + span * 0.78, cx, cy);
+  zone.addColorStop(0, rgba(o.accent, 0)); zone.addColorStop(0.04, o.accent); zone.addColorStop(1, o.accent);
+  ctx.strokeStyle = zone;
+  ctx.lineWidth = s * 0.035;
+  ctx.lineCap = 'butt';
   ctx.beginPath();
-  ctx.arc(cx, cy, R * 0.97, a0 + span * 0.8, a0 + span);
+  ctx.arc(cx, cy, R * 0.975, a0 + span * 0.78, a0 + span);
   ctx.stroke();
-  // Needle.
-  const a = a0 + span * Math.max(0, Math.min(1, r.fraction));
-  withShadow(ctx, o, s);
-  ctx.strokeStyle = o.accent;
-  ctx.lineWidth = s * 0.025;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(cx - Math.cos(a) * R * 0.12, cy - Math.sin(a) * R * 0.12);
-  ctx.lineTo(cx + Math.cos(a) * R * 0.86, cy + Math.sin(a) * R * 0.86);
-  ctx.stroke();
+  // Reading and units first, so the needle passes over them.
   noShadow(ctx);
   ctx.fillStyle = o.color;
-  ctx.beginPath();
-  ctx.arc(cx, cy, s * 0.04, 0, Math.PI * 2);
-  ctx.fill();
   ctx.font = font(o, s * 0.17, 700);
-  ctx.fillText(r.value, cx, cy + R * 0.48);
-  ctx.font = font(o, s * 0.07, 600);
-  ctx.fillText(`${r.unit} ${r.label.toUpperCase()}`.trim(), cx, cy + R * 0.72);
+  ctx.fillText(r.value, cx, cy + R * 0.5);
+  ctx.globalAlpha = 0.78;
+  ctx.font = font(o, s * 0.065, 700);
+  ctx.fillText(`${r.unit} ${r.label.toUpperCase()}`.trim(), cx, cy + R * 0.74);
+  ctx.globalAlpha = 1;
+  // Needle: tapered, with a short tail, glowing faintly in the accent colour.
+  const a = a0 + span * Math.max(0, Math.min(1, r.fraction));
+  const ux = Math.cos(a), uy = Math.sin(a), nx = -uy, ny = ux, wd = s * 0.022;
+  ctx.save();
+  ctx.shadowColor = rgba(o.accent, 0.6); ctx.shadowBlur = s * 0.04; ctx.shadowOffsetY = 0;
+  ctx.fillStyle = o.accent;
+  ctx.beginPath();
+  ctx.moveTo(cx + ux * R * 0.9, cy + uy * R * 0.9);
+  ctx.lineTo(cx + nx * wd, cy + ny * wd);
+  ctx.lineTo(cx - ux * R * 0.16 + nx * wd * 0.6, cy - uy * R * 0.16 + ny * wd * 0.6);
+  ctx.lineTo(cx - ux * R * 0.16 - nx * wd * 0.6, cy - uy * R * 0.16 - ny * wd * 0.6);
+  ctx.lineTo(cx - nx * wd, cy - ny * wd);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  // Hub: a small metal cap.
+  const hub = ctx.createRadialGradient(cx - s * 0.015, cy - s * 0.015, 0, cx, cy, s * 0.05);
+  hub.addColorStop(0, '#f4f5f7'); hub.addColorStop(0.5, '#8d9299'); hub.addColorStop(1, '#2a2d31');
+  ctx.fillStyle = hub;
+  ctx.beginPath();
+  ctx.arc(cx, cy, s * 0.045, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 /** Horizontal bar with label and value. */
@@ -477,21 +514,33 @@ function drawBar(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number) 
   ctx.fillStyle = o.color;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
-  ctx.font = font(o, s * 0.2, 600);
-  ctx.fillText(r.label.toUpperCase(), x0 + pad, y0 + pad + s * 0.16);
+  label(ctx, o, r.label, x0 + pad, y0 + pad + s * 0.16, s * 0.17);
   ctx.textAlign = 'right';
   ctx.font = font(o, s * 0.3, 700);
   ctx.fillText(`${r.value}${r.unit ? ` ${r.unit}` : ''}`, x0 + w - pad, y0 + pad + s * 0.22);
   noShadow(ctx);
   const by = y0 + h - pad - s * 0.16, bw = w - pad * 2, bh = s * 0.16;
-  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
   roundRect(ctx, x0 + pad, by, bw, bh, bh / 2);
   ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = Math.max(1, s * 0.01);
+  ctx.stroke();
+  const fw = Math.max(bh, bw * Math.max(0, Math.min(1, r.fraction)));
   const g = ctx.createLinearGradient(x0 + pad, 0, x0 + pad + bw, 0);
-  g.addColorStop(0, o.color);
+  g.addColorStop(0, rgba(o.accent, 0.55));
   g.addColorStop(1, o.accent);
+  ctx.save();
+  ctx.shadowColor = rgba(o.accent, 0.5); ctx.shadowBlur = s * 0.06;
   ctx.fillStyle = g;
-  roundRect(ctx, x0 + pad, by, Math.max(bh, bw * Math.max(0, Math.min(1, r.fraction))), bh, bh / 2);
+  roundRect(ctx, x0 + pad, by, fw, bh, bh / 2);
+  ctx.fill();
+  ctx.restore();
+  // Gloss along the top of the fill.
+  const gl = ctx.createLinearGradient(0, by, 0, by + bh);
+  gl.addColorStop(0, 'rgba(255,255,255,0.45)'); gl.addColorStop(0.5, 'rgba(255,255,255,0.05)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = gl;
+  roundRect(ctx, x0 + pad, by, fw, bh, bh / 2);
   ctx.fill();
 }
 
@@ -510,8 +559,7 @@ function drawGraph(ctx: Ctx2D, o: Overlay, r: GaugeReading, tl: Timeline, T: num
   ctx.fillStyle = o.color;
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'left';
-  ctx.font = font(o, s * 0.17, 600);
-  ctx.fillText(r.label.toUpperCase(), x0 + pad, y0 + pad + s * 0.12);
+  label(ctx, o, r.label, x0 + pad, y0 + pad + s * 0.12, s * 0.15);
   ctx.textAlign = 'right';
   ctx.font = font(o, s * 0.26, 700);
   ctx.fillText(`${r.value}${r.unit ? ` ${r.unit}` : ''}`, x0 + w - pad, y0 + pad + s * 0.2);

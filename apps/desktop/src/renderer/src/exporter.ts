@@ -16,6 +16,7 @@ import { seamColorReady } from './lensSeam';
 import { getMedia, mediaNow } from './media';
 import { clipLookAt, cropReady, presentLook, pushClipFrame, shownXf } from './frameRender';
 import { compositeLayers, drawOverlays, transitionLook, type CompLayer } from './overlayRender';
+import { gaugeAssetsReady } from './gaugeTextures';
 import { prepareSoundLevels } from './soundLevels';
 import { prepareSpectrum } from './soundSpectrum';
 import type { LayerFrame } from './timelinePlayer';
@@ -292,6 +293,7 @@ export async function exportTimeline(tlIn: Timeline, opts: ExportOptions, onProg
   const tl = !reshaped ? tlIn
     : opts.autoReframe === false ? { ...tlIn, framing: opts.framing! }
     : await reframeForExport(tlIn, opts.framing!, (stage) => onProgress({ fraction: 0, stage }), signal);
+  await gaugeAssetsReady();
   const { width, height } = outputSize(tl.framing, opts.resolution);
   const total = timelineDuration(tl);
   if (!tl.clips.length || total <= 0) throw new Error('The timeline is empty');
@@ -514,6 +516,7 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
 
 /** Renders what is on screen at timeline time T at full output resolution and saves it as JPEG or PNG. */
 export async function grabFrame(tl: Timeline, T: number, layers: LayerFrame[], path: string, res: Resolution = 2160, watermark?: string): Promise<void> {
+  await gaugeAssetsReady();
   const { width, height } = outputSize(tl.framing, res);
   // Keep our own hold on the frames right away: the preview may recycle them while we set up.
   const held = layers.map((l) => {

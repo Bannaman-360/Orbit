@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en" data-repo="{{repo}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{name}}: {{tagline}}</title>
+<meta name="description" content="{{description}}">
+<meta property="og:title" content="{{name}}: {{tagline}}">
+<meta property="og:description" content="{{description}}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="{{siteUrl}}">
+<meta property="og:image" content="{{siteUrl}}img/app-reframe.webp">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0c0e12">
+<link rel="icon" href="img/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Figtree:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap nav-in">
+    <a class="brand" href="#top" aria-label="{{name}} home"><img src="img/logo.svg" alt="" width="28" height="28"><span>{{name}}</span></a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#cameras">Cameras</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="btn btn-small" href="#download">Download free</a>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero" id="top">
+  <div class="wrap hero-in">
+    <p class="eyebrow">For GoPro, Insta360, DJI and every other action camera</p>
+    <h1>{{tagline}}.</h1>
+    <p class="lede">Drop in a card full of rides. Point the 360 view where the action is, add speed, G-force and airtime gauges straight from your camera's sensors, and export a clip ready for any screen.</p>
+    <div class="cta-row">
+      <a class="btn btn-hot" href="#download">Download free for Mac and Windows</a>
+      <a class="btn btn-ghost" href="#pricing">See what Pro adds</a>
+    </div>
+    <p class="fine">Free forever with a small watermark. Pro is one payment, no subscription.</p>
+  </div>
+
+  <div class="wrap shot-wrap">
+    <figure class="shot">
+      <div class="shot-bar" aria-hidden="true"><i></i><i></i><i></i></div>
+      <img src="img/app-reframe.webp" width="2000" height="1250" alt="{{name}} editing a GoPro MAX 360 ride: the media list on the left, the reframed mountain view in the middle with a speed gauge and title, and reframe controls on the right.">
+    </figure>
+    <ul class="hud" aria-label="Read from real rides in {{name}}">
+      <li><span class="hud-k">Airtime</span><span class="hud-v" data-count="1.07" data-dec="2">1.07</span><span class="hud-u">s</span></li>
+      <li><span class="hud-k">G-force</span><span class="hud-v" data-count="2.5" data-dec="1">2.5</span><span class="hud-u">G</span></li>
+      <li><span class="hud-k">Speed</span><span class="hud-v" data-count="38" data-dec="0">38</span><span class="hud-u">km/h</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="band cams" id="cameras" aria-labelledby="cams-h">
+  <div class="wrap">
+    <h2 id="cams-h" class="kicker">Opens footage from</h2>
+    <ul class="cam-list">
+      <li><b>GoPro</b> HERO, MAX and MAX 2</li>
+      <li><b>Insta360</b> X3, X4, X5</li>
+      <li><b>DJI</b> Osmo 360, Osmo 360 II, Osmo Action 5 Pro</li>
+      <li><b>Ricoh</b> Theta S</li>
+      <li><b>Garmin</b> VIRB 360</li>
+      <li><b>Phones</b> and any regular MP4 or MOV</li>
+    </ul>
+    <p class="cam-note">360 files are stitched as you watch, using the calibration each camera keeps in its own files. GPS, speed and motion data are read wherever the camera records them.</p>
+  </div>
+</section>
+
+<section class="features" id="features" aria-labelledby="feat-h">
+  <div class="wrap">
+    <h2 id="feat-h" class="sec-h">Made for the way you ride</h2>
+
+    <article class="feat">
+      <div class="feat-text">
+        <p class="eyebrow">360 reframing</p>
+        <h3>Point the camera after the ride</h3>
+        <p>Drag the preview to look around, scroll to zoom, and add keyframes to swing the view between moments. Track a rider or a bike and the view follows them. The horizon stays level and the footage stays smooth, using the motion data your camera already recorded.</p>
+        <ul class="ticks">
+          <li>GoPro .360, Insta360 .insv and DJI .OSV open as one clip</li>
+          <li>Long recordings split into chapters are joined for you</li>
+          <li>Import straight from the camera's card</li>
+        </ul>
+      </div>
+      <figure class="feat-img"><img src="img/track-rider.webp" width="1400" height="784" loading="lazy" alt="A rider on a yellow mountain bike, kept in the middle of the frame by subject tracking."></figure>
+    </article>
+
+    <article class="feat flip">
+      <div class="feat-text">
+        <p class="eyebrow">Gauges from your camera's data</p>
+        <h3>Speed, G-force and altitude, on screen</h3>
+        <p>{{name}} reads the GPS and motion sensors inside your clips and turns them into gauges that move with the footage. Pick from dial, bar, graph and number designs, set your own colours, and use one look for every gauge.</p>
+        <ul class="ticks">
+          <li>Speed, altitude, distance, G-force, timer and clock</li>
+          <li>Map, airtime, jump distance and sound gauges in Pro</li>
+          <li>Kilometres or miles</li>
+        </ul>
+      </div>
+      <figure class="feat-img"><img src="img/pumptrack-title.webp" width="1400" height="600" loading="lazy" alt="A mountain bike park with a Pump Track Session title, a speed dial at 37 km/h, a G-force bar, a timer and an altitude graph."></figure>
+    </article>
+
+    <article class="feat">
+      <div class="feat-text">
+        <p class="eyebrow">Jumps, found for you</p>
+        <h3>Every jump, timed from the lip</h3>
+        <p>Jumps are found from the camera's accelerometer and marked on the timeline, with their airtime, distance and landing force ready to show as gauges. A ski jump that lasted 1.07 seconds shows 1.07 seconds. Remove anything that wasn't a jump with one click.</p>
+        <ul class="ticks">
+          <li>HiLight tags from GoPro become markers</li>
+          <li>Choppy ground isn't counted as a jump</li>
+          <li>Star your best takes and find them later</li>
+        </ul>
+      </div>
+      <figure class="feat-img"><img src="img/gauges-pumptrack.webp" width="1400" height="784" loading="lazy" alt="Sunset at a pump track with a G-force graph reading 2.5 G and a G-force dial on the footage."></figure>
+    </article>
+
+    <div class="grid">
+      <div class="tile">
+        <h3>Edit like a pro</h3>
+        <p>Six video tracks for picture in picture and split screen, multicam synced by sound, compound clips, roll, slip and slide trims, and keyframe curves.</p>
+      </div>
+      <div class="tile">
+        <h3>Colour that pops</h3>
+        <p>Colour wheels, curves, a qualifier, power windows, film looks, scopes and noise reduction for dawn patrol and dusk laps.</p>
+      </div>
+      <div class="tile">
+        <h3>Sound without wind</h3>
+        <p>Wind reduction, EQ, a compressor, music that ducks under speech, and exports that hit the loudness social apps expect.</p>
+      </div>
+      <div class="tile">
+        <h3>AI on your computer</h3>
+        <p>Smart reframe to vertical, auto subtitles, smooth slow motion and sharper pictures. It all runs on your machine; nothing is uploaded.</p>
+      </div>
+      <div class="tile">
+        <h3>Titles and masks</h3>
+        <p>Motion titles, text on a curve, and masks that blur a face or a number plate and follow it through the shot.</p>
+      </div>
+      <div class="tile">
+        <h3>Export for anywhere</h3>
+        <p>Presets for YouTube, Shorts, TikTok and Reels. Up to 4K and 60 fps in H.264, HEVC, 10-bit or ProRes, with a queue and batch export.</p>
+      </div>
+    </div>
+
+    <div class="pair">
+      <figure><img src="img/gauge-looks.webp" width="600" height="915" loading="lazy" alt="The gauge look picker showing number, dial, meter, bar, graph and minimal designs for G-force."><figcaption>Pick a look for each gauge</figcaption></figure>
+      <figure><img src="img/colour-wheels.webp" width="600" height="915" loading="lazy" alt="Colour wheels for lift, gamma, gain and offset, with curves below."><figcaption>Grade with wheels and curves</figcaption></figure>
+      <figure class="pair-wide"><img src="img/speed-designs.webp" width="1200" height="1208" loading="lazy" alt="Twenty-four speed gauge designs, all reading 38 kilometres per hour."><figcaption>Two dozen ways to show 38 km/h</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="pricing" id="pricing" aria-labelledby="price-h">
+  <div class="wrap">
+    <h2 id="price-h" class="sec-h">Free to start. Pro when you want more.</h2>
+    <p class="sec-sub">Every tool is in the free version, so you can try it in the preview. Pro tools carry a small Pro badge, and exporting an edit that uses one asks for Pro.</p>
+
+    <div class="plans">
+      <div class="plan">
+        <h3>Free</h3>
+        <p class="price"><span class="amt">$0</span></p>
+        <ul class="ticks">
+          <li>Unlimited 720p exports</li>
+          <li>{{freeMonthly1080}} exports at 1080p every month</li>
+          <li>Up to 30 fps, H.264</li>
+          <li>Speed, altitude, distance, G-force, timer and clock gauges</li>
+          <li>360 reframing, stabilizing and horizon levelling</li>
+          <li>A small "Made with {{name}}" mark in the corner</li>
+        </ul>
+        <a class="btn btn-ghost btn-block" href="#download">Download free</a>
+      </div>
+      <div class="plan plan-pro">
+        <h3>Pro <span class="tag">One payment</span></h3>
+        <p class="price"><span class="amt">{{priceFull}}</span> <span class="per">once</span></p>
+        <p class="launch">{{priceLaunch}} for the first 30 days after {{name}} 1.0 comes out in {{launchDate}}.</p>
+        <ul class="ticks">
+          <li>No watermark and no export limits</li>
+          <li>4K, 60 fps and up, HEVC, 10-bit and ProRes</li>
+          <li>Every gauge, title, effect, transition and film look</li>
+          <li>Layers, multicam, masks and advanced colour</li>
+          <li>Sound tools and AI tools</li>
+          <li>A year of updates included; then {{priceUpdates}} a year if you want more</li>
+        </ul>
+        {{buyButton}}
+        <p class="fine">Try every Pro tool free for {{trialDays}} days, right in the app.</p>
+      </div>
+    </div>
+
+    <div class="table-scroll">
+      <table class="compare">
+        <caption>Free and Pro, side by side</caption>
+        <thead><tr><th scope="col"></th><th scope="col">Free</th><th scope="col">Pro</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Export size</th><td>720p without limit; 1080p {{freeMonthly1080}} times a month</td><td>Up to 4K, no limit</td></tr>
+          <tr><th scope="row">Frame rate</th><td>Up to 30 fps</td><td>60 fps and up</td></tr>
+          <tr><th scope="row">Watermark</th><td>Small mark in the corner</td><td>None</td></tr>
+          <tr><th scope="row">Formats</th><td>H.264</td><td>Also HEVC, 10-bit and ProRes</td></tr>
+          <tr><th scope="row">Layers</th><td>Main row only</td><td>Six video tracks, picture in picture, split screen, compound clips, multicam</td></tr>
+          <tr><th scope="row">Colour</th><td>Basic sliders, LUTs, 3 film looks</td><td>Wheels, curves, qualifier, noise reduction, every film look</td></tr>
+          <tr><th scope="row">Stabilizing</th><td>From the camera's motion data</td><td>Also from the picture</td></tr>
+          <tr><th scope="row">Gauges</th><td>Speed, altitude, distance, G-force, timer, clock in 3 designs</td><td>Every gauge and design, including airtime, jump distance, map and sound</td></tr>
+          <tr><th scope="row">Titles, effects, transitions</th><td>Starter sets</td><td>All</td></tr>
+          <tr><th scope="row">Masks and blur</th><td>None</td><td>All</td></tr>
+          <tr><th scope="row">Sound</th><td>Volume, fades, loudness</td><td>EQ, compressor, wind reduction, ducking, beat snapping</td></tr>
+          <tr><th scope="row">AI tools</th><td>None</td><td>Smart reframe, auto subtitles, smooth slow motion, sharper pictures</td></tr>
+          <tr><th scope="row">Export tools</th><td>Presets</td><td>Queue, batch export, your own presets</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band download" id="download" aria-labelledby="dl-h">
+  <div class="wrap">
+    <h2 id="dl-h" class="sec-h">Download {{name}}</h2>
+    <p class="sec-sub">The public beta is free. It updates itself when a new version is out. <span class="dl-ver" data-dl-version>{{dlVersion}}</span></p>
+
+    <div class="dl-grid">
+      <div class="dl-card" data-os="mac">
+        <h3>Mac</h3>
+        <p class="dl-req">macOS 12 or later</p>
+        <a class="btn btn-hot btn-block" data-dl="macArm" href="{{dlMacArm}}">Apple Silicon (M1 and later)</a>
+        <a class="btn btn-ghost btn-block" data-dl="macIntel" href="{{dlMacIntel}}">Intel Mac</a>
+        <details class="howto">
+          <summary>First time opening it</summary>
+          <p>Open the download and drag the app onto Applications. The beta isn't signed by Apple yet, so macOS asks once:</p>
+          <ul>
+            <li><b>macOS 15 and later:</b> click Done, open System Settings, then Privacy &amp; Security, scroll down and click Open Anyway, then Open.</li>
+            <li><b>macOS 12 to 14:</b> right-click the app in Applications, choose Open, then Open.</li>
+          </ul>
+          <p>Not sure which Mac you have? Apple menu, then About This Mac.</p>
+        </details>
+      </div>
+      <div class="dl-card" data-os="win">
+        <h3>Windows</h3>
+        <p class="dl-req">Windows 10 or 11, 64-bit</p>
+        <a class="btn btn-hot btn-block" data-dl="win" href="{{dlWin}}">Installer</a>
+        <a class="btn btn-ghost btn-block" data-dl="winPortable" href="{{dlWinPortable}}">Portable, no install</a>
+        <details class="howto">
+          <summary>First time opening it</summary>
+          <p>Run the installer. It installs for you only, with no administrator password. If Windows says "Windows protected your PC", click More info, then Run anyway. This shows until the app is signed.</p>
+        </details>
+      </div>
+    </div>
+    <p class="fine center">During the beta the app and its files are named {{appFileName}}. All versions and release notes are on <a href="https://github.com/{{repo}}/releases">GitHub</a>.</p>
+  </div>
+</section>
+
+<section class="faq" id="faq" aria-labelledby="faq-h">
+  <div class="wrap narrow">
+    <h2 id="faq-h" class="sec-h">Questions</h2>
+    <details><summary>Do I need a 360 camera?</summary><p>No. Regular videos from a GoPro HERO, a DJI Osmo Action or a phone open and edit too. The gauges work with any clip that has GPS or motion data in it.</p></details>
+    <details><summary>Is Pro a subscription?</summary><p>No. You pay once and keep the version you have for good. A year of updates is included. After that you can add another year for {{priceUpdates}}, or keep using what you have.</p></details>
+    <details><summary>Can I try Pro before I buy?</summary><p>Yes. The free version lets you use every Pro tool in the preview, and you can turn on a {{trialDays}}-day Pro trial from the app to export with them.</p></details>
+    <details><summary>When can I buy Pro?</summary><p>Pro goes on sale with {{name}} 1.0 in {{launchDate}}, at {{priceLaunch}} for the first 30 days. Until then the beta is free to use.</p></details>
+    <details><summary>Does my footage get uploaded anywhere?</summary><p>No. {{name}} works on your computer, offline. The AI tools download their models once, the first time you use them, and then run on your machine.</p></details>
+    <details><summary>Why does my Mac or PC warn me when I open it?</summary><p>The beta isn't signed with an Apple or Microsoft certificate yet, so the computer can't check who made it. The steps under Download get past the warning once. Signed versions come before 1.0.</p></details>
+    <details><summary>What computer do I need?</summary><p>A Mac with macOS 12 or later, Apple Silicon or Intel, or a 64-bit Windows 10 or 11 PC. Editing 360 footage is smoothest on an Apple Silicon Mac or a PC with a recent graphics card.</p></details>
+    <details><summary>Something isn't working. How do I tell you?</summary><p>In the app, choose Help, then Report a Problem. It gathers the app version and your computer's details for you to send. You can also <a href="https://github.com/{{repo}}/issues">open an issue on GitHub</a>.</p></details>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <a class="brand" href="#top"><img src="img/logo.svg" alt="" width="22" height="22"><span>{{name}}</span></a>
+    <p>© {{year}} {{name}}. GoPro, Insta360, DJI, Ricoh and Garmin are trademarks of their owners. {{name}} is not made by or connected with them.</p>
+  </div>
+</footer>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>

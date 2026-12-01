@@ -14,3 +14,5 @@ apps/desktop/resources/ffmpeg/
 
 # Promo material (ad, tutorials): kept local, never committed
 marketing/
+# Website build output
+site/dist-preview/

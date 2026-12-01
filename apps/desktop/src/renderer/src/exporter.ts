@@ -375,10 +375,13 @@ async function exportWith(tl: Timeline, opts: ExportOptions, comp: Compositor, o
       if (inFlight.length > 2) await handOver();
     });
     while (inFlight.length) await handOver();
+    // A cancel after the last picture still counts: nothing is written until the file is finished.
+    signal.throwIfAborted();
     if (mix && audio) {
       onProgress({ fraction: 0.99, stage: 'Encoding audio' });
       await audio.add(mix);
     }
+    signal.throwIfAborted();
     onProgress({ fraction: 0.995, stage: 'Finishing file' });
     await output.finalize();
     await ace.closeFile(opts.path);
@@ -404,6 +407,7 @@ async function exportDeep(tl: Timeline, opts: ExportOptions, kind: 'hevc10' | 'p
       if (inFlight.length > 2) await handOver();
     });
     while (inFlight.length) await handOver();
+    signal.throwIfAborted();
     onProgress({ fraction: 0.995, stage: 'Finishing file' });
     await ace.encoderFinish(id);
     onProgress({ fraction: 1, stage: 'Done' });

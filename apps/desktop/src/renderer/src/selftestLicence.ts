@@ -61,6 +61,7 @@ export async function licenceCheck(api: EditorApi) {
   await until(() => !!$('.pro-window'), 5000);
   const listed = $('.pro-window')?.textContent ?? '';
   ok('exporting asks for Pro, listing what needs it', listed.includes('Exports bigger than 1080p') && listed.includes('Transitions') && listed.includes('Clip 2'), listed.slice(0, 200));
+  await sleep(600);
   await ace.capture('licence-needs-pro');
   click(byText('.pro-window button', 'Not now'));
   await until(() => !$('.pro-window'), 3000);
@@ -110,9 +111,9 @@ export async function licenceCheck(api: EditorApi) {
   // 5. Licence keys: a wrong one is refused; a real one (when the fixture exists) unlocks Pro.
   const bad = await ace.licenceActivate('ACE1-not-a-real-key.at-all');
   ok('a wrong key is refused with a plain message', !!bad.error && !bad.state, bad.error);
-  const keyFile = all.find((f) => f.endsWith('licence/selftest.key'));
-  if (keyFile) {
-    const key = new TextDecoder().decode(await ace.readAll(keyFile));
+  // (The fixture list holds only media, so the key is read from its known place.)
+  const key = await ace.readAll(`${(await ace.info()).fixtures}/licence/selftest.key`).then((d) => new TextDecoder().decode(d), () => null);
+  if (key) {
     const good = await ace.licenceActivate(key);
     ok('a real key unlocks Pro', good.state?.plan === 'pro' && !!good.state.name, good.state ?? good.error);
     s = await refreshLicence();

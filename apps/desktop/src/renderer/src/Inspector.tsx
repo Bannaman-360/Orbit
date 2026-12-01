@@ -22,6 +22,7 @@ import { GaugeLookPicker } from './GaugeLooks';
 import { LensMatchSection } from './LensMatch';
 import { TransitionTile } from './TransitionTiles';
 import { analysed, canAnalyse, motionFromPicture } from './flowStab';
+import { ProBadge } from './Pro';
 import { CurvesSection, FilmSection, NoiseSection, QualifierSection, WheelsSection, type GradingProps } from './Grading';
 import { fmtSpeed } from './SpeedLine';
 import { CurveEditor } from './CurveEditor';
@@ -468,7 +469,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
         </Section>
     ),
     'Smart reframe': media && (
-        <Section title="Smart reframe" badge={p.reframeJob ? `${Math.round(p.reframeJob.progress * 100)}%` : undefined}>
+        <Section title="Smart reframe" pro badge={p.reframeJob ? `${Math.round(p.reframeJob.progress * 100)}%` : undefined}>
           {p.reframeJob ? (
             <>
               <p className="hint">Finding where the action is… {Math.round(p.reframeJob.progress * 100)}%</p>
@@ -550,7 +551,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
               ) : (
                 <>
                   <p className="hint">{p.motionNote ?? 'This clip has no motion data from the camera. The shake can be worked out from the picture instead: it takes about as long as playing the clip, once.'}</p>
-                  <div className="row-buttons"><button className="primary" disabled={p.motionBusy} onClick={p.onPictureMotion}>{motionFromPicture(media) ? 'Work out this part too' : 'Stabilize from the picture'}</button></div>
+                  <div className="row-buttons"><button className="primary" disabled={p.motionBusy} onClick={p.onPictureMotion}>{motionFromPicture(media) ? 'Work out this part too' : 'Stabilize from the picture'} <ProBadge /></button></div>
                 </>
               )}
             </div>
@@ -725,7 +726,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
         </Section>
     ),
     'Glitch & tape': (
-        <Section title="Glitch & tape" badge={['vhs' as const, 'shake' as const, 'rgbSplit' as const].some((k) => look.fx[k] > 0) ? 'On' : undefined}>
+        <Section title="Glitch & tape" pro badge={['vhs' as const, 'shake' as const, 'rgbSplit' as const].some((k) => look.fx[k] > 0) ? 'On' : undefined}>
           {fxSlider('vhs', 'VHS', 'Old video tape: wobbling lines, smeared colour, scan lines and a rolling glitch.')}
           {fxSlider('rgbSplit', 'RGB split', 'Red and blue pulled apart sideways.')}
           {fxSlider('shake', 'Camera shake', 'Handheld shake added to the picture (zooms in a little so no edge shows).')}
@@ -746,7 +747,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
         </Section>
     ),
     'Smooth & sharp': media && (
-        <Section title="Smooth & sharp" badge={enhanceOn(clip.enhance) ? 'AI' : undefined}>
+        <Section title="Smooth & sharp" pro badge={enhanceOn(clip.enhance) ? 'AI' : undefined}>
           <EnhanceControls clip={clip} media={media} onClip={p.onClip} onRetry={p.onRetryCopy} />
         </Section>
     ),
@@ -857,7 +858,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
       </Section>
     ),
     'Sound tools': hasSound && !clip.audioDetached && (
-        <Section title="Sound tools" badge={clip.sound?.voice ? 'Talking' : isNeutralSound(clip.sound) ? undefined : 'On'}>
+        <Section title="Sound tools" pro badge={clip.sound?.voice ? 'Talking' : isNeutralSound(clip.sound) ? undefined : 'On'}>
           <SoundTools sound={clip.sound} onSound={(sound, key) => p.onClip({ sound }, key)} />
         </Section>
     ),
@@ -918,7 +919,7 @@ function MasksSection({ p, clip }: { p: InspectorProps; clip: TimelineClip }) {
   const win = m?.grade ?? NEUTRAL_WINDOW;
   const setWin = (patch: Partial<WindowGrade>, k: string) => m && change(m.id, (x) => ({ ...x, grade: { ...(x.grade ?? NEUTRAL_WINDOW), ...patch } }), `mask-win-${k}`);
   return (
-    <Section title="Masks" badge={masks.length ? String(masks.length) : undefined}>
+    <Section title="Masks" pro badge={masks.length ? String(masks.length) : undefined}>
       <div className="row-buttons">
         <button disabled={full} onClick={() => add('rect')} title="A rectangle in the middle of the picture: drag it on the preview">+ Rectangle</button>
         <button disabled={full} onClick={() => add('ellipse')} title="An ellipse in the middle of the picture: drag it on the preview">+ Ellipse</button>
@@ -1034,7 +1035,7 @@ function AudioPanel(p: InspectorProps & { audio: AudioClip }) {
           <p className="hint">Drag it on the timeline to move it, or drag its edges to trim. It stops where the video ends.</p>
         </Section>
         ), 'Sound tools': (
-        <Section title="Sound tools" badge={a.sound?.duck ? 'Ducking' : isNeutralSound(a.sound) ? undefined : 'On'}>
+        <Section title="Sound tools" pro badge={a.sound?.duck ? 'Ducking' : isNeutralSound(a.sound) ? undefined : 'On'}>
           <SoundTools sound={a.sound} music={!linked} hasVoiceClips={[...p.timeline.clips, ...p.timeline.connected, ...p.timeline.audio].some((c) => c.sound?.voice)} onSound={(sound, key) => p.onAudio({ sound }, key)} />
         </Section>
         ) }} />

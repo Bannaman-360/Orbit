@@ -3,6 +3,8 @@ import type { OrientationData } from '@ace/telemetry';
 import type { CardRecording, ImportEvent } from '../../main/card';
 import type { UpdateState } from '../../main/updater';
 import type { ModelState } from '../../main/models';
+import type { LicenceState } from '../../main/licence';
+export type { LicenceState };
 export type { ModelState };
 export type { UpdateState };
 
@@ -37,6 +39,17 @@ export interface AceApi {
   /** Looks for missing files in a folder the user picks (null: they cancelled). */
   relink(wanted: { path: string; size?: number }[], folder?: string): Promise<{ folder: string; matches: { from: string; to: string; how: string }[] } | null>;
   encoderAvailable(): Promise<{ hevc10?: string; prores?: string }>;
+  /** Pro licence, trial and the free plan's 1080p count. */
+  licenceState(): Promise<LicenceState>;
+  licenceActivate(key: string): Promise<{ state?: LicenceState; error?: string }>;
+  licenceRemove(): Promise<LicenceState>;
+  licenceStartTrial(): Promise<{ state?: LicenceState; error?: string }>;
+  /** A free 1080p export is starting: ok false when the month's are used up. */
+  licenceClaimHd(): Promise<{ ok: boolean; claim?: string; state: LicenceState }>;
+  licenceRefundHd(claim: string): Promise<LicenceState>;
+  licenceSpendHd(claim: string): Promise<void>;
+  licenceBuy(): Promise<void>;
+  licenceSelftestReset(): Promise<void>;
   encoderStart(o: { path: string; width: number; height: number; fps: number; kind: 'hevc10' | 'prores'; bitrate: number; layout: 'p010le' | 'p210le'; audio?: Uint8Array }): Promise<number>;
   encoderFrame(id: number, data: Uint8Array): Promise<void>;
   encoderFinish(id: number): Promise<void>;

@@ -157,6 +157,8 @@ export interface TimelineClip {
   denoise?: Denoise;
   /** One of our film looks, over the grade. */
   film?: FilmChoice;
+  /** Smart reframe set this clip's view (a Pro feature; see pro.ts). */
+  smartReframed?: boolean;
 }
 
 export interface AudioClip {

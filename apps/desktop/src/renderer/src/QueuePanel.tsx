@@ -5,6 +5,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { addClip, emptyTimeline, newClip } from '@ace/project';
 import { ace, baseName } from './api';
 import { EXPORT_PRESETS, presetSettings, userPresets } from './exportPresets';
+import { hasPro, refreshLicence } from './Pro';
 import { cancelJob, clearJobs, enqueue, moveJob, onQueue, pauseJob, queueJobs, resumeJob, type ExportJob } from './exportQueue';
 import { getMedia } from './media';
 import { LoudnessMeter } from './ExportDialog';
@@ -67,7 +68,7 @@ export function BatchDialog({ items, onClose, onQueued }: { items: { path: strin
   const [error, setError] = useState<string | null>(null);
   const toggle = (p: string) => setPicked((s) => { const n = new Set(s); if (n.has(p)) n.delete(p); else n.add(p); return n; });
   const go = async () => {
-    if (!folder) return;
+    if (!folder || !hasPro(await refreshLicence())) return;
     setBusy(true);
     setError(null);
     let n = 0;

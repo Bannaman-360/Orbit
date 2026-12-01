@@ -16,6 +16,7 @@ An Electron editor for GoPro and action-camera footage (Mac and Windows), meant 
   - `max2/` has the real rides, including `GS010004.360` (7.7 min, 6.7 GB, has GPS).
   - `synthetic/` has generated files; `synthetic/odd/` has broken and unusual ones.
 - `scripts/build-ffmpeg-mac.sh`: builds the bundled LGPL ffmpeg into `apps/desktop/resources/ffmpeg/`.
+- `docs/LICENSING.md`: what's free and what's Pro, licence keys and the free plan's count.
 - `docs/INSTALL.md` (install and build), `docs/BETA.md` (testers' guide), `CHANGELOG.md`.
 - `docs/ROADMAP.md`: the pro-features plan in five milestones (milestone 1 is released; milestone 2 is done in beta 8; milestone 3 is done in beta 10; milestone 4 is done in beta 11; milestone 5 is done on `features/m5-ai-tools`), with the user's decisions. Read it before starting milestone work.
 
@@ -43,6 +44,7 @@ Node comes from fnm. In a fresh shell run: `export PATH="$HOME/.local/share/fnm:
     - `keys` (keyframes: every control on the second keyframe leaves the first alone; speed, trims, ◆ clicks with a value box open)
     - `spectrum` (sound spectrum gauges: bands for known tones, clip sound vs music, five looks, preview vs export)
     - ride data and export: `gauges`, `airtime`, `export`, `tenbitexport`, `rider`
+    - `licence` (free plan and Pro: the export window's limits and Pro list, the 1080p count, watermark, trial, keys; runs on the free plan, the other modes run as Pro)
   - A full regression runs all of them and takes about 45 minutes. Timing checks (`gauges`, `scrubback`) can fail once when the machine is busy: rerun before treating it as a bug.
 - Installers: `pnpm --filter action-cam-editor dist:mac`. This builds Apple Silicon and Intel dmgs into `apps/desktop/release/`. Windows is built by `.github/workflows/installers.yml`.
 - Releasing: set the version in `apps/desktop/package.json`, give `CHANGELOG.md` a heading with it, then run Actions → Installers → Run workflow on main (Claude can start it with the GitHub tools): it tags main, builds Windows and publishes the release. Then, on the Mac: `git fetch origin --tags && git checkout v<version> && scripts/release-mac.sh` builds the Mac half, checks the app starts, and adds it to the release (GitHub's Mac machines often never start, so the Mac half is built locally). Each platform's installed apps update once their half is in the release (`src/main/updater.ts`).

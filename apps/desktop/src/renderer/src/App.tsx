@@ -10,7 +10,8 @@ import {
   type ClipTrack, type Easing, type GaugeDesign, type GaugeKind, type Grade, type Look, type Overlay, type Timeline, type TimelineClip, type Transition,
   TIMELINE_VERSION, toSrt, withCaptions, findClip, MAX_MASKS, frameToLayer, insidePolygon, layerToFrame, maskOutline, maskPoseAt, newMask, setMaskPose, type Mask, addTrack, applyLayout, cellTransform, LAYOUT_TEMPLATES, cleanXf, hitsLayer, stackAt, xfOf, layerLocated, moveConnected, newId, placeConnected, playLength, removeConnected, splitConnected, deleteSideConnected, trackFree, trackName, trimEmptyTracks, updateTrack, type Located, type ConnectedClip, type AudioClip, addMulticam, groupOf, switchAngle, flattenTimeline, storeSequence, sequenceTimeline, findSequence, sequenceIdOf, isCompound, makeCompound, breakApart, sourceDuration,
 } from '@ace/project';
-import { clipTrack, unwrapView, wrapView } from '@ace/project';
+import { clipTrack, isProGauge, isProTitle, unwrapView, wrapView } from '@ace/project';
+import { askPro, hasPro, needPro, ProWindow, useLicence, watermarkFor } from './Pro';
 import { ace, baseName, type FoundMedia, type ProjectMeta, type UpdateState } from './api';
 import { NameSheet, ProjectsPage, SaveFirstSheet } from './Projects';
 import { AudioPlayer } from './audioEngine';
@@ -119,6 +120,9 @@ function firstClipShape(prev: Timeline, next: Timeline): Timeline {
 }
 
 export function App() {
+  const freePlan = !hasPro(useLicence());
+  /** Free plan: "Pro" beside a Pro item in a menu. */
+  const proHint = (pro: boolean) => (freePlan && pro ? { hint: 'Pro' } : {});
   // --- Timeline state with undo -------------------------------------------------------------
   const [tl, setTl] = useState<Timeline>(emptyTimeline());
   const tlRef = useRef(tl);
@@ -763,7 +767,7 @@ export function App() {
         const c = findClip(tlRef.current, id), m = c && mediaNow(c.mediaPath);
         if (!c || !m || c.mediaPath.startsWith('seq:')) { done++; continue; }
         const r = await smartReframe(c, m, aspect, (f) => setReframeJob((j) => (j ? { ...j, progress: (done + f) / ids.length } : j)), abort.signal);
-        patches.set(id, r.patch);
+        patches.set(id, { ...r.patch, smartReframed: true });
         notes.push(noteOf(r));
         if (single) setReframeNote({ clipId: id, text: noteOf(r) });
         done++;
@@ -1839,7 +1843,7 @@ export function App() {
     if (!path) return;
     setBusy('Saving frame…');
     try {
-      await grabFrame(tlRef.current, player.time, res.layers, path);
+      await grabFrame(tlRef.current, player.time, res.layers, path, undefined, watermarkFor());
     } catch (e) {
       setError(`Frame grab: ${e}`);
     } finally {
@@ -2279,6 +2283,7 @@ export function App() {
         'sep',
         { label: 'Keyboard shortcuts', hint: comboLabel(comboOf('shortcuts', shortcuts)), onClick: () => setShortcutsOpen(true) },
         { label: 'Check for updates…', onClick: run.checkUpdates! },
+        { label: freePlan ? 'Get Pro…' : 'Pro licence…', onClick: () => void askPro({ why: 'account' }) },
       ],
     },
     import: cmdItem('import', 'Import', 'import'),
@@ -2292,8 +2297,8 @@ export function App() {
     undo: cmdItem('undo', 'Undo', 'undo', { disabled: !hist.current.past.length }),
     redo: cmdItem('redo', 'Redo', 'redo', { disabled: !hist.current.future.length }),
     text: cmdItem('text', 'Text', 'text', { locked: noClips }),
-    titles: { label: 'Titles', icon: 'text', title: 'Add a motion title: lower thirds, title cards, end cards, location tags', locked: noClips, menu: TITLE_CATEGORIES.flatMap(([cat, name], i) => [...(i ? ['sep' as const] : []), { label: `${name}:`, disabled: true, onClick: () => {} }, ...TITLE_TEMPLATES.filter((t) => t.category === cat).map((t) => ({ label: t.name, onClick: () => addTitle(t.id) }))]) },
-    gauges: { label: 'Gauges', icon: 'gauge', title: 'Add a telemetry gauge', locked: noClips, menu: [...GAUGES.map(([k, label]) => ({ label, onClick: () => addGauge(k) })), 'sep' as const, { label: 'A matching set of gauges:', disabled: true, onClick: () => {} }, ...GAUGE_DESIGNS.map((d) => ({ label: `${d.name} set`, onClick: () => addGaugeSet(d.id) }))] },
+    titles: { label: 'Titles', icon: 'text', title: 'Add a motion title: lower thirds, title cards, end cards, location tags', locked: noClips, menu: TITLE_CATEGORIES.flatMap(([cat, name], i) => [...(i ? ['sep' as const] : []), { label: `${name}:`, disabled: true, onClick: () => {} }, ...TITLE_TEMPLATES.filter((t) => t.category === cat).map((t) => ({ label: t.name, ...proHint(isProTitle(t.id)), onClick: () => addTitle(t.id) }))]) },
+    gauges: { label: 'Gauges', icon: 'gauge', title: 'Add a telemetry gauge', locked: noClips, menu: [...GAUGES.map(([k, label]) => ({ label, ...proHint(isProGauge(k, 'classic')), onClick: () => addGauge(k) })), 'sep' as const, { label: 'A matching set of gauges:', disabled: true, onClick: () => {} }, ...GAUGE_DESIGNS.map((d) => ({ label: `${d.name} set`, ...proHint(isProGauge('speed', d.id)), onClick: () => addGaugeSet(d.id) }))] },
     track: cmdItem('track', 'Track', 'track', { locked: noClips ?? (trackJob ? 'A subject is being tracked. Wait for it to finish, or press Stop.' : undefined), on: trackPick }),
     status: { label: 'Messages', control: status, wide: true },
     frame: {
@@ -2321,10 +2326,10 @@ export function App() {
       label: 'AI tools', icon: 'sparkle', title: 'Smart reframe, auto subtitles, smooth slow motion and sharper pictures', locked: noClips ?? (reframeJob ? 'Smart reframe is running. Wait for it to finish, or press Stop.' : undefined),
       menu: [
         { label: 'Smart reframe the whole edit:', disabled: true, onClick: () => {} },
-        ...FRAMINGS.filter((f) => f.aspect < 1.5).map((f) => ({ label: `For ${f.label}${f.label === '9:16' ? ' (Reels, TikTok, Shorts)' : f.label === '4:5' ? ' (feed posts)' : ''}`, onClick: () => void runSmartReframe(allClipIds(), f.label) })),
-        { label: `Again for ${tl.framing} (keeps the frame shape)`, onClick: () => void runSmartReframe(allClipIds()) },
+        ...FRAMINGS.filter((f) => f.aspect < 1.5).map((f) => ({ label: `For ${f.label}${f.label === '9:16' ? ' (Reels, TikTok, Shorts)' : f.label === '4:5' ? ' (feed posts)' : ''}`, ...proHint(true), onClick: () => void runSmartReframe(allClipIds(), f.label) })),
+        { label: `Again for ${tl.framing} (keeps the frame shape)`, ...proHint(true), onClick: () => void runSmartReframe(allClipIds()) },
         'sep' as const,
-        { label: 'Auto subtitles…', onClick: () => setSubtitlesOpen(true) },
+        { label: 'Auto subtitles…', ...proHint(true), onClick: () => setSubtitlesOpen(true) },
         { label: 'Save subtitles as .srt…', disabled: !tl.overlays.some((o) => o.caption), onClick: () => void saveSrt() },
         'sep' as const,
         { label: 'AI models on this computer…', onClick: () => setModelsOpen(true) },
@@ -2701,7 +2706,7 @@ export function App() {
       </div>
   );
   const panels: Record<string, PanelDef> = {
-    media: { title: 'Media', icon: 'media', render: () => <MediaBin level={level} items={bin} folders={bins} onFolders={setBins} onItem={(path, patch) => setBin((b) => b.map((x) => (x.path === path ? { ...x, ...patch } : x)))} onRelink={() => void relinkMissing()} onProxiesCleared={() => { forgetProxies(); ensureProxies(binMedia()); }} onAiCopiesCleared={clearAiCopies} onImport={importDialog} onBatchExport={() => setBatchOpen(true)} onAdd={(p) => addToTimeline(p)} onConnect={(p) => connectToTrack(p)} onSource={openSource} onRemove={(p) => setBin((b) => b.filter((x) => x.path !== p))} /> },
+    media: { title: 'Media', icon: 'media', render: () => <MediaBin level={level} items={bin} folders={bins} onFolders={setBins} onItem={(path, patch) => setBin((b) => b.map((x) => (x.path === path ? { ...x, ...patch } : x)))} onRelink={() => void relinkMissing()} onProxiesCleared={() => { forgetProxies(); ensureProxies(binMedia()); }} onAiCopiesCleared={clearAiCopies} onImport={importDialog} onBatchExport={() => void needPro('queue', 'Batch export').then((ok) => ok && setBatchOpen(true))} onAdd={(p) => addToTimeline(p)} onConnect={(p) => connectToTrack(p)} onSource={openSource} onRemove={(p) => setBin((b) => b.filter((x) => x.path !== p))} /> },
     viewer: { title: 'Preview', icon: 'viewer', bare: true, keep: true, render: viewerPanel },
     timeline: { title: 'Timeline', icon: 'timeline', bare: true, render: timelinePanel },
     ...Object.fromEntries((['reframe', 'stabilize', 'color', 'effects', 'clip'] as const).map((id) => [id, { title: PANELS[id], icon: id, render: () => <InspectorPanel {...inspector} panel={id} /> }])),
@@ -2757,9 +2762,9 @@ export function App() {
                       ]
                     : []),
                   ...(ctxClip.multicam ? (groupOf(tl, ctxClip)?.angles ?? []).map((a, k) => ({ label: `Switch angle to ${k + 1}: ${baseName(a.path)}`, checked: ctxClip.multicam!.angle === k, onClick: () => { const n = switchAngle(tlRef.current, ctxClip.id, k); if (n === tlRef.current && ctxClip.multicam!.angle !== k) setNotice(`Angle ${k + 1} isn’t recording for all of this clip.`); else commit(n); } })) : []),
-                  { label: 'Make compound clip', onClick: () => compoundOf(ctxIndex, ctxIndex) },
-                  { label: 'Make compound clip with the next clip', disabled: ctxIndex >= tl.clips.length - 1, onClick: () => compoundOf(ctxIndex, ctxIndex + 1) },
-                  { label: 'Make compound clip from here to the end', disabled: ctxIndex >= tl.clips.length - 1, onClick: () => compoundOf(ctxIndex, tl.clips.length - 1) },
+                  { label: 'Make compound clip', ...proHint(true), onClick: () => compoundOf(ctxIndex, ctxIndex) },
+                  { label: 'Make compound clip with the next clip', ...proHint(true), disabled: ctxIndex >= tl.clips.length - 1, onClick: () => compoundOf(ctxIndex, ctxIndex + 1) },
+                  { label: 'Make compound clip from here to the end', ...proHint(true), disabled: ctxIndex >= tl.clips.length - 1, onClick: () => compoundOf(ctxIndex, tl.clips.length - 1) },
                   'sep',
                   { label: 'Delete clip', hint: '⌫', onClick: () => { commit(removeClipRipple(tlRef.current, ctxClip.id)); setSel(null); } },
                 ]
@@ -2854,6 +2859,7 @@ export function App() {
       {cardOpen && <ImportWindow onClose={() => setCardOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}
       {reportOpen && <ReportProblem onClose={() => setReportOpen(false)} />}
+      <ProWindow />
       {projectsOpen && <ProjectsPage current={projectPath} onOpen={(p) => void openProjectAt(p)} onNew={() => void newProject()} onOpenOther={() => void openProject()} onMoved={projectMoved} onClose={() => setProjectsOpen(false)} />}
       {saveFirst && <SaveFirstSheet initial={defaultProjectName()} onSave={(name) => saveFirst.resolve({ kind: 'save', name })} onDiscard={() => saveFirst.resolve({ kind: 'discard' })} onCancel={() => saveFirst.resolve({ kind: 'cancel' })} />}
       {naming && <NameSheet title="Save project" action="Save" initial={defaultProjectName()} onCancel={() => setNaming(false)} onSave={(n) => void saveNamed(n)} />}

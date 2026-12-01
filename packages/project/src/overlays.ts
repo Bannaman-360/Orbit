@@ -17,7 +17,9 @@ export type OverlayBackground = 'none' | 'shadow' | 'box' | 'glow';
 /** Gauge looks; which ones apply depends on the gauge (see GAUGE_STYLES). */
 export type GaugeStyle = 'digital' | 'dial' | 'needle' | 'bar' | 'graph' | 'square' | 'round' | 'bars' | 'mirror' | 'radial' | 'wave' | 'leds';
 /** A gauge's design: its shapes, type and colours (see GAUGE_DESIGNS). */
-export type GaugeDesign = 'classic' | 'minimal' | 'sport' | 'neon' | 'carbon' | 'lcd' | 'cockpit' | 'arc' | 'ring' | 'tape' | 'badge' | 'moto';
+export type GaugeDesign = 'classic' | 'minimal' | 'sport' | 'neon' | 'carbon' | 'cockpit' | 'arc' | 'tape' | 'moto';
+/** Designs that were taken out, and the one a saved gauge in them now gets. */
+export const RETIRED_DESIGNS: Record<string, GaugeDesign> = { lcd: 'sport', badge: 'sport', ring: 'arc' };
 
 export interface Overlay {
   id: string;
@@ -213,12 +215,9 @@ export const GAUGE_DESIGNS: GaugeDesignInfo[] = [
   { id: 'sport', name: 'Sport', styles: ['digital', 'bar'], patch: { color: '#ffffff', accent: '#ffd400', bgColor: '#111111', bgOpacity: 0.85, font: 'condensed', bold: true, italic: true, background: 'box' } },
   { id: 'neon', name: 'Neon', styles: ['digital', 'dial', 'needle', 'bar', 'graph', 'square', 'round', 'bars', 'mirror', 'radial', 'wave', 'leds'], kinds: [...WITH_VALUE, 'map', 'spectrum', 'timer', 'clock'], patch: { color: '#e9fdff', accent: '#ff2bd6', bgColor: '#05000f', bgOpacity: 0.35, font: 'rounded', bold: true, italic: false, background: 'glow' } },
   { id: 'carbon', name: 'Carbon', styles: ['digital', 'dial', 'needle', 'bar', 'graph', 'square', 'round', 'bars', 'mirror', 'radial', 'wave', 'leds'], kinds: [...WITH_VALUE, 'map', 'spectrum', 'timer', 'clock'], patch: { color: '#f2f2f2', accent: '#e10600', bgColor: '#16181b', bgOpacity: 0.92, font: 'futura', bold: true, italic: false, background: 'box' } },
-  { id: 'lcd', name: 'Retro LCD', styles: ['digital'], patch: { color: '#1d2a12', accent: '#1d2a12', bgColor: '#a8c27a', bgOpacity: 0.95, font: 'mono', bold: true, italic: false, background: 'box' } },
   { id: 'cockpit', name: 'Cockpit', styles: ['needle'], kinds: ['speed', 'gforce', 'altitude', 'airtime', 'jumpdist', 'sound'], patch: { color: '#ffffff', accent: '#ff9f0a', bgColor: '#0a0a0a', bgOpacity: 1, font: 'sans', bold: true, italic: false, background: 'box' } },
   { id: 'arc', name: 'Arc', styles: ['dial'], kinds: WITH_VALUE, patch: { color: '#ffffff', accent: '#30d158', bgColor: '#000000', bgOpacity: 0.35, font: 'rounded', bold: true, italic: false, background: 'shadow' } },
-  { id: 'ring', name: 'Ring', styles: ['dial'], kinds: WITH_VALUE, patch: { color: '#ffffff', accent: '#0a84ff', bgColor: '#000000', bgOpacity: 0.4, font: 'sans', bold: true, italic: false, background: 'shadow' } },
   { id: 'tape', name: 'Tape', styles: ['digital'], kinds: ['speed', 'gforce', 'altitude'], patch: { color: '#ffffff', accent: '#ffd60a', bgColor: '#000000', bgOpacity: 0.5, font: 'condensed', bold: true, italic: false, background: 'box' } },
-  { id: 'badge', name: 'Badge', styles: ['digital'], patch: { color: '#ffffff', accent: '#ff375f', bgColor: '#1c1c1e', bgOpacity: 0.8, font: 'rounded', bold: true, italic: false, background: 'box' } },
   { id: 'moto', name: 'Moto', styles: ['needle'], kinds: ['speed', 'gforce'], patch: { color: '#ffffff', accent: '#ff3b30', bgColor: '#000000', bgOpacity: 0.55, font: 'heavy', bold: true, italic: true, background: 'shadow' } },
 ];
 /** The looks a gauge can take: every design × drawing type that suits it. */
@@ -259,7 +258,7 @@ export function gaugeSet(design: GaugeDesign, startUs: number, endUs: number): O
   return place.map(([kind, at, prefer]) => {
     const o = { ...newGaugeOverlay(kind, startUs, endUs), ...designFor(kind, design, prefer), ...at };
     // Wide designs get a smaller size so the set still fits.
-    if (o.design === 'tape' || o.design === 'badge' || o.design === 'sport' || o.design === 'lcd') o.size *= kind === 'speed' ? 0.55 : 0.85;
+    if (o.design === 'tape' || o.design === 'sport') o.size *= kind === 'speed' ? 0.55 : 0.85;
     if (kind === 'speed' && (o.style === 'digital' || o.style === 'bar')) o.size = Math.min(o.size, 0.12);
     // Round gauges are as wide as they are high: bigger, to read as easily as the numbers.
     const round = o.style === 'dial' || o.style === 'needle';
@@ -348,6 +347,9 @@ export function fixOverlay(o: Partial<Overlay>): Overlay {
   if (out.title !== undefined && !titleTemplate(out.title)) delete out.title;
   if (out.subtitle !== undefined && typeof out.subtitle !== 'string') delete out.subtitle;
   if (out.path !== undefined) { const p = cleanTextPath(out.path); if (p) out.path = p; else delete out.path; }
+  // A gauge in a design that was taken out moves to the nearest one, in that design's colours.
+  const moved = out.design && RETIRED_DESIGNS[out.design];
+  if (moved && out.kind !== 'text') return { ...out, ...designFor(out.kind, moved, out.style), x: out.x, y: out.y, size: out.size };
   return out;
 }
 

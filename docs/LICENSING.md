@@ -49,3 +49,10 @@ Free users get a 7-day Pro trial, once per computer. The free starter sets and l
   `fixtures/licence/selftest.key` (made with the script), the mode also checks a real key.
 - **Buying**: `BUY_URL` in `apps/desktop/src/main/licence.ts`. Empty until the shop is open, so
   the Get Pro button stays hidden and only the trial and key entry show.
+
+## Photos inside the app
+
+The Carbon and Cockpit gauges draw two photos from Unsplash (carbon fibre weave, brushed steel),
+used under the Unsplash License, which allows commercial use without credit. Their sources,
+photographers and the changes made are in
+`apps/desktop/src/renderer/src/assets/gauges/CREDITS.md`.

@@ -5,6 +5,7 @@ import { ace } from './api';
 import { getMedia } from './media';
 import { TelemetrySeries } from '@ace/telemetry';
 import { drawOverlays, gaugeReading } from './overlayRender';
+import { gaugeAssetsReady, TEX } from './gaugeTextures';
 import { prepareSoundLevels, soundLevelsInfo } from './soundLevels';
 import type { EditorApi } from './selftest';
 import { sleep } from './sleep';
@@ -122,6 +123,8 @@ export async function gaugesCheck(api: EditorApi) {
 
 /** Every look of every gauge, drawn on a backdrop: a contact sheet, a check each one draws, and its cost. */
 async function designSheet(ok: (n: string, pass: boolean, info?: unknown) => void, out: Record<string, unknown>) {
+  await gaugeAssetsReady();
+  ok('the gauge textures load', !!TEX.carbon && !!TEX.brushed);
   const all = await ace.listFixtures();
   const m = await getMedia(all.find((f) => f.endsWith('GS010115.360'))!);
   const gps = Array.from({ length: 241 }, (_, i) => {

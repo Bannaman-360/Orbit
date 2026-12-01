@@ -95,13 +95,17 @@ export async function licenceCheck(api: EditorApi) {
   ok('free exports carry the watermark in the bottom-right corner only', corner.corner > 6 && corner.rest < 3, corner);
 
   // 4. A cancelled export gives its count back; once used up, the queue refuses.
-  const id2 = enqueue('licence-cancel.mp4', one, { ...base, path: await ace.selftestOut('licence-cancel.mp4'), watermark: watermarkFor(), claimHd: true });
-  await until(() => queueJobs().find((j) => j.id === id2)?.status === 'running', 30_000);
-  await sleep(150);
+  // (Eight seconds long, cancelled once its pictures are being made: a one-second export can finish before the cancel.)
+  let eight: Timeline = emptyTimeline();
+  for (let i = 0; i < 8; i++) eight = addClip(eight, clip(), i);
+  const id2 = enqueue('licence-cancel.mp4', eight, { ...base, path: await ace.selftestOut('licence-cancel.mp4'), watermark: watermarkFor(), claimHd: true });
+  const job2 = () => queueJobs().find((j) => j.id === id2);
+  await until(() => /^Rendering/.test(job2()?.progress?.stage ?? '') || !['waiting', 'running'].includes(job2()?.status ?? ''), 60_000);
   cancelJob(id2);
-  await until(() => queueJobs().find((j) => j.id === id2)?.status === 'cancelled', 30_000);
+  await until(() => ['done', 'failed', 'cancelled'].includes(job2()?.status ?? ''), 30_000);
   s = await refreshLicence();
-  ok('a cancelled export gives its 1080p export back', s.hdUsed === 1, s.hdUsed);
+  const cancelled = job2()?.status;
+  ok('a cancelled export gives its 1080p export back', cancelled === 'cancelled' && s.hdUsed === 1, { status: cancelled, hdUsed: s.hdUsed });
   await ace.licenceClaimHd(); await ace.licenceClaimHd();
   const id3 = enqueue('licence-refused.mp4', one, { ...base, path: await ace.selftestOut('licence-refused.mp4'), watermark: watermarkFor(), claimHd: true });
   await until(() => ['done', 'failed', 'cancelled'].includes(queueJobs().find((j) => j.id === id3)?.status ?? ''), 30_000);

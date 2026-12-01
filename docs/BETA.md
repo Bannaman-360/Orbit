@@ -29,6 +29,18 @@ From 0.1.0-beta.3 on, the app updates itself: when a new version is out it downl
 first). On a Mac, keep the app in the Applications folder so it can replace itself. The portable
 Windows version can't, so it shows a **Download** link instead.
 
+### Your Pro key
+
+The app has a free plan and Pro. As a tester you get a free Pro key, which unlocks everything and
+removes the watermark. To enter it:
+
+1. Open the app and click the **☰** menu (top left), then **Get Pro…**.
+2. Paste your whole key, from `ACE1-` to the end, into the box and click **Activate**.
+3. The window now says **You have Pro**, with the name on your key.
+
+The key works offline and stays entered through updates. To move it to another computer, choose
+**☰ ▸ Pro licence… ▸ Remove licence** first, then enter it there.
+
 ### Worth trying
 
 1. Drag a few videos (or a whole folder from your card) onto the window.

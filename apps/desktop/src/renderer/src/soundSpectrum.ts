@@ -72,7 +72,7 @@ export function loadSpectrum(path: string, music: boolean, nearUs = 0): Promise<
       const blocks = blocked ? Math.ceil(sound.seconds / sound.blockS) : 1;
       const near = Math.round(nearUs / SPECTRUM_STEP_US);
       for (const i of fromHere(blocks, blocked ? Math.floor(nearUs / 1e6 / sound.blockS) : 0)) {
-        const buf = await sound.fetch(i);
+        const buf = await (sound.peek ? sound.peek(i) : sound.fetch(i));
         if (!buf) continue;
         const sr = buf.sampleRate, start = blocked ? i * sound.blockS : 0;
         const l = buf.getChannelData(0), r = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;

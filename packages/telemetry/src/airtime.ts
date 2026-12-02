@@ -38,9 +38,11 @@ const KNOCK_MS = 150;
 const KNOCK_JOIN = 5 / 3;
 /** Every jump ends in a landing: a reading that never comes back above this wasn't in the air. */
 const MIN_LANDING_G = 1.3;
-/** Touchdown is looked for this long after the reading comes back up through the threshold: a
- *  reading that stays under ground level for longer is rolling down a steep landing, not flying. */
-const TOUCHDOWN_US = 300_000;
+/** Touchdown is looked for this long after the reading comes back up through the threshold. Reaching
+ *  for the landing can hold the reading at 0.4–0.9 G for a third of a second before the wheels touch
+ *  (GS010004 at 1:12.2 and 6:03.1, GS010119 at 0:21.6); a reading that stays under 1 G for longer
+ *  than this isn't followed by a landing, and the jump keeps its first end. */
+const TOUCHDOWN_US = 1_000_000;
 /** Back on the ground only once the reading is this much above the threshold (no chatter). */
 const HYSTERESIS = 0.15;
 /** Longer than this isn't a jump (a camera dropped or thrown). */
@@ -148,26 +150,38 @@ export function findJumps(t: ArrayLike<number>, g: ArrayLike<number>, s: Partial
     found.sort((a, b) => a.s - b.s);
   }
   // Touching down: the reading coming back up through the threshold is often still in the air.
-  // Reaching for the landing (legs and arms pushing the bike down) lifts the reading to 0.5–0.9 G
-  // for a moment before the wheels touch, so the jump ends where the reading is back at ground
-  // level, as long as that comes soon after and nothing in between dips back towards falling.
+  // Reaching for the landing (legs and arms pushing the bike down) lifts the reading to 0.4–0.9 G,
+  // and it can wobble back down, before the wheels touch. Only the ground pushes the reading back
+  // above 1 G, so the jump ends where it first gets there.
   const touchdown = (x: { e: number; ei: number }) => {
     let k = x.ei - 1;
     while (k > 0 && t[k - 1]! >= x.e) k--;
     for (; k < n && t[k]! - x.e <= TOUCHDOWN_US; k++) {
       if (v[k]! >= STILL_IN_AIR_G) return k > 0 && v[k - 1]! < STILL_IN_AIR_G ? Math.max(x.e, cross(k, STILL_IN_AIR_G)) : Math.max(x.e, t[k]!);
-      if (t[k]! > x.e && v[k]! < below) break;
     }
     return x.e;
   };
-  const out: Jump[] = [];
+  // A dip that starts before the reading is back above 1 G is the same jump.
+  const whole: { s: number; e: number; ei: number; land: number }[] = [];
   for (const x of found) {
-    const e = touchdown(x);
+    const last = whole[whole.length - 1];
+    if (last && x.s < last.land) { last.e = x.e; last.ei = x.ei; last.land = Math.max(last.land, touchdown(x)); }
+    else whole.push({ ...x, land: touchdown(x) });
+  }
+  const out: Jump[] = [];
+  for (const x of whole) {
+    const e = x.land;
+    if ((e - x.s) / 1000 > MAX_MS) continue;
     const airMs = (e - x.s) / 1000;
+    // A landing comes within 0.4 s of the reading first coming back up through the threshold. A
+    // dip that only drifts back above 1 G later, with no hit, is the bike bouncing back after a
+    // hard landing (GS010118 at 0:23.8), not a jump.
+    let hit = 0;
+    for (let k = x.ei; k < n && t[k]! - x.e < 400_000; k++) hit = Math.max(hit, g[k]!);
+    if (hit < minLandingG) continue;
     // Hardest moment within 0.4 s of touching down.
     let peak = 0;
     for (let k = x.ei; k < n && t[k]! - e < 400_000; k++) peak = Math.max(peak, g[k]!);
-    if (peak < minLandingG) continue;
     out.push({ startUs: Math.round(x.s), endUs: Math.round(e), airMs: Math.round(airMs), landingG: Math.round(peak * 10) / 10 });
   }
   return out;

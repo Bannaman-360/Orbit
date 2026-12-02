@@ -110,6 +110,11 @@ export async function finishCheck(api: EditorApi) {
     const lift = await grab(tlOf({ look: { ...look, wheels: { ...NEUTRAL_WHEELS, lift: { x: 0, y: 0, master: 0.6 } } } }), 'wheels-lift');
     const dark = (p: Pic) => { const v: number[] = []; for (let i = 0; i < p.d.length; i += 4) v.push(p.d[i + 1]!); v.sort((a, b) => a - b); return v[Math.floor(v.length * 0.03)]!; };
     ok('lift raises the blacks', dark(lift) - dark(plain) > 15, { before: dark(plain), after: dark(lift) });
+    // Hiding one wheel's change (clip.off 'wheels.gain') leaves the others applied.
+    const both = { ...warm, lift: { x: 0, y: 0, master: 0.6 } };
+    const hid = await grab(tlOf({ look: { ...look, wheels: both }, off: ['wheels.gain'] }), 'wheels-gain-hidden');
+    const near = (a: Pic, b: Pic) => mean(a).every((v, i) => Math.abs(v - mean(b)[i]!) < 2);
+    ok('hiding one wheel leaves only the other wheels', near(hid, lift) && Math.abs(dark(hid) - dark(lift)) < 4, { hidden: mean(hid).map(Math.round), liftOnly: mean(lift).map(Math.round) });
   }
 
   // --- Curves -------------------------------------------------------------------------------------
@@ -395,6 +400,18 @@ export async function finishCheck(api: EditorApi) {
     }
     const w = api.getTimeline().clips[0]!.look.wheels;
     ok('dragging a wheel pushes its colour', !!w && w.gain.y > 0.2 && Math.abs(w.gain.x) < 0.1, w?.gain);
+    // The eye next to the changed wheel hides just that change, and shows it again.
+    const eye = () => document.querySelector<HTMLButtonElement>('[data-wheel="gain"] .wheel-eye');
+    const noEye = !document.querySelector('[data-wheel="lift"] .wheel-eye');
+    eye()?.click();
+    await sleep(250);
+    const hidden = api.getTimeline().clips[0]!.off ?? [];
+    const dimmed = !!document.querySelector('[data-wheel="gain"].is-off');
+    eye()?.click();
+    await sleep(250);
+    const shown = api.getTimeline().clips[0]!.off ?? [];
+    ok('the eye on a changed wheel hides and shows just its change', !!eye() && noEye && hidden.includes('wheels.gain') && dimmed && !shown.includes('wheels.gain') && !!api.getTimeline().clips[0]!.look.wheels?.gain.y,
+      { eye: !!eye(), noEye, hidden, dimmed, shown });
     const chip = $$('.film-chip').find((b) => /Slide film/.test(b.textContent ?? ''));
     chip?.click();
     await sleep(300);

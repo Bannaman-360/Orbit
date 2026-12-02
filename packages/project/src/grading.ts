@@ -64,6 +64,19 @@ export function applyWheels(rgb: [number, number, number], u: WheelUniforms): [n
   }) as [number, number, number];
 }
 
+/**
+ * The wheels as shown, with the ones switched off to compare (clip.off 'wheels.lift'…) put back
+ * to neutral; undefined when nothing is left.
+ */
+export function wheelsWithOff(w: Wheels | undefined, off: { has(k: string): boolean } | readonly string[] | undefined): Wheels | undefined {
+  if (!w || !off) return w;
+  const has = (k: string) => (Array.isArray(off) ? (off as readonly string[]).includes(k) : (off as { has(k: string): boolean }).has(k));
+  if (has('wheels')) return undefined;
+  let out = w;
+  for (const k of Object.keys(NEUTRAL_WHEELS) as WheelName[]) if (has(`wheels.${k}`)) out = { ...out, [k]: NEUTRAL_WHEEL };
+  return wheelsNeutral(out) ? undefined : out;
+}
+
 export function mixWheels(a: Wheels | undefined, b: Wheels | undefined, f: number): Wheels | undefined {
   if (!a && !b) return undefined;
   const A = a ?? NEUTRAL_WHEELS, B = b ?? NEUTRAL_WHEELS;
@@ -461,4 +474,4 @@ export function cleanFilm(raw: unknown): FilmChoice | undefined {
 }
 
 /** Clip-level grading switched off to compare (clip.off keys). */
-export type GradingOffKey = 'wheels' | 'curves' | 'qualifier' | 'denoise' | 'film';
+export type GradingOffKey = 'wheels' | `wheels.${WheelName}` | 'curves' | 'qualifier' | 'denoise' | 'film';

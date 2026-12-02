@@ -19,6 +19,9 @@
 - Speedometers have a tapered needle with a metal centre cap; dials glow and show a dot at the reading; bars are filled in the accent colour with a gloss line; gauge names are quieter and spaced out; and the shadow behind numbers is stronger, so they read better on bright skies and snow.
 - Retro LCD, Ring and Badge are gone. Gauges you made in them now use Sport (Retro LCD and Badge) or Arc (Ring), in the same place and size.
 
+**Beginner level**
+- The Beginner setup now has the frame shape picker (16:9, 9:16, 1:1 and the rest) in the window toolbar. If you already use Beginner, it's added once; take it off in Customize if you don't want it.
+
 ## 0.1.0-beta.24
 
 **Jumps**

@@ -37,6 +37,11 @@ describe('colour wheels', () => {
     expect(m.wheels!.gain.y).toBeCloseTo(0.2);
     expect(mixWheels(undefined, undefined, 0.3)).toBeUndefined();
     expect(withOff(a, ['wheels']).wheels).toBeUndefined();
+    // One wheel switched off: only that wheel goes back to neutral.
+    const b = { ...DEFAULT_LOOK, wheels: { ...NEUTRAL_WHEELS, gain: { x: 0, y: 0.4, master: 0.2 }, lift: { x: 0.1, y: 0, master: 0 } } };
+    expect(withOff(b, ['wheels.gain']).wheels).toEqual({ ...NEUTRAL_WHEELS, lift: { x: 0.1, y: 0, master: 0 } });
+    expect(withOff(b, ['wheels.gain', 'wheels.lift']).wheels).toBeUndefined();
+    expect(withOff(a, ['wheels.lift']).wheels).toEqual(a.wheels);
     expect(cleanWheels({ lift: { x: 3, y: 4, master: 9 } })!.lift).toEqual({ x: 0.6, y: 0.8, master: 1 });
     expect(cleanWheels({})).toBeUndefined();
   });

@@ -77,6 +77,8 @@ export interface Sound {
   blockS: number;
   ready(i: number): AudioBuffer | null | undefined;
   fetch(i: number): Promise<AudioBuffer | null>;
+  /** A block for reading once (a whole file's spectrum): not kept, so it doesn't push out what playback keeps. */
+  peek?(i: number): Promise<AudioBuffer | null>;
 }
 
 const media = new Map<string, Promise<Media>>();
@@ -322,6 +324,8 @@ const BLOCK_S = 20;
 export const BLOCK_PAD_S = 0.03;
 /** Decoded blocks kept per clip. */
 const KEEP_BLOCKS = 10;
+/** For checks: how many blocks of clip sound have been decoded. */
+export const soundStats = { decodes: 0 };
 
 class ClipSound implements Sound {
   readonly blockS = BLOCK_S;
@@ -352,7 +356,13 @@ class ClipSound implements Sound {
     }
     return p;
   }
+  peek(i: number): Promise<AudioBuffer | null> {
+    const b = this.blocks.get(i);
+    if (b !== undefined) return Promise.resolve(b);
+    return this.loading.get(i) ?? this.decode(i).catch(() => null);
+  }
   private async decode(i: number): Promise<AudioBuffer | null> {
+    soundStats.decodes++;
     const pcm = await decodeAudioRange(this.reader, this.track, i * BLOCK_S * 1e6, Math.min(this.seconds, (i + 1) * BLOCK_S + BLOCK_PAD_S) * 1e6);
     if (!pcm?.channels[0]?.length) return null;
     const [l, r] = toStereo(pcm);

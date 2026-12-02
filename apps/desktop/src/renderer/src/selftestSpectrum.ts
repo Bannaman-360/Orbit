@@ -6,11 +6,11 @@ import { addClip, emptyTimeline, GAUGE_STYLES, newAudioClip, newClip, newGaugeOv
 import { ace } from './api';
 import { framesAt } from './calib';
 import { grabFrame } from './exporter';
-import { getMedia, getMusic } from './media';
-import { drawGaugePreview, overlayBox } from './overlayRender';
+import { getMedia, getMusic, soundStats } from './media';
+import { drawGaugePreview, drawOverlays, overlayBox } from './overlayRender';
 import type { EditorApi } from './selftest';
 import { loadSpectrum, spectrumColumns, spectrumSource } from './soundSpectrum';
-import { bandEdges, barsAt } from './spectrum';
+import { BANDS, bandEdges, barsAt, SPECTRUM_STEP_US } from './spectrum';
 import type { LayerFrame } from './timelinePlayer';
 import { sleep } from './sleep';
 
@@ -126,5 +126,123 @@ export async function spectrumCheck(api: EditorApi) {
   const exported = await readPicture(png, eb, { w: 160, h: 50 });
   const d = diff(shown, exported);
   ok('the preview and the export draw the same bars', d < 10, +d.toFixed(2));
+  // A real ride: smooth bars, and playback as smooth as without the gauge.
+  const ride = await spectrumPlay(api);
+  if (ride.fails.length === 1 && /no ride footage/.test(ride.fails[0]!)) out['ride'] = 'skipped (no ride footage)';
+  else { fails.push(...ride.fails.map((n) => `ride: ${n}`)); out['ride'] = { ...ride, 'columns 120-124 s (base64)': undefined }; }
+  return { fails, ...out };
+}
+
+/**
+ * A real ride with a spectrum gauge: playback with and without it (frame times, main-thread long
+ * tasks, sound blocks decoded), how much the bars move from one picture to the next, and how long
+ * drawing the gauge takes. Fails when the bars shake or playback is slower with the gauge.
+ */
+export async function spectrumPlay(api: EditorApi): Promise<{ fails: string[] } & Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  const fails: string[] = [];
+  const all = await ace.listFixtures();
+  const ride = all.find((f) => f.endsWith('max2/GS010004.360')) ?? all.find((f) => /max2[\\/].*\.360$/.test(f));
+  const ok = (n: string, pass: boolean, info: unknown = undefined) => { out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; if (!pass) fails.push(n); };
+  if (!ride) return { fails: ['no ride footage (fixtures/max2)'] };
+  const m = await getMedia(ride);
+  out.ride = `${ride.split(/[\\/]/).pop()} ${Math.round(m.durationUs / S)} s, sound: ${m.info.audioTracks[0]?.codec} ${m.info.audioTracks[0]?.channels} ch`;
+  const base: Timeline = addClip(emptyTimeline(), newClip(ride, m.durationUs, m.is360));
+  const withSp: Timeline = { ...base, overlays: [{ ...newGaugeOverlay('spectrum', 0, m.durationUs), id: 'sp' }] };
+
+  const play = async (name: string, tl: Timeline, atS: number) => {
+    api.setTimeline(tl);
+    await sleep(800);
+    api.player.seek(atS * S);
+    for (let i = 0; i < 6; i++) await Promise.race([api.nextRender(), sleep(1500)]);
+    await sleep(1500);
+    const long: number[] = [];
+    let obs: PerformanceObserver | null = null;
+    try { obs = new PerformanceObserver((l) => { for (const e of l.getEntries()) long.push(e.duration); }); obs.observe({ entryTypes: ['longtask'] }); } catch { /* not supported */ }
+    const d0 = soundStats.decodes, s0 = api.player.stalls;
+    api.player.play();
+    await sleep(300);
+    const times: number[] = [];
+    let last = performance.now(), go = true;
+    const tick = (n: number) => { times.push(n - last); last = n; if (go) requestAnimationFrame(tick); };
+    requestAnimationFrame((n) => { last = n; requestAnimationFrame(tick); });
+    const t0 = performance.now(), p0 = api.player.time;
+    await sleep(6000);
+    go = false;
+    const wall = performance.now() - t0, adv = (api.player.time - p0) / 1000;
+    api.player.pause();
+    obs?.disconnect();
+    times.sort((a, b) => a - b);
+    out[name] = {
+      fps: +((times.length * 1000) / wall).toFixed(1), p95ms: +(times[Math.floor(times.length * 0.95)] ?? 0).toFixed(1), worstMs: +(times[times.length - 1] ?? 0).toFixed(1),
+      slowFrames: times.filter((x) => x > 25).length, speed: +(adv / wall).toFixed(3), stalls: api.player.stalls - s0,
+      longTasks: long.length, longTaskMs: Math.round(long.reduce((a, b) => a + b, 0)), worstTaskMs: Math.round(Math.max(0, ...long)), soundBlocksDecoded: soundStats.decodes - d0,
+    };
+  };
+  await play('without a spectrum', base, 120);
+  // The gauge's sound hasn't been read yet: it is read while this plays.
+  await play('spectrum, first play', withSp, 200);
+  const t0 = performance.now();
+  const cols = await loadSpectrum(ride, false);
+  out['rest of the sound read in (ms)'] = Math.round(performance.now() - t0);
+  await play('spectrum, sound read', withSp, 300);
+  await play('without a spectrum again', base, 360);
+  type Run = { speed: number; slowFrames: number };
+  const plain = out['without a spectrum'] as Run, plain2 = out['without a spectrum again'] as Run;
+  for (const name of ['spectrum, first play', 'spectrum, sound read']) {
+    const r = out[name] as Run;
+    ok(`${name}: plays in real time, as smoothly as without one`, r.speed > 0.95 && r.slowFrames <= Math.max(plain.slowFrames, plain2.slowFrames) + 12, { speed: r.speed, slowFrames: r.slowFrames, without: [plain.slowFrames, plain2.slowFrames] });
+  }
+
+  // How much the bars move from one 60 fps picture to the next on real sound.
+  if (cols) {
+    const steps: number[] = [];
+    // A shake: a bar (or cap) that was falling goes up again on the next picture.
+    let jumpy = 0, n = 0, sum = 0, full = 0, shakes = 0, capShakes = 0, prev = barsAt(cols, 120 * S);
+    const fell = new Float32Array(BANDS), capFell = new Float32Array(BANDS);
+    for (let t = 120 * S + 16_667; t < 180 * S; t += 16_667) {
+      const now = barsAt(cols, t);
+      let worst = 0;
+      for (let k = 0; k < BANDS; k++) {
+        const d = now.bars[k]! - prev.bars[k]!, dp = now.peaks[k]! - prev.peaks[k]!;
+        steps.push(Math.abs(d)); worst = Math.max(worst, Math.abs(d)); sum += now.bars[k]!; if (now.bars[k]! > 0.97) full++;
+        if (d > 0.003 && fell[k]! < -0.003) shakes++;
+        if (dp > 0.003 && capFell[k]! < -0.003) capShakes++;
+        fell[k] = d; capFell[k] = dp;
+      }
+      if (worst > 0.1) jumpy++;
+      n++;
+      prev = now;
+    }
+    steps.sort((a, b) => a - b);
+    const perS = (x: number) => +(x / BANDS / 60).toFixed(2);
+    out['bars on the ride, 60 fps'] = { meanStep: +(steps.reduce((a, b) => a + b, 0) / steps.length).toFixed(4), p99Step: +steps[Math.floor(steps.length * 0.99)]!.toFixed(3), framesWithAJump: +(jumpy / n).toFixed(3), meanLevel: +(sum / n / BANDS).toFixed(3), shareFull: +(full / n / BANDS).toFixed(3) };
+    // (Before the fix every falling bar went back up 20 times a second.)
+    ok('on the ride, falling bars don’t shake', perS(shakes) < 6, { perBandPerSecond: perS(shakes) });
+    ok('on the ride, falling peak caps don’t shake', perS(capShakes) < 2, { perBandPerSecond: perS(capShakes) });
+    // 4 s of the raw columns (for looking at elsewhere).
+    const a = Math.round((120 * S) / SPECTRUM_STEP_US), b = a + 160;
+    out['columns 120-124 s (base64)'] = btoa(String.fromCharCode(...cols.data.subarray(a * BANDS, b * BANDS)));
+    // 30 pictures in a row, as the preview shows them.
+    const W = 1920, H = 1080, tl: Timeline = { ...withSp, overlays: [{ ...withSp.overlays[0]!, size: 0.3, y: 0.5 }] };
+    const ob = overlayBox(tl.overlays[0]!, W, H);
+    const c = new OffscreenCanvas(W, H), x = c.getContext('2d')!;
+    const sheet = new OffscreenCanvas(Math.round(ob.w / 2) * 6, Math.round(ob.h / 2) * 5), sx = sheet.getContext('2d')!;
+    sx.fillStyle = '#3a3a3a'; sx.fillRect(0, 0, sheet.width, sheet.height);
+    for (let f = 0; f < 30; f++) {
+      x.clearRect(0, 0, W, H);
+      drawOverlays(x, W, H, tl, 150 * S + f * 16_667);
+      sx.drawImage(c, ob.x, ob.y, ob.w, ob.h, (f % 6) * Math.round(ob.w / 2), Math.floor(f / 6) * Math.round(ob.h / 2), Math.round(ob.w / 2), Math.round(ob.h / 2));
+    }
+    await ace.writeFile(await ace.selftestOut('spectrum-ride-frames.png'), new Uint8Array(await (await sheet.convertToBlob({ type: 'image/png' })).arrayBuffer()));
+    // Drawing time, at the preview's and at 4K's size.
+    for (const [w, h] of [[1920, 1080], [3840, 2160]] as const) {
+      const cv = new OffscreenCanvas(w, h), cx = cv.getContext('2d')!;
+      const s1 = performance.now();
+      for (let i = 0; i < 120; i++) { cx.clearRect(0, 0, w, h); drawOverlays(cx, w, h, withSp, 150 * S + i * 16_667); }
+      cx.getImageData(0, 0, 1, 1);
+      out[`drawing it at ${h}p (ms a picture)`] = +((performance.now() - s1) / 120).toFixed(2);
+    }
+  } else fails.push('the ride’s sound couldn’t be read');
   return { fails, ...out };
 }

@@ -95,16 +95,18 @@ export function barsAt(c: Columns | null, mediaUs: number): { bars: Float32Array
   // Each column eased with its neighbours (±50 ms), so one loud or quiet instant doesn't make the
   // bars flicker from one picture to the next. Steady sounds keep their level.
   const val = (j: number, b: number) => (j >= 0 && j < c.steps ? (raw(j - 2, b) + 2 * raw(j - 1, b) + 3 * raw(j, b) + 2 * raw(j + 1, b) + raw(j + 2, b)) / 9 : 0);
-  const look = Math.ceil(1 / (FALL_PER_S * dt));
-  const peakLook = Math.ceil((PEAK_HOLD_S + 1 / PEAK_FALL_PER_S) / dt);
+  const look = Math.ceil(1 / (FALL_PER_S * dt)) + 1;
+  const peakLook = Math.ceil((PEAK_HOLD_S + 1 / PEAK_FALL_PER_S) / dt) + 1;
   for (let b = 0; b < BANDS; b++) {
     const now = val(i, b) * (1 - f) + val(i + 1, b) * f;
+    // Column i - k is (k + f) steps old. (Counting it as k + 1 - f steps old, as before, made
+    // falling bars and caps climb back up within each 25 ms and drop at the next: they shook.)
     let v = now;
-    for (let k = 1; k <= look; k++) v = Math.max(v, val(i - k + 1, b) - (k - f) * dt * FALL_PER_S);
+    for (let k = 0; k < look; k++) v = Math.max(v, val(i - k, b) - (k + f) * dt * FALL_PER_S);
     let p = v;
-    for (let k = 1; k <= peakLook; k++) {
-      const age = (k - f) * dt;
-      p = Math.max(p, val(i - k + 1, b) - Math.max(0, age - PEAK_HOLD_S) * PEAK_FALL_PER_S);
+    for (let k = 0; k < peakLook; k++) {
+      const age = (k + f) * dt;
+      p = Math.max(p, val(i - k, b) - Math.max(0, age - PEAK_HOLD_S) * PEAK_FALL_PER_S);
     }
     bars[b] = v;
     peaks[b] = p;

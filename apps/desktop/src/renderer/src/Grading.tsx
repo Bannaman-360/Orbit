@@ -3,13 +3,14 @@
 
 import { useRef, useState } from 'react';
 import {
-  CURVE_NAMES, DEFAULT_QUALIFIER, FILM_LOOKS, isProFilmLook, NEUTRAL_CURVES, NEUTRAL_WHEEL, NEUTRAL_WHEELS, QUALIFIER_PRESETS, WHEEL_NAMES, curveNeutral, curvesNeutral, filmCube, hueAt,
+  CURVE_NAMES, DEFAULT_QUALIFIER, FILM_LOOKS, MAX_QUALIFIERS, isProFilmLook, NEUTRAL_CURVES, NEUTRAL_WHEEL, NEUTRAL_WHEELS, QUALIFIER_PRESETS, WHEEL_NAMES, curveNeutral, curvesNeutral, filmCube, hueAt,
   isHueCurve, isToneCurve, puckRgb, setCurvePoint, toneAt, wheelsNeutral,
   type CurvePoints, type Denoise, type GradeCurveName, type GradeCurves, type Look, type OffKey, type Qualifier, type TimelineClip, type Wheel, type WheelName, type Wheels,
 } from '@ace/project';
 import { ace } from './api';
 import { ProBadge } from './Pro';
 import { gradeView } from './gradeView';
+import { Icon } from './ui/Icon';
 import { Section, Slider, type Units } from './ui';
 
 const PCT: Units = { to: (v) => v * 100, from: (n) => n / 100, digits: 0 };
@@ -35,7 +36,7 @@ function puckColor(w: Wheel): string {
   return `rgb(${p.join(',')})`;
 }
 
-function WheelPad({ name, label, sub, wheel, onChange, onDone }: { name: string; label: string; sub: string; wheel: Wheel; onChange: (w: Wheel) => void; onDone: () => void }) {
+function WheelPad({ name, label, sub, wheel, toggle, onChange, onDone }: { name: string; label: string; sub: string; wheel: Wheel; toggle?: Toggle; onChange: (w: Wheel) => void; onDone: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const drag = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -55,8 +56,16 @@ function WheelPad({ name, label, sub, wheel, onChange, onDone }: { name: string;
     window.addEventListener('pointerup', up);
   };
   return (
-    <div className="wheel" data-wheel={name}>
-      <div className="wheel-title"><b>{label}</b><span className="muted">{sub}</span></div>
+    <div className={`wheel${toggle && !toggle.on ? ' is-off' : ''}`} data-wheel={name}>
+      <div className="wheel-title">
+        <b>{label}</b><span className="muted">{sub}</span>
+        {toggle && (
+          <button
+            className="wheel-eye" aria-pressed={!toggle.on} aria-label={toggle.on ? `Hide the ${label.toLowerCase()} change` : `Show the ${label.toLowerCase()} change`}
+            title={toggle.on ? `Hide this wheel’s change to compare (it’s kept)` : 'Show this wheel’s change again'} onClick={toggle.onToggle}
+          ><Icon name={toggle.on ? 'eye' : 'eyeoff'} size={13} /></button>
+        )}
+      </div>
       <div ref={ref} className="wheel-disc" role="slider" aria-label={`${label} colour`} aria-valuetext={`${Math.round(Math.hypot(wheel.x, wheel.y) * 100)}%`} title="Drag to push the colour (Shift for fine steps) · double-click to centre" onPointerDown={drag} onDoubleClick={() => { onChange({ ...wheel, x: 0, y: 0 }); onDone(); }}>
         <span className="wheel-puck" style={{ left: `${50 + wheel.x * 50}%`, top: `${50 - wheel.y * 50}%`, background: puckColor(wheel) }} />
       </div>
@@ -76,10 +85,15 @@ export function WheelsSection({ look, keyed, onLook, sw }: GradingProps) {
   return (
     <Section title="Color wheels" pro badge={on ? (t.on ? 'On' : 'Off') : undefined} actions={on ? <button className="link" onClick={() => onLook({ wheels: undefined }, 'wheels-reset')}>Reset</button> : undefined}>
       <div className={`wheels${t.on ? '' : ' is-off'}`}>
-        {WHEEL_NAMES.map(([k, label, sub]) => <WheelPad key={k} name={k} label={label} sub={sub} wheel={w[k] ?? NEUTRAL_WHEEL} onChange={set(k)} onDone={() => {}} />)}
+        {WHEEL_NAMES.map(([k, label, sub]) => {
+          // Each changed wheel gets an eye to hide and show just its change.
+          const wt = sw(`wheels.${k}`);
+          const changed = !wheelsNeutral({ ...NEUTRAL_WHEELS, [k]: w[k] ?? NEUTRAL_WHEEL });
+          return <WheelPad key={k} name={k} label={label} sub={sub} wheel={w[k] ?? NEUTRAL_WHEEL} toggle={changed || !wt.on ? wt : undefined} onChange={set(k)} onDone={() => {}} />;
+        })}
       </div>
       {on && <label className="check"><input type="checkbox" checked={t.on} onChange={t.onToggle} /> Use the wheels (off: compare without them)</label>}
-      <p className="hint">{keyed ? 'Keyframed: changes go into the keyframe at the playhead.' : 'Drag a wheel’s dot towards a colour to tint that part of the picture; the slider under it makes it brighter or darker.'}</p>
+      <p className="hint">{keyed ? 'Keyframed: changes go into the keyframe at the playhead.' : 'Drag a wheel’s dot towards a colour to tint that part of the picture; the slider under it makes it brighter or darker. The eye next to a changed wheel hides its change, to compare.'}</p>
     </Section>
   );
 }
@@ -162,38 +176,75 @@ export function CurvesSection({ clip, onClip, sw }: GradingProps) {
 // --- Qualifier ------------------------------------------------------------------------------------
 
 export function QualifierSection({ clip, onClip }: GradingProps) {
-  const q = clip.qualifier;
+  const list = clip.qualifiers ?? [];
+  const [picked, setPicked] = useState(gradeView.matteClip === clip.id ? gradeView.matteIndex : 0);
+  const [adding, setAdding] = useState(false);
   const [matte, setMatte] = useState(gradeView.matteClip === clip.id);
-  const set = (patch: Partial<Qualifier>, key: string) => onClip({ qualifier: { ...(q ?? DEFAULT_QUALIFIER), ...patch } }, key);
-  const showMatte = (on: boolean) => { gradeView.matteClip = on ? clip.id : null; setMatte(on); };
+  const sel = Math.max(0, Math.min(picked, list.length - 1));
+  const q: Qualifier | undefined = list[sel];
+  const save = (next: Qualifier[], key: string) => onClip({ qualifiers: next.length ? next : undefined }, key);
+  const set = (patch: Partial<Qualifier>, key: string) => save(list.map((x, i) => (i === sel ? { ...x, ...patch } : x)), `${key}-${sel}`);
+  const showMatte = (on: boolean, i = sel) => { gradeView.matteClip = on ? clip.id : null; gradeView.matteIndex = i; setMatte(on); };
+  const pick = (i: number) => { setPicked(i); setAdding(false); if (matte) showMatte(true, i); };
+  const add = (name: string, v: Partial<Qualifier>) => {
+    const next = [...list, { ...DEFAULT_QUALIFIER, ...v, name }].slice(0, MAX_QUALIFIERS);
+    save(next, 'q-add');
+    pick(next.length - 1);
+  };
+  const remove = () => {
+    const next = list.filter((_, i) => i !== sel);
+    showMatte(false, 0);
+    setPicked(Math.max(0, sel - 1));
+    save(next, 'q-remove');
+  };
+  const on = list.filter((x) => !x.off).length;
   const hueBg = `linear-gradient(90deg, ${Array.from({ length: 7 }, (_, i) => `hsl(${i * 60} 85% 55%)`).join(', ')})`;
+  const starters = <div className="chips">{QUALIFIER_PRESETS.map(([n, v]) => <button key={n} onClick={() => add(n, v)}>{n}</button>)}</div>;
   return (
-    <Section title="Qualifier" pro badge={q ? (q.off ? 'Off' : 'On') : undefined} actions={q ? <button className="link" onClick={() => { showMatte(false); onClip({ qualifier: undefined }, 'q-remove'); }}>Remove</button> : undefined}>
+    <Section title="Qualifier" pro badge={list.length ? (on ? (list.length > 1 ? `${on} on` : 'On') : 'Off') : undefined} actions={q ? <button className="link" onClick={remove}>Remove</button> : undefined}>
       {!q ? (
         <>
           <p className="hint">Changes only one range of colours, like making the sky bluer or the grass greener. Start from one:</p>
-          <div className="chips">{QUALIFIER_PRESETS.map(([n, v]) => <button key={n} onClick={() => onClip({ qualifier: { ...DEFAULT_QUALIFIER, ...v } }, `q-${n}`)}>{n}</button>)}</div>
+          {starters}
         </>
       ) : (
         <>
-          <div className="chips">{QUALIFIER_PRESETS.map(([n, v]) => <button key={n} onClick={() => set(v, `q-${n}`)}>{n}</button>)}</div>
-          <div className="hue-bar" style={{ background: hueBg }} aria-hidden>
-            <span style={{ left: `${(q.hue / 360) * 100}%`, width: `${(Math.min(180, q.hueWidth) / 180) * 100}%` }} />
+          <div className="seg qual-tabs" role="group" aria-label="Qualifiers">
+            {list.map((x, i) => (
+              <button key={i} className={`${i === sel && !adding ? 'on' : ''}${x.off ? ' muted' : ''}`} aria-pressed={i === sel && !adding} title={x.off ? 'Switched off' : undefined} onClick={() => pick(i)}>
+                {x.name ?? `Qualifier ${i + 1}`}
+              </button>
+            ))}
+            {list.length < MAX_QUALIFIERS && <button className={adding ? 'on' : ''} aria-pressed={adding} title="Pick another range of colours, with its own change" onClick={() => setAdding(!adding)}>+ Add</button>}
           </div>
-          <Slider label="Hue" value={q.hue} min={0} max={360} step={1} reset={DEFAULT_QUALIFIER.hue} units={DEG} format={(v) => `${Math.round(v)}°`} onChange={(v) => set({ hue: v }, 'q-hue')} />
-          <Slider label="Hue range" value={q.hueWidth} min={1} max={180} step={1} reset={DEFAULT_QUALIFIER.hueWidth} units={DEG} format={(v) => (v >= 180 ? 'All' : `±${Math.round(v)}°`)} onChange={(v) => set({ hueWidth: v }, 'q-hw')} />
-          <Slider label="Least saturation" value={q.sat[0]} min={0} max={1} reset={DEFAULT_QUALIFIER.sat[0]} units={PCT} format={pct} onChange={(v) => set({ sat: [Math.min(v, q.sat[1]), q.sat[1]] }, 'q-s0')} />
-          <Slider label="Most saturation" value={q.sat[1]} min={0} max={1} reset={1} units={PCT} format={pct} onChange={(v) => set({ sat: [q.sat[0], Math.max(v, q.sat[0])] }, 'q-s1')} />
-          <Slider label="Darkest" value={q.lum[0]} min={0} max={1} reset={DEFAULT_QUALIFIER.lum[0]} units={PCT} format={pct} onChange={(v) => set({ lum: [Math.min(v, q.lum[1]), q.lum[1]] }, 'q-l0')} />
-          <Slider label="Brightest" value={q.lum[1]} min={0} max={1} reset={1} units={PCT} format={pct} onChange={(v) => set({ lum: [q.lum[0], Math.max(v, q.lum[0])] }, 'q-l1')} />
-          <Slider label="Soft edge" value={q.soft} min={0} max={1} reset={DEFAULT_QUALIFIER.soft} units={PCT} format={pct} onChange={(v) => set({ soft: v }, 'q-soft')} />
-          <label className="check"><input type="checkbox" checked={q.invert} onChange={(e) => set({ invert: e.target.checked }, 'q-inv')} /> Change everything else instead</label>
-          <label className="check" title="Shows what is picked in white, the rest in black (only here, never in the export)"><input type="checkbox" checked={matte} onChange={(e) => showMatte(e.target.checked)} /> Show what is picked</label>
-          <h4 className="sub-head">Change</h4>
-          <Slider label="Exposure" value={q.exposure} min={-3} max={3} reset={0} units={{ digits: 2 }} format={(v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`} onChange={(v) => set({ exposure: v }, 'q-exp')} />
-          <Slider label="Saturation" value={q.saturation} min={-1} max={1} reset={0} units={PCT} format={signed} onChange={(v) => set({ saturation: v }, 'q-sat')} />
-          <Slider label="Hue shift" value={q.hueShift} min={-180} max={180} step={1} reset={0} units={DEG} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)}°`} onChange={(v) => set({ hueShift: v }, 'q-hs')} />
-          <label className="check"><input type="checkbox" checked={!q.off} onChange={(e) => set({ off: e.target.checked ? undefined : true }, 'q-off')} /> Use the qualifier</label>
+          {adding ? (
+            <>
+              <p className="hint">Another range of colours, changed on its own (like the dirt as well as the greenery). Start from one:</p>
+              {starters}
+            </>
+          ) : (
+            <>
+              <div className="chips">{QUALIFIER_PRESETS.map(([n, v]) => <button key={n} onClick={() => set({ ...v, name: n }, `q-${n}`)}>{n}</button>)}</div>
+              <div className="hue-bar" style={{ background: hueBg }} aria-hidden>
+                <span style={{ left: `${(q.hue / 360) * 100}%`, width: `${(Math.min(180, q.hueWidth) / 180) * 100}%` }} />
+              </div>
+              <Slider label="Hue" value={q.hue} min={0} max={360} step={1} reset={DEFAULT_QUALIFIER.hue} units={DEG} format={(v) => `${Math.round(v)}°`} onChange={(v) => set({ hue: v }, 'q-hue')} />
+              <Slider label="Hue range" value={q.hueWidth} min={1} max={180} step={1} reset={DEFAULT_QUALIFIER.hueWidth} units={DEG} format={(v) => (v >= 180 ? 'All' : `±${Math.round(v)}°`)} onChange={(v) => set({ hueWidth: v }, 'q-hw')} />
+              <Slider label="Least saturation" value={q.sat[0]} min={0} max={1} reset={DEFAULT_QUALIFIER.sat[0]} units={PCT} format={pct} onChange={(v) => set({ sat: [Math.min(v, q.sat[1]), q.sat[1]] }, 'q-s0')} />
+              <Slider label="Most saturation" value={q.sat[1]} min={0} max={1} reset={1} units={PCT} format={pct} onChange={(v) => set({ sat: [q.sat[0], Math.max(v, q.sat[0])] }, 'q-s1')} />
+              <Slider label="Darkest" value={q.lum[0]} min={0} max={1} reset={DEFAULT_QUALIFIER.lum[0]} units={PCT} format={pct} onChange={(v) => set({ lum: [Math.min(v, q.lum[1]), q.lum[1]] }, 'q-l0')} />
+              <Slider label="Brightest" value={q.lum[1]} min={0} max={1} reset={1} units={PCT} format={pct} onChange={(v) => set({ lum: [q.lum[0], Math.max(v, q.lum[0])] }, 'q-l1')} />
+              <Slider label="Soft edge" value={q.soft} min={0} max={1} reset={DEFAULT_QUALIFIER.soft} units={PCT} format={pct} onChange={(v) => set({ soft: v }, 'q-soft')} />
+              <label className="check"><input type="checkbox" checked={q.invert} onChange={(e) => set({ invert: e.target.checked }, 'q-inv')} /> Change everything else instead</label>
+              <label className="check" title="Shows what this qualifier picks in white, the rest in black (only here, never in the export)"><input type="checkbox" checked={matte} disabled={!!q.off} onChange={(e) => showMatte(e.target.checked)} /> Show what is picked</label>
+              <h4 className="sub-head">Change</h4>
+              <Slider label="Exposure" value={q.exposure} min={-3} max={3} reset={0} units={{ digits: 2 }} format={(v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`} onChange={(v) => set({ exposure: v }, 'q-exp')} />
+              <Slider label="Saturation" value={q.saturation} min={-1} max={1} reset={0} units={PCT} format={signed} onChange={(v) => set({ saturation: v }, 'q-sat')} />
+              <Slider label="Hue shift" value={q.hueShift} min={-180} max={180} step={1} reset={0} units={DEG} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v)}°`} onChange={(v) => set({ hueShift: v }, 'q-hs')} />
+              <label className="check"><input type="checkbox" checked={!q.off} onChange={(e) => set({ off: e.target.checked ? undefined : true }, 'q-off')} /> Use this qualifier</label>
+              {list.length > 1 && <p className="hint">Each qualifier picks from the picture before any of them changes it, so they don't change each other's pick.</p>}
+            </>
+          )}
         </>
       )}
     </Section>

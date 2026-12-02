@@ -29,10 +29,10 @@ struct Finish {
   gamma : vec4f,    // exponent
   gain : vec4f,     // multiplier
   offs : vec4f,     // added to everything
-  q0 : vec4f,       // qualifier: hue (turns), half width (turns), soft, invert
-  q1 : vec4f,       // saturation low, high; luma low, high
-  q2 : vec4f,       // exposure, saturation, hue turn (turns), show the matte
-  pro : vec4f,      // x: wheels on, y: curves (1 tone, 2 colour, 3 both), z: qualifier on, w: film look strength
+  // Qualifiers, three per qualifier (up to 4): [hue (turns), half width (turns), soft, invert],
+  // [saturation low, high; luma low, high], [exposure, saturation, hue turn (turns), show the matte]
+  qual : array<vec4f, 12>,
+  pro : vec4f,      // x: wheels on, y: curves (1 tone, 2 colour, 3 both), z: how many qualifiers, w: film look strength
   nr : vec4f,       // spatial, temporal strength, frames to look back over, film LUT size
   fx2 : vec4f,      // halation, VHS, shake, RGB split
   fx3 : vec4f,      // bloom
@@ -235,25 +235,28 @@ fn curves(cIn : vec3f) -> vec3f {
   }
   return c;
 }
-// The HSL qualifier: what it picks (0–1).
-fn matte(c : vec3f) -> f32 {
+// An HSL qualifier (number i): what it picks (0–1).
+fn matte(c : vec3f, i : u32) -> f32 {
+  let q0 = f.qual[i * 3u];
+  let q1 = f.qual[i * 3u + 1u];
   let hsv = rgbToHsv(clamp(c, vec3f(0.0), vec3f(1.0)));
   let l = luma(clamp(c, vec3f(0.0), vec3f(1.0)));
-  let sw = max(f.q0.z, 0.001);
-  let dh = abs(fract(hsv.x - f.q0.x + 0.5) - 0.5);
-  let mh = select(1.0 - smoothstep(f.q0.y, f.q0.y + sw * 0.12, dh), 1.0, f.q0.y >= 0.5);
-  let ms = smoothstep(f.q1.x - sw * 0.15, f.q1.x, hsv.y) * (1.0 - smoothstep(f.q1.y, f.q1.y + sw * 0.15, hsv.y));
-  let ml = smoothstep(f.q1.z - sw * 0.15, f.q1.z, l) * (1.0 - smoothstep(f.q1.w, f.q1.w + sw * 0.15, l));
+  let sw = max(q0.z, 0.001);
+  let dh = abs(fract(hsv.x - q0.x + 0.5) - 0.5);
+  let mh = select(1.0 - smoothstep(q0.y, q0.y + sw * 0.12, dh), 1.0, q0.y >= 0.5);
+  let ms = smoothstep(q1.x - sw * 0.15, q1.x, hsv.y) * (1.0 - smoothstep(q1.y, q1.y + sw * 0.15, hsv.y));
+  let ml = smoothstep(q1.z - sw * 0.15, q1.z, l) * (1.0 - smoothstep(q1.w, q1.w + sw * 0.15, l));
   let m = mh * ms * ml;
-  return select(m, 1.0 - m, f.q0.w > 0.5);
+  return select(m, 1.0 - m, q0.w > 0.5);
 }
-fn qualify(c : vec3f, m : f32) -> vec3f {
-  var x = c * exp2(f.q2.x / 2.2);
+fn qualify(c : vec3f, m : f32, i : u32) -> vec3f {
+  let q2 = f.qual[i * 3u + 2u];
+  var x = c * exp2(q2.x / 2.2);
   var hsv = rgbToHsv(clamp(x, vec3f(0.0), vec3f(1.0)));
-  hsv.x = fract(hsv.x + f.q2.z + 1.0);
+  hsv.x = fract(hsv.x + q2.z + 1.0);
   let l = luma(x);
   let turned = hsvToRgb(hsv);
-  x = mix(vec3f(l), turned + vec3f(l - luma(turned)), 1.0 + f.q2.y);
+  x = mix(vec3f(l), turned + vec3f(l - luma(turned)), 1.0 + q2.y);
   return mix(c, x, m);
 }
 fn applyFilm(c : vec3f) -> vec3f {
@@ -467,8 +470,17 @@ fn applyLut(c : vec3f) -> vec3f {
   /*PRO*/
   if (f.pro.x > 0.5) { c = wheels(c); }
   if (f.pro.y > 0.5) { c = curves(c); }
-  var qm = 0.0;
-  if (f.pro.z > 0.5) { qm = matte(c); c = qualify(c, qm); }
+  var qm = -1.0;
+  if (f.pro.z > 0.5) {
+    // Each qualifier picks from the colour before any of them, so they don't change each other's pick.
+    let src = c;
+    let nq = u32(f.pro.z + 0.5);
+    for (var i = 0u; i < nq; i++) {
+      let m = matte(src, i);
+      c = qualify(c, m, i);
+      if (f.qual[i * 3u + 2u].w > 0.5) { qm = m; }
+    }
+  }
   /*ENDPRO*/
   /*MASKS*/
   if (masked) {
@@ -561,7 +573,7 @@ fn applyLut(c : vec3f) -> vec3f {
 
   /*PRO*/
   // Showing what the qualifier picks (preview only).
-  if (f.q2.w > 0.5) { c = vec3f(qm); }
+  if (qm >= 0.0) { c = vec3f(qm); }
   /*ENDPRO*/
 
   // Cinematic bars.

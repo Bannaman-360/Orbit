@@ -342,7 +342,25 @@ export async function aiCheck(api: EditorApi) {
     const small = { ...clip0, inUs: 3 * S, outUs: 3.2 * S, enhance: { upscale: 2 as const } };
     const t3 = performance.now();
     let src: Awaited<ReturnType<typeof copyFor>> | null = null;
-    try { src = await copyFor(small); } catch (e) { ok('sharper pictures are made', false, String(e)); }
+    // While it's made, AI progress shows it: a line in the status bar, and the panel with a row for it.
+    api.setTimeline(addClip(emptyTimeline(), small));
+    const making = copyFor(small);
+    let line = '', row = '', finished = false;
+    making.then(() => { finished = true; }, () => { finished = true; });
+    for (let i = 0; i < 300 && !(line && row) && !finished; i++) {
+      await sleep(100);
+      const st = document.querySelector<HTMLElement>('.ai-status');
+      if (st?.textContent?.includes('Sharper picture')) {
+        line = st.textContent;
+        if (!document.querySelector('.ai-progress')) [...st.querySelectorAll('button')].find((b) => b.textContent === 'Show')?.click();
+      }
+      row = document.querySelector('.ai-progress [data-ai-job="making"]')?.textContent ?? '';
+    }
+    ok('AI progress: the status bar says a sharper picture is being made, with %', /Sharper picture \(2×\): .+ \d+%/.test(line), line);
+    ok('AI progress: the panel lists it as being made', row.includes('Making') && row.includes('Sharper picture'), row);
+    if (row) await ace.capture('ai-progress-panel');
+    document.querySelector<HTMLElement>('.ai-progress [aria-label="Close"]')?.click();
+    try { src = await making; } catch (e) { ok('sharper pictures are made', false, String(e)); }
     if (src) {
       const t = src.tracks[0]!;
       out['upscaling took (s per picture)'] = +((performance.now() - t3) / 1000 / Math.max(1, lastBuild.made)).toFixed(2);

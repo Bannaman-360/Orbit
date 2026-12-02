@@ -3,7 +3,7 @@
 // for Pro (CapCut's desktop model). This file only answers "what in this edit is Pro"; the app
 // shows the badges and asks at export.
 
-import { curvesNeutral, denoiseOn, wheelsNeutral } from './grading';
+import { curvesNeutral, denoiseOn, wheelsNeutral, wheelsWithOff } from './grading';
 import { enhanceOn } from './enhance';
 import type { Effects, Look } from './look';
 import type { GaugeDesign, GaugeKind, Overlay } from './overlays';
@@ -75,7 +75,7 @@ export interface ProScanContext {
 const soundOn = (s: SoundFx | undefined) => !!s && (s.low !== 0 || s.mid !== 0 || s.high !== 0 || s.lowCut > 0 || s.comp !== 'off' || s.wind > 0 || (s.duck ?? 0) > 0);
 
 function lookUses(l: Look, off: Set<string>, add: (f: ProFeature, detail?: string) => void) {
-  if (!off.has('wheels') && !wheelsNeutral(l.wheels)) add('wheels');
+  if (!wheelsNeutral(wheelsWithOff(l.wheels, off))) add('wheels');
   for (const k of Object.keys(l.fx) as (keyof Effects)[]) {
     if (l.fx[k] > 0.001 && isProEffect(k) && !off.has(`fx.${k}`)) add('effects', k);
   }
@@ -98,7 +98,7 @@ export function proUses(tl: Timeline, ctx: ProScanContext = {}): ProUse[] {
     lookUses(c.look, off, add);
     for (const k of c.keyframes) lookUses(k.look, off, add);
     if (!off.has('curves') && !curvesNeutral(c.curves)) add('curves');
-    if (!off.has('qualifier') && c.qualifier) add('qualifier');
+    if (!off.has('qualifier') && c.qualifiers?.length) add('qualifier');
     if (!off.has('denoise') && denoiseOn(c.denoise)) add('denoise');
     if (!off.has('film') && c.film && c.film.mix > 0.001 && isProFilmLook(c.film.look)) add('film');
     if (!first && c.transitionIn && c.transitionIn.durationUs > 0 && isProTransition(c.transitionIn.kind)) add('transitions');

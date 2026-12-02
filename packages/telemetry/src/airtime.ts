@@ -38,6 +38,9 @@ const KNOCK_MS = 150;
 const KNOCK_JOIN = 5 / 3;
 /** Every jump ends in a landing: a reading that never comes back above this wasn't in the air. */
 const MIN_LANDING_G = 1.3;
+/** Touchdown is looked for this long after the reading comes back up through the threshold: a
+ *  reading that stays under ground level for longer is rolling down a steep landing, not flying. */
+const TOUCHDOWN_US = 300_000;
 /** Back on the ground only once the reading is this much above the threshold (no chatter). */
 const HYSTERESIS = 0.15;
 /** Longer than this isn't a jump (a camera dropped or thrown). */
@@ -144,14 +147,28 @@ export function findJumps(t: ArrayLike<number>, g: ArrayLike<number>, s: Partial
     }
     found.sort((a, b) => a.s - b.s);
   }
+  // Touching down: the reading coming back up through the threshold is often still in the air.
+  // Reaching for the landing (legs and arms pushing the bike down) lifts the reading to 0.5–0.9 G
+  // for a moment before the wheels touch, so the jump ends where the reading is back at ground
+  // level, as long as that comes soon after and nothing in between dips back towards falling.
+  const touchdown = (x: { e: number; ei: number }) => {
+    let k = x.ei - 1;
+    while (k > 0 && t[k - 1]! >= x.e) k--;
+    for (; k < n && t[k]! - x.e <= TOUCHDOWN_US; k++) {
+      if (v[k]! >= STILL_IN_AIR_G) return k > 0 && v[k - 1]! < STILL_IN_AIR_G ? Math.max(x.e, cross(k, STILL_IN_AIR_G)) : Math.max(x.e, t[k]!);
+      if (t[k]! > x.e && v[k]! < below) break;
+    }
+    return x.e;
+  };
   const out: Jump[] = [];
   for (const x of found) {
-    const airMs = (x.e - x.s) / 1000;
+    const e = touchdown(x);
+    const airMs = (e - x.s) / 1000;
     // Hardest moment within 0.4 s of touching down.
     let peak = 0;
-    for (let k = x.ei; k < n && t[k]! - x.e < 400_000; k++) peak = Math.max(peak, g[k]!);
+    for (let k = x.ei; k < n && t[k]! - e < 400_000; k++) peak = Math.max(peak, g[k]!);
     if (peak < minLandingG) continue;
-    out.push({ startUs: Math.round(x.s), endUs: Math.round(x.e), airMs: Math.round(airMs), landingG: Math.round(peak * 10) / 10 });
+    out.push({ startUs: Math.round(x.s), endUs: Math.round(e), airMs: Math.round(airMs), landingG: Math.round(peak * 10) / 10 });
   }
   return out;
 }

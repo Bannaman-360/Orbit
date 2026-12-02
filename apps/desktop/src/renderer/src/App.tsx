@@ -23,11 +23,13 @@ import { onQueue, pendingCount } from './exportQueue';
 import { pauseFilmstrip } from './filmstrip';
 import { ImportWindow } from './ImportWindow';
 import { grabFrame, loadLut, MAX_LAYERS } from './exporter';
-import { gradeView, SCOPE_EVERY_MS } from './gradeView';
+import { gradeView, matteFor, SCOPE_EVERY_MS } from './gradeView';
 import { ScopesPanel } from './Scopes';
 import { forgetPictureMotion, stabiliseFromPicture } from './flowStab';
 import { reframeNote as noteOf, smartReframe } from './smartReframe';
 import { ModelsDialog, SubtitlesDialog } from './AiDialogs';
+import { AiProgressPanel, clipName, copyJobs } from './AiProgress';
+import { jobsSummary } from './aiJobs';
 import { copiesIdle, ensureCopies, forgetCopies, onCopyChange, retryCopy } from './aiCopy';
 import { adoptReframe, canReframe, lensLookOf, clipLens, clipLookAt, directionLock, flatDirection, flatShot, FOLLOW_ROOM, ownLookAt, roomFov, shareOf, shownFov, withoutEffects, presentLook, pushClipFrame, reframeSignature, shownXf } from './frameRender';
 import { angleBetween, directionAt, trackSubject } from './tracker';
@@ -301,7 +303,8 @@ export function App() {
   const player = useMemo(() => new TimelinePlayer(() => sourceRef.current?.tl ?? flattenTimeline(tlRef.current)), []);
   // AI copies (smooth slow motion, sharper pictures): show each as soon as it's ready.
   useEffect(() => { const off = onCopyChange(() => { proxyTick((n) => n + 1); player.invalidate(); }); return () => { off(); }; }, [player]);
-  useEffect(() => { const f = flattenTimeline(tl); ensureCopies([...f.clips, ...f.connected]); }, [tl]);
+  const aiClips = useMemo(() => { const f = flattenTimeline(tl); return [...f.clips, ...f.connected]; }, [tl]);
+  useEffect(() => { ensureCopies(aiClips); }, [aiClips]);
   /** Deletes the improved copies: the one being made stops first, then clips still using them get new ones. */
   const clearAiCopies = async () => {
     forgetCopies();
@@ -620,7 +623,7 @@ export function App() {
             const mark = lensUi();
             r.highlight = mark.highlight && !raw && hasTwoLenses(l.media) ? mark.lens : null;
             applyMasks(r, l.clip, l.media, look, ts);
-            r.showMatte = gradeView.matteClip === l.clip.id && !compareRef.current;
+            r.showMatte = compareRef.current ? -1 : matteFor(l.clip);
             const sc = gradeView.scopes;
             const scoped = !!sc && performance.now() - gradeView.last > SCOPE_EVERY_MS && (gradeView.clipId === l.clip.id || (li === 0 && !res.layers!.some((x) => x.clip.id === gradeView.clipId)));
             if (scoped) r.tap = sc.analyse;
@@ -1117,6 +1120,7 @@ export function App() {
   const [multicamOpen, setMulticamOpen] = useState(false);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
   const [modelsOpen, setModelsOpen] = useState(false);
+  const [aiProgressOpen, setAiProgressOpen] = useState(false);
   const [multicamBusy, setMulticamBusy] = useState<string | null>(null);
   const makeMulticam = async (paths: string[], method: 'sound' | 'clock') => {
     try {
@@ -2209,6 +2213,11 @@ export function App() {
   const workspaces = usePrefs((p) => p.workspaces);
   const expLevel = usePrefs((p) => p.level);
   const cmdItem = (id: string, label: string, icon: string, extra: Partial<ToolItem> = {}): ToolItem => ({ label, icon, title: `${COMMANDS.find((c) => c.id === id)?.label ?? label}${key(id)}`, run: run[id], ...extra });
+  // What the AI improvements are working on (made in the background, one clip at a time).
+  const aiJobList = copyJobs(aiClips);
+  const aiMaking = aiJobList.find((j) => j.state === 'making');
+  const aiBusy = !!aiMaking || aiJobList.some((j) => j.state === 'waiting');
+  const aiLine = jobsSummary(aiJobList, clipName);
   const status = (
     <span className="status" aria-live="polite">
       {trackJob && (
@@ -2223,6 +2232,13 @@ export function App() {
           <Icon name="frame" size={15} /> {reframeJob.label}… {Math.round(reframeJob.progress * 100)}%
           <span className="mini-bar"><span style={{ width: `${reframeJob.progress * 100}%` }} /></span>
           <button className="link" onClick={() => reframeJob.abort.abort()}>Stop</button>
+        </span>
+      )}
+      {aiLine && (
+        <span className={`${aiBusy ? 'busy' : 'notice'} track-status ai-status`}>
+          <Icon name="sparkle" size={15} /> {aiLine}
+          {aiBusy && aiMaking && <span className="mini-bar"><span style={{ width: `${aiMaking.fraction * 100}%` }} /></span>}
+          <button className="link" onClick={() => { setQueueOpen(false); setAiProgressOpen(true); }}>Show</button>
         </span>
       )}
       {importing && !cardOpen && (
@@ -2350,10 +2366,11 @@ export function App() {
         { label: 'Auto subtitles…', ...proHint(true), onClick: () => setSubtitlesOpen(true) },
         { label: 'Save subtitles as .srt…', disabled: !tl.overlays.some((o) => o.caption), onClick: () => void saveSrt() },
         'sep' as const,
+        { label: 'AI progress…', onClick: () => { setQueueOpen(false); setAiProgressOpen(true); } },
         { label: 'AI models on this computer…', onClick: () => setModelsOpen(true) },
       ],
     },
-    queue: { label: queuePending ? `Queue (${queuePending})` : 'Queue', icon: 'export', title: 'Export queue: exports running in the background', on: queueOpen, run: () => setQueueOpen((o) => !o) },
+    queue: { label: queuePending ? `Queue (${queuePending})` : 'Queue', icon: 'export', title: 'Export queue: exports running in the background', on: queueOpen, run: () => { setAiProgressOpen(false); setQueueOpen((o) => !o); } },
     start: cmdItem('start', 'Start', 'start'),
     prev: cmdItem('prevFrame', 'Previous', 'prev'),
     play: cmdItem('play', playing ? 'Pause' : 'Play', playing ? 'pause' : 'play', { disabled: !has }),
@@ -2397,7 +2414,7 @@ export function App() {
   };
   // A message must never be lost because its toolbar item was removed.
   const statusShown = (['main', 'transport', 'timeline'] as const).some((b) => !bars[b].hidden && bars[b].items.includes('status') && (b === 'main' || openPanels(getPrefs().layout).includes(b === 'transport' ? 'viewer' : 'timeline')));
-  const anyStatus = trackJob || reframeJob || notice || busy || error || ((importing || foundCard) && !cardOpen) || (updateShown && (update.state === 'ready' || update.state === 'manual'));
+  const anyStatus = trackJob || reframeJob || aiLine || notice || busy || error || ((importing || foundCard) && !cardOpen) || (updateShown && (update.state === 'ready' || update.state === 'manual'));
 
   // --- Panels ------------------------------------------------------------------------------------------
   const inspector: InspectorProps = {
@@ -2875,6 +2892,16 @@ export function App() {
       {multicamOpen && <MulticamDialog files={bin.filter((b) => b.media).map((b) => b.path)} busy={multicamBusy} onMake={(ps, m) => void makeMulticam(ps, m)} onClose={() => setMulticamOpen(false)} />}
       {exportOpen && <ExportDialog timeline={flattenTimeline(rootTimeline())} onClose={() => setExportOpen(false)} onShowQueue={() => setQueueOpen(true)} />}
       {queueOpen && <QueuePanel onClose={() => setQueueOpen(false)} />}
+      {aiProgressOpen && (
+        <AiProgressPanel
+          clips={aiClips}
+          reframe={reframeJob && { label: reframeJob.label, progress: reframeJob.progress }}
+          onStopReframe={() => reframeJob?.abort.abort()}
+          onGoTo={(c) => { if (tlRef.current.clips.some((x) => x.id === c.id)) selectClip(c.id); else if (tlRef.current.connected.some((x) => x.id === c.id)) setSel({ kind: 'layer', id: c.id }); }}
+          onRetry={(c) => retryCopy(c)}
+          onClose={() => setAiProgressOpen(false)}
+        />
+      )}
       {batchOpen && <BatchDialog items={bin.filter((b) => b.media).map((b) => ({ path: b.path, rating: b.rating, flag: b.flag }))} onClose={() => setBatchOpen(false)} onQueued={(n) => { setNotice(`${n} video${n === 1 ? '' : 's'} added to the export queue.`); setQueueOpen(true); }} />}
       {cardOpen && <ImportWindow onClose={() => setCardOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}

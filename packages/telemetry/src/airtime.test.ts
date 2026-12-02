@@ -89,6 +89,22 @@ describe('airtime', () => {
     const pump = ride(10, [{ at: 3, len: 0.15, g: 0.2 }, { at: 3.15, len: 0.1, g: 3 }, { at: 3.25, len: 0.1, g: 0.8 }, { at: 3.35, len: 0.15, g: 0.2 }, { at: 3.5, len: 0.1, g: 3 }]);
     expect(findJumps(pump.t, pump.g, { shape: false })).toHaveLength(0);
   });
+  it('a jump ends when the wheels touch, not when the rider reaches for the landing', () => {
+    // 0.6 s falling, then 0.2 s at ~0.7 G pushing the bike down to meet the ground, landing at 3.8 s.
+    const { t, g } = ride(10, [{ at: 3, len: 0.6, g: 0.1 }, { at: 3.6, len: 0.2, g: 0.65 }, { at: 3.8, len: 0.15, g: 4 }]);
+    const j = findJumps(t, g);
+    expect(j).toHaveLength(1);
+    expect(Math.abs(j[0]!.endUs - 3.8e6)).toBeLessThan(40_000);
+    expect(Math.abs(j[0]!.airMs - 800)).toBeLessThan(45);
+    // A hard landing straight from falling still ends where it did.
+    const hard = ride(10, [{ at: 3, len: 0.6, g: 0.1 }, { at: 3.6, len: 0.15, g: 4 }]);
+    expect(Math.abs(findJumps(hard.t, hard.g)[0]!.endUs - 3.6e6)).toBeLessThan(30_000);
+    // Rolling down a steep landing (under 1 G for a long while) doesn't stretch the jump.
+    const roll = ride(10, [{ at: 3, len: 0.6, g: 0.1 }, { at: 3.6, len: 0.1, g: 1.6 }, { at: 3.7, len: 1.5, g: 0.75 }]);
+    const r = findJumps(roll.t, roll.g);
+    expect(r).toHaveLength(1);
+    expect(r[0]!.endUs).toBeLessThan(3.65e6);
+  });
   it('no landing, no jump', () => {
     const { t, g } = ride(10, [{ at: 3, len: 0.5, g: 0.1 }, { at: 3.5, len: 2, g: 1 }]);
     expect(findJumps(t, g)).toHaveLength(0);

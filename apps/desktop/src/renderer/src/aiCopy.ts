@@ -18,7 +18,8 @@ import { sleep } from './sleep';
 export const RIFE = 'rife-4.25-lite', ESRGAN = 'realesr-general-x4v3';
 const KEYFRAME_S = 0.5;
 
-const keyOf = (c: TimelineClip) => `${c.mediaPath}|${enhanceKey(c)}`;
+/** One copy per recording part and improvements (clips can share one). */
+export const keyOf = (c: TimelineClip) => `${c.mediaPath}|${enhanceKey(c)}`;
 /** Ready copies, by key. */
 const opened = new Map<string, PreviewSource>();
 /** Build progress (0–1) by key, and why a build failed. */

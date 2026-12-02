@@ -11,7 +11,7 @@ import {
   type OffKey, isCompound, CURVES, setEasing, titleTemplate, applyTitleTemplate, TEXT_PATHS, isNeutralSound,
   NEUTRAL_WINDOW, WINDOW_GROUPS, type WindowGrade,
 } from '@ace/project';
-import { clipTrack, isSmartReframed } from '@ace/project';
+import { clipTrack, isSmartReframed, shiftOf, shiftReframe, type ShiftAxis } from '@ace/project';
 import { airtimeStats, CUSTOM_SIGMA_RANGE, DEFAULT_AIRTIME, SMOOTHING_SIGMA_S } from '@ace/telemetry';
 import { baseName } from './api';
 import { autoInput, INPUT_NAMES, inputName, resolvedInput, wideColor } from './color';
@@ -489,6 +489,31 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
                 <button className="primary" onClick={p.onSmartReframe}>Smart reframe this clip</button>
                 {isSmartReframed(clip) && <button title="Takes off the keyframes smart reframe made and puts the view back. Keyframes you added stay." onClick={p.onRemoveSmartReframe}>Remove smart reframe</button>}
               </div>
+              {isSmartReframed(clip) && clip.keyframes.length > 0 && (() => {
+                // Moving every keyframe together, for when the whole move points the wrong way.
+                const shift = (a: ShiftAxis) => (v: number) => p.onClip(shiftReframe(clip, a, v), `reframe-shift-${a}`);
+                const viewShift = is360 || (!!flat && !!clip.lensMode);
+                const pic = media.width / media.height, out = framingAspect(p.timeline.framing);
+                const lock: string | false = viewShift
+                  ? !!dirLock && 'Direction lock is on, so the view points one way for the whole clip. Turn Direction lock off to move the keyframes.'
+                  : clip.fit !== 'fill' && 'The whole picture is shown (Fit), so there is nothing to move. Choose Fill frame under Framing.';
+                return (
+                  <div className="reframe-shift">
+                    <p className="hint">Pointing the wrong way? These move every keyframe together, so the move keeps its shape. Double-click one to put it back.</p>
+                    {viewShift ? (
+                      <>
+                        <Slider label="Pan all keyframes" value={shiftOf(clip, 'yaw')} min={-180} max={180} step={0.5} reset={0} format={deg} units={DEG} locked={lock} hint="Turns the view at every keyframe left (−) or right (+) by the same amount." onChange={shift('yaw')} />
+                        <Slider label="Tilt all keyframes" value={shiftOf(clip, 'pitch')} min={-60} max={60} step={0.5} reset={0} format={deg} units={DEG} locked={lock} hint="Tilts the view at every keyframe down (−) or up (+) by the same amount." onChange={shift('pitch')} />
+                      </>
+                    ) : (
+                      <>
+                        {pic > out * 1.01 && <Slider label="Move all across" value={shiftOf(clip, 'x')} min={-1} max={1} step={0.01} reset={0} units={PCT} format={signed} locked={lock} hint="Moves the part shown at every keyframe left (−) or right (+) by the same amount. It stops at the picture’s edges." onChange={shift('x')} />}
+                        {pic < out * 0.99 && <Slider label="Move all down" value={shiftOf(clip, 'y')} min={-1} max={1} step={0.01} reset={0} units={PCT} format={signed} locked={lock} hint="Moves the part shown at every keyframe up (−) or down (+) by the same amount. It stops at the picture’s edges." onChange={shift('y')} />}
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
             </>
           )}
         </Section>

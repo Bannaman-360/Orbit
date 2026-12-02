@@ -2,7 +2,7 @@
 // where the virtual camera points, its lens, the colour grade and motion blur.
 // Keyframes store whole looks; values between keyframes are interpolated.
 
-import type { Wheels } from './grading';
+import { wheelsWithOff, type WheelName, type Wheels } from './grading';
 
 export interface Grade {
   /** Stops, -8..4. */
@@ -139,17 +139,17 @@ export function gradeFromPreset(name: string): Grade {
  * Changes switched off for comparison (like the eye buttons in Lightroom): 'grade.exposure',
  * 'grade.lutMix' (the LUT), 'fx.grain', 'motionBlur'… The settings are kept; they just aren't applied.
  */
-export type OffKey = `grade.${keyof Grade}` | `fx.${keyof Effects}` | 'motionBlur' | 'wheels' | 'curves' | 'qualifier' | 'denoise' | 'film';
+export type OffKey = `grade.${keyof Grade}` | `fx.${keyof Effects}` | 'motionBlur' | 'wheels' | `wheels.${WheelName}` | 'curves' | 'qualifier' | 'denoise' | 'film';
 
 /** The look as shown, with the switched-off changes left out. */
 export function withOff(look: Look, off: readonly string[] | undefined): Look {
   if (!off?.length) return look;
   const grade = { ...look.grade }, fx = { ...look.fx };
   let motionBlur = look.motionBlur;
-  let wheels = look.wheels;
+  // (A single wheel can be switched off too: 'wheels.lift'… puts just that one back to neutral.)
+  const wheels = wheelsWithOff(look.wheels, off);
   for (const k of off) {
     if (k === 'motionBlur') motionBlur = 0;
-    else if (k === 'wheels') wheels = undefined;
     else if (k.startsWith('grade.')) { const g = k.slice(6) as keyof Grade; if (g in grade) grade[g] = g === 'lutMix' ? 0 : NEUTRAL_GRADE[g]; }
     else if (k.startsWith('fx.')) { const f = k.slice(3) as keyof Effects; if (f in fx) fx[f] = 0; }
   }

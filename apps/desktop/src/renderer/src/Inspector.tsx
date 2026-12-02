@@ -11,7 +11,7 @@ import {
   type OffKey, isCompound, CURVES, setEasing, titleTemplate, applyTitleTemplate, TEXT_PATHS, isNeutralSound,
   NEUTRAL_WINDOW, type WindowGrade,
 } from '@ace/project';
-import { clipTrack } from '@ace/project';
+import { clipTrack, isSmartReframed } from '@ace/project';
 import { airtimeStats, CUSTOM_SIGMA_RANGE, DEFAULT_AIRTIME, SMOOTHING_SIGMA_S } from '@ace/telemetry';
 import { baseName } from './api';
 import { autoInput, INPUT_NAMES, inputName, resolvedInput, wideColor } from './color';
@@ -136,6 +136,8 @@ export interface InspectorProps {
   /** Makes a failed AI copy (smooth slow motion, sharper picture) again. */
   onRetryCopy: () => void;
   onCancelSmartReframe: () => void;
+  /** Takes smart reframe off this clip: its keyframes go, the rider's own stay. */
+  onRemoveSmartReframe: () => void;
   onSplit: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -482,7 +484,10 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
                 ? 'Points the view where you’re riding, for a tall or square frame. It uses GPS when the clip has it, or else where the camera faces.'
                 : clip.track && clip.lensMode ? 'Fills the frame and keeps following the subject you tracked.'
                 : 'Fills the frame and pans to keep the action in view: what moves, or where you’re heading on a ride.')} The result is keyframes you can change.</p>
-              <div className="row-buttons"><button className="primary" onClick={p.onSmartReframe}>Smart reframe this clip</button></div>
+              <div className="row-buttons">
+                <button className="primary" onClick={p.onSmartReframe}>Smart reframe this clip</button>
+                {isSmartReframed(clip) && <button title="Takes off the keyframes smart reframe made and puts the view back. Keyframes you added stay." onClick={p.onRemoveSmartReframe}>Remove smart reframe</button>}
+              </div>
             </>
           )}
         </Section>
@@ -1185,8 +1190,8 @@ function OverlayPanel(p: InspectorProps & { overlay: Overlay }) {
               )}
               {(o.kind === 'airtime' || o.kind === 'jumpdist') && <Seg value={o.airShow ?? 'best'} options={[['best', o.kind === 'jumpdist' ? 'Longest' : 'Best'], ['last', 'Last'], ['total', 'Total'], ['running', 'Running total']]} onChange={(v) => p.onOverlay({ airShow: v }, 'ov-air')} />}
               {(o.kind === 'distance' || o.kind === 'airtime' || o.kind === 'jumpdist' || o.kind === 'timer') && <>
-                <label className="check" title="Off: the count starts again at every cut in the video under the gauge"><input type="checkbox" checked={!!o.keepCounting} onChange={(e) => p.onOverlay({ keepCounting: e.target.checked || undefined }, 'ov-keepcount')} /> Keep counting across cuts</label>
-                <p className="hint">Counts from where the gauge starts on the timeline{o.keepCounting ? ', over the footage shown' : ' and starts again at each cut'}. Cut the gauge (S) to start it again anywhere.</p>
+                <label className="check" title="On: the count starts again at every cut in the video under the gauge"><input type="checkbox" checked={!!o.restartAtCuts} onChange={(e) => p.onOverlay({ restartAtCuts: e.target.checked || undefined }, 'ov-restartcuts')} /> Start again at each cut in the video</label>
+                <p className="hint">Counts from where the gauge starts on the timeline{o.restartAtCuts ? ' and starts again at each cut in the video' : ', across every clip under it'}. Cut the gauge (S) to start it again anywhere.</p>
               </>}
               {hasUnits && <Seg value={o.units} options={[['metric', 'Metric'], ['imperial', 'Imperial']]} onChange={(v) => p.onOverlay({ units: v }, 'ov-units')} />}
               <div className="field-row">

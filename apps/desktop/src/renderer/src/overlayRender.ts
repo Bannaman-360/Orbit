@@ -711,7 +711,7 @@ function drawSpectrum(ctx: Ctx2D, o: Overlay, tl: Timeline, T: number, W: number
   if (forced) levels = sampleBars(forced.mediaUs);
   else {
     const src = spectrumSource(tl, T, o);
-    levels = barsAt(src ? spectrumColumns(src.path, src.music) : null, src?.mediaUs ?? 0);
+    levels = barsAt(src ? spectrumColumns(src.path, src.music, src.mediaUs) : null, src?.mediaUs ?? 0);
   }
   const { bars, peaks } = levels;
   const b = overlayBox(o, W, H), s = o.size * H;

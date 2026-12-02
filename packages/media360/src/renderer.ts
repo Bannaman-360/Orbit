@@ -75,8 +75,8 @@ export interface PresentInput {
   wheels?: { lift: number[]; gamma: number[]; gain: number[]; offset: number[] } | null;
   /** Curves baked into two rows of 256 RGBA entries (bakeCurves); mode 1 tone, 2 colour, 3 both. */
   curves?: { key: string; data: Float32Array; mode: number } | null;
-  /** The HSL qualifier's 12 uniforms (qualifierUniforms). */
-  qualifier?: number[] | null;
+  /** The HSL qualifiers, 12 uniforms each (qualifierUniforms), at most 4, applied in order. */
+  qualifiers?: number[][] | null;
   /** A film look over everything. */
   film?: { key: string; lut: Lut3D; mix: number } | null;
   /** Noise reduction: strengths 0..1, and frames the temporal part looks back over. */
@@ -137,7 +137,7 @@ export function sharedDevice(): Promise<GPUDevice> {
 const REFRAME_UNIFORM_BYTES = 16 * 14 + 64 * 6 + 16 * 27 + 16 * 3 + 16 * 4 + 16 * SEAM_BINS;
 /** Rolling-shutter matrices per frame, top row to bottom. */
 export const SHUTTER_ROWS = 9;
-const FINISH_UNIFORM_BYTES = 16 * 32;
+const FINISH_UNIFORM_BYTES = 16 * 41;
 
 const mode0 = (i: PushInput) => i.mode === '360';
 
@@ -186,8 +186,8 @@ export class ReframeRenderer {
   private filmKey = '';
   private filmSize = 2;
   private nrFrames = 1;
-  /** Preview only: shows what the qualifier picks, in grey. */
-  showMatte = false;
+  /** Preview only: shows what one qualifier picks (its number), in grey; -1 = none. */
+  showMatte = -1;
   /** Called once with the next finished picture (still on the GPU), e.g. for the scopes. */
   tap: ((tex: GPUTexture, enc: GPUCommandEncoder) => void) | null = null;
   private maskKey = '';
@@ -406,10 +406,11 @@ export class ReframeRenderer {
     this.nrFrames = nr ? Math.max(1, Math.min(6, Math.round(nr.frames))) : 1;
     this.wantLayers = Math.max(1, Math.min(HISTORY_LAYERS, Math.max(Math.round(input.blendFrames), this.nrFrames)));
     const n = Math.max(1, Math.min(Math.round(input.blendFrames), this.filled, this.layers));
-    const pro = !input.bypass && !!(input.wheels || input.curves || input.qualifier || input.film);
+    const qs = (input.qualifiers ?? []).filter((x) => x.length >= 11).slice(0, 4);
+    const pro = !input.bypass && !!(input.wheels || input.curves || qs.length || input.film);
     if (input.curves && !input.bypass) this.useCurves(input.curves);
     if (input.film && !input.bypass) this.useFilm(input.film);
-    const w = input.wheels, q = input.qualifier, x2 = input.bypass ? undefined : input.fx2;
+    const w = input.wheels, x2 = input.bypass ? undefined : input.fx2;
     const fx2 = !!x2 && [x2.bloom, x2.halation, x2.vhs, x2.shake, x2.rgbSplit].some((v) => (v ?? 0) > 0.001);
     const tFrames = nr ? Math.min(this.nrFrames, this.filled, this.layers) : 1;
     const nrOn = !!nr && (nr.spatial > 0.001 || tFrames > 1);
@@ -431,8 +432,8 @@ export class ReframeRenderer {
       ...[0, 1, 2, 3].map((i) => this.masks?.amounts[i] ?? 0),
       ...[0, 1, 2, 3].flatMap((i) => [...(this.masks?.colors[i] ?? [0, 0, 0]), 1]),
       ...(w ? [...w.lift, 0, ...w.gamma, 1, ...w.gain, 1, ...w.offset, 0] : [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]),
-      ...(q && q.length >= 11 ? [...q.slice(0, 11), this.showMatte ? 1 : 0] : [0, 0.5, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0]),
-      pro && w ? 1 : 0, pro && input.curves ? input.curves.mode : 0, pro && q ? 1 : 0, pro && input.film ? input.film.mix : 0,
+      ...[0, 1, 2, 3].flatMap((i) => (qs[i] ? [...qs[i]!.slice(0, 11), this.showMatte === i ? 1 : 0] : [0, 0.5, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0])),
+      pro && w ? 1 : 0, pro && input.curves ? input.curves.mode : 0, pro ? qs.length : 0, pro && input.film ? input.film.mix : 0,
       nr?.spatial ?? 0, nr?.temporal ?? 0, tFrames, this.filmSize,
       x2?.halation ?? 0, x2?.vhs ?? 0, x2?.shake ?? 0, x2?.rgbSplit ?? 0,
       x2?.bloom ?? 0, 0, 0, 0,

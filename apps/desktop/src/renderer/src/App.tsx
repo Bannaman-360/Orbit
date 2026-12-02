@@ -10,7 +10,7 @@ import {
   type ClipTrack, type Easing, type GaugeDesign, type GaugeKind, type Grade, type Look, type Overlay, type Timeline, type TimelineClip, type Transition,
   TIMELINE_VERSION, toSrt, withCaptions, findClip, MAX_MASKS, frameToLayer, insidePolygon, layerToFrame, maskOutline, maskPoseAt, newMask, setMaskPose, type Mask, addTrack, applyLayout, cellTransform, LAYOUT_TEMPLATES, cleanXf, hitsLayer, stackAt, xfOf, layerLocated, moveConnected, newId, placeConnected, playLength, removeConnected, splitConnected, deleteSideConnected, trackFree, trackName, trimEmptyTracks, updateTrack, type Located, type ConnectedClip, type AudioClip, addMulticam, groupOf, switchAngle, flattenTimeline, storeSequence, sequenceTimeline, findSequence, sequenceIdOf, isCompound, makeCompound, breakApart, sourceDuration,
 } from '@ace/project';
-import { clipTrack, isProGauge, isProTitle, unwrapView, wrapView } from '@ace/project';
+import { clipTrack, clipWithoutSmartReframe, isProGauge, isProTitle, isSmartKey, isSmartReframed, reframeBefore, smartKeyCount, unwrapView, wrapView, withoutSmartReframe } from '@ace/project';
 import { askPro, hasPro, needPro, ProWindow, useLicence, watermarkFor } from './Pro';
 import { ace, baseName, type FoundMedia, type ProjectMeta, type UpdateState } from './api';
 import { NameSheet, ProjectsPage, SaveFirstSheet } from './Projects';
@@ -23,11 +23,13 @@ import { onQueue, pendingCount } from './exportQueue';
 import { pauseFilmstrip } from './filmstrip';
 import { ImportWindow } from './ImportWindow';
 import { grabFrame, loadLut, MAX_LAYERS } from './exporter';
-import { gradeView, SCOPE_EVERY_MS } from './gradeView';
+import { gradeView, matteFor, SCOPE_EVERY_MS } from './gradeView';
 import { ScopesPanel } from './Scopes';
 import { forgetPictureMotion, stabiliseFromPicture } from './flowStab';
 import { reframeNote as noteOf, smartReframe } from './smartReframe';
 import { ModelsDialog, SubtitlesDialog } from './AiDialogs';
+import { AiProgressPanel, clipName, copyJobs } from './AiProgress';
+import { jobsSummary } from './aiJobs';
 import { copiesIdle, ensureCopies, forgetCopies, onCopyChange, retryCopy } from './aiCopy';
 import { adoptReframe, canReframe, lensLookOf, clipLens, clipLookAt, directionLock, flatDirection, flatShot, FOLLOW_ROOM, ownLookAt, roomFov, shareOf, shownFov, withoutEffects, presentLook, pushClipFrame, reframeSignature, shownXf } from './frameRender';
 import { angleBetween, directionAt, trackSubject } from './tracker';
@@ -301,7 +303,8 @@ export function App() {
   const player = useMemo(() => new TimelinePlayer(() => sourceRef.current?.tl ?? flattenTimeline(tlRef.current)), []);
   // AI copies (smooth slow motion, sharper pictures): show each as soon as it's ready.
   useEffect(() => { const off = onCopyChange(() => { proxyTick((n) => n + 1); player.invalidate(); }); return () => { off(); }; }, [player]);
-  useEffect(() => { const f = flattenTimeline(tl); ensureCopies([...f.clips, ...f.connected]); }, [tl]);
+  const aiClips = useMemo(() => { const f = flattenTimeline(tl); return [...f.clips, ...f.connected]; }, [tl]);
+  useEffect(() => { ensureCopies(aiClips); }, [aiClips]);
   /** Deletes the improved copies: the one being made stops first, then clips still using them get new ones. */
   const clearAiCopies = async () => {
     forgetCopies();
@@ -620,7 +623,7 @@ export function App() {
             const mark = lensUi();
             r.highlight = mark.highlight && !raw && hasTwoLenses(l.media) ? mark.lens : null;
             applyMasks(r, l.clip, l.media, look, ts);
-            r.showMatte = gradeView.matteClip === l.clip.id && !compareRef.current;
+            r.showMatte = compareRef.current ? -1 : matteFor(l.clip);
             const sc = gradeView.scopes;
             const scoped = !!sc && performance.now() - gradeView.last > SCOPE_EVERY_MS && (gradeView.clipId === l.clip.id || (li === 0 && !res.layers!.some((x) => x.clip.id === gradeView.clipId)));
             if (scoped) r.tap = sc.analyse;
@@ -766,8 +769,10 @@ export function App() {
       for (const id of ids) {
         const c = findClip(tlRef.current, id), m = c && mediaNow(c.mediaPath);
         if (!c || !m || c.mediaPath.startsWith('seq:')) { done++; continue; }
-        const r = await smartReframe(c, m, aspect, (f) => setReframeJob((j) => (j ? { ...j, progress: (done + f) / ids.length } : j)), abort.signal);
-        patches.set(id, { ...r.patch, smartReframed: true });
+        // Again on a reframed clip: starts from the clip as it was before, so nothing piles up.
+        const base = clipWithoutSmartReframe(c);
+        const r = await smartReframe(base, m, aspect, (f) => setReframeJob((j) => (j ? { ...j, progress: (done + f) / ids.length } : j)), abort.signal);
+        patches.set(id, { ...withoutSmartReframe(c), ...r.patch, smartReframed: true, reframeBefore: reframeBefore(base) });
         notes.push(noteOf(r));
         if (single) setReframeNote({ clipId: id, text: noteOf(r) });
         done++;
@@ -783,6 +788,21 @@ export function App() {
     for (const [id, patch] of patches) if (findClip(t, id)) t = updateClip(t, id, patch);
     commit(t, 'smart-reframe');
     if (!single) setNotice(`Reframed ${patches.size} clip${patches.size === 1 ? '' : 's'} for ${framing}. Each one’s keyframes can be changed in Reframe.`);
+  };
+  /** Takes smart reframe off clips (by id) in one undo step: its keyframes go, the rider's own stay. */
+  const removeSmartReframe = (ids: string[]) => {
+    let t = tlRef.current, n = 0, keys = 0;
+    for (const id of ids) {
+      const c = findClip(t, id);
+      if (!c || !isSmartReframed(c)) continue;
+      keys += smartKeyCount(c);
+      t = updateClip(t, id, withoutSmartReframe(c));
+      n++;
+    }
+    if (!n) return;
+    commit(t, 'remove-smart-reframe');
+    if (ids.length === 1) setReframeNote({ clipId: ids[0]!, text: `Smart reframe removed (${keys} keyframe${keys === 1 ? '' : 's'}). Your own keyframes are still there.` });
+    else setNotice(`Removed smart reframe from ${n} clip${n === 1 ? '' : 's'} (${keys} keyframe${keys === 1 ? '' : 's'}). Your own keyframes are still there.`);
   };
   /** Saves the captions as an .srt file. */
   const saveSrt = async () => {
@@ -1100,6 +1120,7 @@ export function App() {
   const [multicamOpen, setMulticamOpen] = useState(false);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
   const [modelsOpen, setModelsOpen] = useState(false);
+  const [aiProgressOpen, setAiProgressOpen] = useState(false);
   const [multicamBusy, setMulticamBusy] = useState<string | null>(null);
   const makeMulticam = async (paths: string[], method: 'sound' | 'clock') => {
     try {
@@ -2192,6 +2213,11 @@ export function App() {
   const workspaces = usePrefs((p) => p.workspaces);
   const expLevel = usePrefs((p) => p.level);
   const cmdItem = (id: string, label: string, icon: string, extra: Partial<ToolItem> = {}): ToolItem => ({ label, icon, title: `${COMMANDS.find((c) => c.id === id)?.label ?? label}${key(id)}`, run: run[id], ...extra });
+  // What the AI improvements are working on (made in the background, one clip at a time).
+  const aiJobList = copyJobs(aiClips);
+  const aiMaking = aiJobList.find((j) => j.state === 'making');
+  const aiBusy = !!aiMaking || aiJobList.some((j) => j.state === 'waiting');
+  const aiLine = jobsSummary(aiJobList, clipName);
   const status = (
     <span className="status" aria-live="polite">
       {trackJob && (
@@ -2206,6 +2232,13 @@ export function App() {
           <Icon name="frame" size={15} /> {reframeJob.label}… {Math.round(reframeJob.progress * 100)}%
           <span className="mini-bar"><span style={{ width: `${reframeJob.progress * 100}%` }} /></span>
           <button className="link" onClick={() => reframeJob.abort.abort()}>Stop</button>
+        </span>
+      )}
+      {aiLine && (
+        <span className={`${aiBusy ? 'busy' : 'notice'} track-status ai-status`}>
+          <Icon name="sparkle" size={15} /> {aiLine}
+          {aiBusy && aiMaking && <span className="mini-bar"><span style={{ width: `${aiMaking.fraction * 100}%` }} /></span>}
+          <button className="link" onClick={() => { setQueueOpen(false); setAiProgressOpen(true); }}>Show</button>
         </span>
       )}
       {importing && !cardOpen && (
@@ -2328,14 +2361,16 @@ export function App() {
         { label: 'Smart reframe the whole edit:', disabled: true, onClick: () => {} },
         ...FRAMINGS.filter((f) => f.aspect < 1.5).map((f) => ({ label: `For ${f.label}${f.label === '9:16' ? ' (Reels, TikTok, Shorts)' : f.label === '4:5' ? ' (feed posts)' : ''}`, ...proHint(true), onClick: () => void runSmartReframe(allClipIds(), f.label) })),
         { label: `Again for ${tl.framing} (keeps the frame shape)`, ...proHint(true), onClick: () => void runSmartReframe(allClipIds()) },
+        { label: 'Remove smart reframe from the whole edit', disabled: ![...tl.clips, ...tl.connected].some(isSmartReframed), onClick: () => removeSmartReframe(allClipIds()) },
         'sep' as const,
         { label: 'Auto subtitles…', ...proHint(true), onClick: () => setSubtitlesOpen(true) },
         { label: 'Save subtitles as .srt…', disabled: !tl.overlays.some((o) => o.caption), onClick: () => void saveSrt() },
         'sep' as const,
+        { label: 'AI progress…', onClick: () => { setQueueOpen(false); setAiProgressOpen(true); } },
         { label: 'AI models on this computer…', onClick: () => setModelsOpen(true) },
       ],
     },
-    queue: { label: queuePending ? `Queue (${queuePending})` : 'Queue', icon: 'export', title: 'Export queue: exports running in the background', on: queueOpen, run: () => setQueueOpen((o) => !o) },
+    queue: { label: queuePending ? `Queue (${queuePending})` : 'Queue', icon: 'export', title: 'Export queue: exports running in the background', on: queueOpen, run: () => { setAiProgressOpen(false); setQueueOpen((o) => !o); } },
     start: cmdItem('start', 'Start', 'start'),
     prev: cmdItem('prevFrame', 'Previous', 'prev'),
     play: cmdItem('play', playing ? 'Pause' : 'Play', playing ? 'pause' : 'play', { disabled: !has }),
@@ -2379,7 +2414,7 @@ export function App() {
   };
   // A message must never be lost because its toolbar item was removed.
   const statusShown = (['main', 'transport', 'timeline'] as const).some((b) => !bars[b].hidden && bars[b].items.includes('status') && (b === 'main' || openPanels(getPrefs().layout).includes(b === 'transport' ? 'viewer' : 'timeline')));
-  const anyStatus = trackJob || reframeJob || notice || busy || error || ((importing || foundCard) && !cardOpen) || (updateShown && (update.state === 'ready' || update.state === 'manual'));
+  const anyStatus = trackJob || reframeJob || aiLine || notice || busy || error || ((importing || foundCard) && !cardOpen) || (updateShown && (update.state === 'ready' || update.state === 'manual'));
 
   // --- Panels ------------------------------------------------------------------------------------------
   const inspector: InspectorProps = {
@@ -2446,6 +2481,7 @@ export function App() {
     onSmartReframe: () => { if (clip) void runSmartReframe([clip.id]); },
     onRetryCopy: () => { if (clip) retryCopy(clip); },
     onCancelSmartReframe: () => reframeJob?.abort.abort(),
+    onRemoveSmartReframe: () => { if (clip) removeSmartReframe([clip.id]); },
     onPictureMotion: () => void pictureMotion(),
     onCancelPictureMotion: () => motionJob?.abort.abort(),
     onForgetPictureMotion: () => {
@@ -2807,6 +2843,7 @@ export function App() {
           const ease = (e: Easing) => () => commit(updateClip(tlRef.current, c.id, { keyframes: setEasing(c.keyframes, k.id, e) }));
           return [
             { label: 'Delete keyframe', icon: 'trash', hint: '⌫', onClick: () => deleteKeyframeById(c.id, k.id) },
+            ...(isSmartKey(c, k) ? [{ label: `Remove smart reframe (${smartKeyCount(c)} keyframes)`, onClick: () => removeSmartReframe([c.id]) }] : []),
             'sep',
             ...CURVES.map(([id, label]) => ({ label, checked: k.easing === id, onClick: ease(id) })),
             'sep',
@@ -2855,6 +2892,16 @@ export function App() {
       {multicamOpen && <MulticamDialog files={bin.filter((b) => b.media).map((b) => b.path)} busy={multicamBusy} onMake={(ps, m) => void makeMulticam(ps, m)} onClose={() => setMulticamOpen(false)} />}
       {exportOpen && <ExportDialog timeline={flattenTimeline(rootTimeline())} onClose={() => setExportOpen(false)} onShowQueue={() => setQueueOpen(true)} />}
       {queueOpen && <QueuePanel onClose={() => setQueueOpen(false)} />}
+      {aiProgressOpen && (
+        <AiProgressPanel
+          clips={aiClips}
+          reframe={reframeJob && { label: reframeJob.label, progress: reframeJob.progress }}
+          onStopReframe={() => reframeJob?.abort.abort()}
+          onGoTo={(c) => { if (tlRef.current.clips.some((x) => x.id === c.id)) selectClip(c.id); else if (tlRef.current.connected.some((x) => x.id === c.id)) setSel({ kind: 'layer', id: c.id }); }}
+          onRetry={(c) => retryCopy(c)}
+          onClose={() => setAiProgressOpen(false)}
+        />
+      )}
       {batchOpen && <BatchDialog items={bin.filter((b) => b.media).map((b) => ({ path: b.path, rating: b.rating, flag: b.flag }))} onClose={() => setBatchOpen(false)} onQueued={(n) => { setNotice(`${n} video${n === 1 ? '' : 's'} added to the export queue.`); setQueueOpen(true); }} />}
       {cardOpen && <ImportWindow onClose={() => setCardOpen(false)} />}
       {shortcutsOpen && <ShortcutsDialog onClose={() => setShortcutsOpen(false)} />}

@@ -213,6 +213,26 @@ export async function aiCheck(api: EditorApi) {
     ok(`at ${T}s the ball is in the frame, where the pan puts it (preview and export)`, exp !== null && prev !== null && Math.abs(exp - want) < 0.05 && Math.abs(prev - exp) < 0.03, { preview: prev?.toFixed(3), export: exp?.toFixed(3), want: want.toFixed(3) });
   }
 
+  // Removing smart reframe: one button takes off every keyframe it made, the rider's own stays.
+  {
+    const mine = { id: 'mine', t: 1 * S, look: { ...c.look, pan: { x: -0.4, y: 0 } }, easing: 'smooth' as const };
+    api.setTimeline({ ...tl, clips: [{ ...c, keyframes: [...c.keyframes, mine] }] });
+    await settle(api);
+    const findBtn = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent === label);
+    let remove: HTMLButtonElement | undefined;
+    for (let i = 0; i < 30 && !(remove = findBtn('Remove smart reframe')); i++) await sleep(100);
+    ok('the Reframe panel offers to remove smart reframe', !!remove);
+    remove?.click();
+    await sleep(200);
+    const off = api.getTimeline().clips[0]!;
+    ok('removing it takes off all its keyframes and keeps the rider’s own', off.keyframes.length === 1 && off.keyframes[0]!.id === 'mine' && off.keyframes[0]!.look.pan?.x === -0.4, off.keyframes.map((k) => k.id));
+    ok('and puts the clip back as it was (fit, not smart reframed)', off.fit === 'fit' && !off.smartReframed && !findBtn('Remove smart reframe'), { fit: off.fit, smart: off.smartReframed });
+    api.run?.('undo');
+    await sleep(200);
+    ok('undo brings smart reframe back in one step', api.getTimeline().clips[0]!.keyframes.length === c.keyframes.length + 1 && !!api.getTimeline().clips[0]!.smartReframed);
+    api.setTimeline(tl);
+  }
+
   // A clip that already has the frame's shape has nothing to pan across.
   const same = await smartReframe(clip0, m, 16 / 9, () => {}, new AbortController().signal);
   ok('a clip already the frame’s shape is left whole', same.how === 'whole' && !same.patch.keyframes, same.how);
@@ -322,7 +342,25 @@ export async function aiCheck(api: EditorApi) {
     const small = { ...clip0, inUs: 3 * S, outUs: 3.2 * S, enhance: { upscale: 2 as const } };
     const t3 = performance.now();
     let src: Awaited<ReturnType<typeof copyFor>> | null = null;
-    try { src = await copyFor(small); } catch (e) { ok('sharper pictures are made', false, String(e)); }
+    // While it's made, AI progress shows it: a line in the status bar, and the panel with a row for it.
+    api.setTimeline(addClip(emptyTimeline(), small));
+    const making = copyFor(small);
+    let line = '', row = '', finished = false;
+    making.then(() => { finished = true; }, () => { finished = true; });
+    for (let i = 0; i < 300 && !(line && row) && !finished; i++) {
+      await sleep(100);
+      const st = document.querySelector<HTMLElement>('.ai-status');
+      if (st?.textContent?.includes('Sharper picture')) {
+        line = st.textContent;
+        if (!document.querySelector('.ai-progress')) [...st.querySelectorAll('button')].find((b) => b.textContent === 'Show')?.click();
+      }
+      row = document.querySelector('.ai-progress [data-ai-job="making"]')?.textContent ?? '';
+    }
+    ok('AI progress: the status bar says a sharper picture is being made, with %', /Sharper picture \(2×\): .+ \d+%/.test(line), line);
+    ok('AI progress: the panel lists it as being made', row.includes('Making') && row.includes('Sharper picture'), row);
+    if (row) await ace.capture('ai-progress-panel');
+    document.querySelector<HTMLElement>('.ai-progress [aria-label="Close"]')?.click();
+    try { src = await making; } catch (e) { ok('sharper pictures are made', false, String(e)); }
     if (src) {
       const t = src.tracks[0]!;
       out['upscaling took (s per picture)'] = +((performance.now() - t3) / 1000 / Math.max(1, lastBuild.made)).toFixed(2);

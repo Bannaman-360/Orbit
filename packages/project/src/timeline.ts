@@ -16,7 +16,7 @@ import { newId } from './id';
 import type { Sequence } from './compound';
 import type { MulticamGroup } from './multicam';
 import { cleanSound, type SoundFx } from './sound';
-import { cleanCurves, cleanDenoise, cleanFilm, cleanQualifier, cleanWheels, type Denoise, type FilmChoice, type GradeCurves, type Qualifier } from './grading';
+import { cleanCurves, cleanDenoise, cleanFilm, cleanQualifiers, cleanWheels, type Denoise, type FilmChoice, type GradeCurves, type Qualifier } from './grading';
 
 export type TransitionKind =
   | 'crossfade' | 'dip-black' | 'dip-white' | 'flash' | 'blur'
@@ -151,14 +151,25 @@ export interface TimelineClip {
   curves?: GradeCurves;
   /** AI improvements: smooth slow motion and sharper pictures (see enhance.ts). */
   enhance?: Enhance;
-  /** A secondary correction of one range of colours. */
-  qualifier?: Qualifier;
+  /** Secondary corrections, each of one range of colours (like the greenery and the dirt). */
+  qualifiers?: Qualifier[];
   /** Noise reduction. */
   denoise?: Denoise;
   /** One of our film looks, over the grade. */
   film?: FilmChoice;
   /** Smart reframe set this clip's view (a Pro feature; see pro.ts). */
   smartReframed?: boolean;
+  /** How the clip was before smart reframe, so it can be taken off again (see `withoutSmartReframe`). */
+  reframeBefore?: ReframeBefore;
+}
+
+/** What smart reframe changes on a clip, as it was before. */
+export interface ReframeBefore {
+  look: Pick<Look, 'yaw' | 'pan'>;
+  fit: 'fill' | 'fit';
+  stabilize: Pick<StabilizeSettings, 'smoothing' | 'horizon' | 'lock'>;
+  /** The view of the clip's own keyframes (by id), which smart reframe also sets. */
+  keys: Record<string, Pick<Look, 'yaw' | 'pan'>>;
 }
 
 export interface AudioClip {
@@ -583,9 +594,11 @@ const fixClip = (c: TimelineClip): TimelineClip => withGrading(withSound({
 }));
 /** A clip with its pro grading made safe (parts that do nothing are dropped). */
 function withGrading(c: TimelineClip): TimelineClip {
-  const { curves: rc, qualifier: rq, denoise: rd, film: rf, ...rest } = c;
-  const curves = cleanCurves(rc), qualifier = cleanQualifier(rq), denoise = cleanDenoise(rd), film = cleanFilm(rf);
-  return { ...rest, ...(curves ? { curves } : {}), ...(qualifier ? { qualifier } : {}), ...(denoise ? { denoise } : {}), ...(film ? { film } : {}) };
+  const { curves: rc, qualifiers: rqs, denoise: rd, film: rf, ...rest } = c;
+  // Projects from before several qualifiers were allowed kept one, as `qualifier`.
+  const { qualifier: rq, ...kept } = rest as typeof rest & { qualifier?: unknown };
+  const curves = cleanCurves(rc), qualifiers = cleanQualifiers(rqs, rq), denoise = cleanDenoise(rd), film = cleanFilm(rf);
+  return { ...kept, ...(curves ? { curves } : {}), ...(qualifiers ? { qualifiers } : {}), ...(denoise ? { denoise } : {}), ...(film ? { film } : {}) };
 }
 /** Clip or music with its sound settings made safe (or dropped). */
 function withSound<T extends { sound?: SoundFx }>(x: T): T {

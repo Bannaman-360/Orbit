@@ -1,5 +1,5 @@
 // The Projects page: save an edit with a name, later changes saved into it as you go, the page
-// listing it, rename, duplicate, New project, and opening a project again.
+// listing it, rename (click the name, or the ⋯ / right-click menu), duplicate, New project, and opening a project again.
 // (Move to Trash isn't tried: it would put test files in the user's real Trash.)
 
 import { addClip, emptyTimeline, newClip } from '@ace/project';
@@ -12,6 +12,13 @@ const $$ = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
 const typeInto = (el: HTMLInputElement, text: string) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text);
   el.dispatchEvent(new Event('input', { bubbles: true }));
+};
+/** A real mouse click in the middle of an element. */
+const clickAt = async (el: Element) => {
+  const r = el.getBoundingClientRect(), x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2);
+  await ace.selftestInput({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+  await ace.selftestInput({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+  await sleep(60);
 };
 const until = async (f: () => boolean, ms = 5000) => { const t = performance.now(); while (!f() && performance.now() - t < ms) await sleep(50); return f(); };
 
@@ -64,9 +71,10 @@ export async function projectsCheck(api: EditorApi) {
   ok('hovering a project keeps its picture filling the frame', thumb.matches(':hover') && hs.backgroundSize === 'cover' && hs.backgroundRepeat === 'no-repeat' && hs.backgroundPositionX === '50%' && hs.backgroundPositionY === '50%', { hover: thumb.matches(':hover'), size: hs.backgroundSize, repeat: hs.backgroundRepeat, pos: `${hs.backgroundPositionX} ${hs.backgroundPositionY}` });
   await ace.selftestInput({ type: 'mouseMove', x: 4, y: 4, button: 'left', modifiers: [] });
 
-  // Rename on the page.
-  card()!.querySelector('b')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  // Rename on the page: one click on the name.
+  await clickAt(card()!.querySelector('b')!);
   await until(() => !!document.querySelector('input.project-rename'));
+  ok('clicking the name starts renaming', !!document.querySelector('input.project-rename'));
   const field = document.querySelector<HTMLInputElement>('input.project-rename')!;
   field.value = `${name} renamed`;
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -74,11 +82,43 @@ export async function projectsCheck(api: EditorApi) {
   list = await ace.projectsList();
   ok('renames it', list.some((p) => p.name === `${name} renamed`) && !list.some((p) => p.name === name), list.map((p) => p.name).filter((n) => n.includes(tag)));
 
-  // Duplicate from its menu.
+  // Its ⋯ menu and right-click menu open on top of the page, with Rename and Move to Trash.
   const renamed = () => $$('.project-card').find((c) => c.querySelector('b')?.textContent === `${name} renamed`)!;
-  renamed().querySelector<HTMLButtonElement>('.project-more')!.click();
+  const menuItem = (label: string) => $$('.menu [role="menuitem"]').find((e) => e.textContent?.trim() === label);
+  const onTop = (el: HTMLElement | undefined) => { if (!el) return false; const r = el.getBoundingClientRect(); return !!document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('.menu'); };
+  await clickAt(renamed().querySelector<HTMLElement>('.project-more')!);
+  await until(() => !!menuItem('Duplicate'));
   await sleep(200);
-  $$('button, [role="menuitem"]').find((e) => e.textContent?.trim() === 'Duplicate')?.click();
+  ok('the ⋯ button opens a menu you can see', onTop(menuItem('Rename')) && onTop(menuItem('Duplicate')) && onTop(menuItem('Move to Trash…')), $$('.menu [role="menuitem"]').map((e) => `${e.textContent?.trim()}${onTop(e) ? '' : ' (hidden)'}`));
+  await ace.capture('projects-menu');
+  await clickAt(menuItem('Move to Trash…')!);
+  await until(() => !!document.querySelector('[role="alertdialog"][aria-label="Move to Trash"]'));
+  const sheetEl = document.querySelector<HTMLElement>('[role="alertdialog"][aria-label="Move to Trash"]');
+  const cancel = [...(sheetEl?.querySelectorAll('button') ?? [])].find((e) => e.textContent?.trim() === 'Cancel');
+  const cr = cancel?.getBoundingClientRect();
+  ok('Move to Trash asks first, on top of the page', !!cancel && !!cr && document.elementFromPoint(cr.x + cr.width / 2, cr.y + cr.height / 2) === cancel);
+  if (cancel) await clickAt(cancel);
+  await until(() => !document.querySelector('[role="alertdialog"]'));
+  ok('Cancel keeps the project', !document.querySelector('[role="alertdialog"]') && (await ace.projectsList()).some((p) => p.name === `${name} renamed`));
+  const rb = renamed().querySelector('b')!.getBoundingClientRect();
+  const rx = Math.round(rb.x + 6), ry = Math.round(rb.y + rb.height / 2);
+  await ace.selftestInput({ type: 'mouseDown', x: rx, y: ry, button: 'right', clickCount: 1 });
+  await ace.selftestInput({ type: 'mouseUp', x: rx, y: ry, button: 'right', clickCount: 1 });
+  await until(() => !!menuItem('Duplicate'));
+  await sleep(200);
+  ok('right-click opens the same menu', onTop(menuItem('Rename')) && onTop(menuItem('Duplicate')) && !document.querySelector('input.project-rename'));
+  if (menuItem('Rename')) await clickAt(menuItem('Rename')!);
+  await until(() => !!document.querySelector('input.project-rename'));
+  await sleep(150);
+  ok('Rename in the menu starts renaming', !!document.querySelector('input.project-rename') && document.activeElement === document.querySelector('input.project-rename'));
+  document.querySelector<HTMLInputElement>('input.project-rename')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await until(() => !document.querySelector('input.project-rename'));
+  if (document.querySelector('.menu')) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+
+  // Duplicate from its menu.
+  await clickAt(renamed().querySelector<HTMLElement>('.project-more')!);
+  await until(() => !!menuItem('Duplicate'));
+  menuItem('Duplicate')?.click();
   await until(() => $$('.project-card b').some((e) => e.textContent === `${name} renamed copy`));
   ok('duplicates it', (await ace.projectsList()).some((p) => p.name === `${name} renamed copy`));
 

@@ -95,19 +95,19 @@ export async function aiSpeedCheck() {
   }
 
   // --- 360 exports, as made from what the export draws ---------------------------------------------
+  const run = async (label: string, clip: TimelineClip, resolution: 720 | 1080 | 2160) => {
+    resetCost();
+    const t0 = performance.now();
+    await exportTimeline(addClip(emptyTimeline(), clip), { path: await ace.selftestOut(`aispeed-${label}.mp4`), resolution, fps: 30, codec: 'avc', quality: 'high' }, () => {}, new AbortController().signal);
+    const took = (performance.now() - t0) / 1000;
+    out[`${label}: took (s)`] = r1(took);
+    out[`${label}: s per frame`] = +(took / Math.max(1, exportAiStats.frames)).toFixed(2);
+    out[`${label}: ms per frame, where`] = breakdown(exportAiStats.frames);
+    out[`${label}: frames, AI pictures`] = [exportAiStats.frames, exportAiStats.made];
+  };
   if (ride) {
     const rm = await getMedia(ride);
     const base = { ...newClip(ride, rm.durationUs, true), id: 'aispeed', inUs: 61 * S };
-    const run = async (label: string, clip: TimelineClip, resolution: 720 | 1080 | 2160) => {
-      resetCost();
-      const t0 = performance.now();
-      await exportTimeline(addClip(emptyTimeline(), clip), { path: await ace.selftestOut(`aispeed-${label}.mp4`), resolution, fps: 30, codec: 'avc', quality: 'high' }, () => {}, new AbortController().signal);
-      const took = (performance.now() - t0) / 1000;
-      out[`${label}: took (s)`] = r1(took);
-      out[`${label}: s per frame`] = +(took / Math.max(1, exportAiStats.frames)).toFixed(2);
-      out[`${label}: ms per frame, where`] = breakdown(exportAiStats.frames);
-      out[`${label}: frames, AI pictures`] = [exportAiStats.frames, exportAiStats.made];
-    };
     try {
       // A plain 1080p export of the same part, for comparison (no AI).
       await run('360 plain 1080p', { ...base, outUs: 61.5 * S }, 1080);
@@ -118,7 +118,21 @@ export async function aiSpeedCheck() {
     } catch (e) { ok('360 AI exports run', false, String(e)); }
   } else out['360'] = 'skipped (no GS010004.360)';
 
-  // --- Regular clips: the copy made before the export -------------------------------------------
+  // --- Regular clips: smooth slow motion made in the export, from what it draws -----------------
+  const flat = all.find((f) => f.endsWith('GX010133.MP4'));
+  if (flat) {
+    const fm = await getMedia(flat);
+    const base = { ...newClip(flat, fm.durationUs, false), fit: 'fit' as const, id: 'aispeed-flat', inUs: 2 * S };
+    const rec = `${fm.tracks[0]!.width}×${fm.tracks[0]!.height}`;
+    try {
+      await run(`regular ${rec} plain 1080p`, { ...base, outUs: 2.5 * S }, 1080);
+      await run(`regular ${rec} smooth 1080p`, { ...base, outUs: 2.25 * S, speed: 0.25, enhance: { smooth: true } }, 1080);
+      await run(`regular ${rec} smooth 4K`, { ...base, outUs: 2.1 * S, speed: 0.25, enhance: { smooth: true } }, 2160);
+      ok('regular smooth: in-between pictures made in the export', exportAiStats.made > 0, exportAiStats.made);
+    } catch (e) { ok('regular smooth slow motion exports', false, String(e)); }
+  } else out['regular'] = 'skipped (no GX010133.MP4)';
+
+  // --- Regular clips: the sharper copy made before the export ------------------------------------
   {
     const path = await subjectClip();
     const m = await getMedia(path);
@@ -132,7 +146,6 @@ export async function aiSpeedCheck() {
       out[`${label}: ms per picture, where`] = { total: r1(lastBuild.ms / Math.max(1, lastBuild.made)), model: r1(aiCost.run / Math.max(1, lastBuild.made)), workerPrep: r1(aiCost.prep / Math.max(1, lastBuild.made)), workerPost: r1(aiCost.post / Math.max(1, lastBuild.made)), toAndFro: r1((aiCost.wait - aiCost.run - aiCost.prep - aiCost.post) / Math.max(1, lastBuild.made)), pictures: lastBuild.made, calls: aiCost.calls };
     };
     try {
-      await copy('720p clip smooth (¼ speed, 0.5 s)', { ...clip0, inUs: 2 * S, outUs: 2.5 * S, speed: 0.25, enhance: { smooth: true } });
       await copy('720p clip sharper (2×, 0.2 s)', { ...clip0, inUs: 3 * S, outUs: 3.2 * S, enhance: { upscale: 2 } });
     } catch (e) { ok('regular AI copies are made', false, String(e)); }
   }

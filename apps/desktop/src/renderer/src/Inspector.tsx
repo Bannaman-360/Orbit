@@ -1349,7 +1349,7 @@ function EnhanceControls(p: { clip: TimelineClip; media: Media; onClip: Inspecto
           : <Seg value={String(e.upscale ?? 0)} options={[['0', 'Off'], ['2', '2×'], ['4', '4×']]} onChange={(v) => set({ upscale: v === '0' ? undefined : (Number(v) as 2 | 4) })} />}
       </label>
       <p className="hint">{is360 ? 'Redraws the exported view with finer detail and cleaner edges. Slow: about a second or more for each frame.' : upOk ? `Makes the picture bigger and sharper: 2× is ${size(2)}, 4× is ${size(4)} (at most 4K). Good for older or phone clips.` : 'This clip is already 4K, the biggest this makes.'}</p>
-      {is360 && <p className="hint" data-ai-export-only><b>Export only.</b> On 360 videos these are made while exporting, so the preview shows the clip without them. The export takes longer, and you can cancel it at any time.</p>}
+      {(is360 || (e.smooth && !e.upscale)) && <p className="hint" data-ai-export-only><b>Export only.</b> {is360 ? 'On 360 videos these are made' : 'The in-between frames are made'} while exporting, so the preview shows the clip without them. The export takes longer, and you can cancel it at any time.</p>}
       {enhanceOn(clip.enhance) && <ModelNeeded id={e.smooth ? RIFE : ESRGAN} />}
       {e.smooth && e.upscale && <ModelNeeded id={ESRGAN} />}
       {st.state === 'making' && (

@@ -293,74 +293,61 @@ export async function aiCheck(api: EditorApi) {
     } catch (e) { ok('in-between frames on test pictures', false, String(e)); }
   }
 
-  // --- Smooth slow motion -------------------------------------------------------------------------
+  // --- Smooth slow motion (regular clip): made in the export, from what it draws ------------------
   {
     // The ball moves steadily from 1 s to 5 s: in-between frames must put it where it really was.
     const slow = { ...clip0, inUs: 2 * S, outUs: 2.5 * S, speed: 0.25, enhance: { smooth: true } };
+    // No copy of the clip: the preview shows it as it is, the Clip panel says so.
+    api.setTimeline(addClip(emptyTimeline(), slow));
+    api.player.seek(S);
+    await settle(api, 4);
+    await sleep(500);
+    ok('no copy is made for smooth slow motion (the export makes it)', copyState(slow).state === 'none' && !aiSource(slow), copyState(slow).state);
+    document.querySelector<HTMLElement>('.dock-tab[data-panel="clip"]')?.click();
+    openSection('Smooth & sharp');
+    await sleep(400);
+    const sect = document.querySelector('[data-section="Smooth & sharp"]')?.textContent ?? '';
+    ok('the Clip panel says it is made while exporting', sect.includes('Smooth slow motion') && sect.includes('Export only'), sect.slice(0, 200));
+    await ace.capture('ai-smooth-section');
+
+    // The export: every output frame moves the ball on, to where it really was, and the
+    // progress moves from the start (it doesn't wait at 0% for a copy).
+    const outPath = await ace.selftestOut('ai-smooth-export.mp4');
+    const stages = new Set<string>();
+    let firstMove = 0;
     const t2 = performance.now();
-    let src: Awaited<ReturnType<typeof copyFor>> | null = null;
-    try { src = await copyFor(slow); } catch (e) { ok('smooth slow motion is made', false, String(e)); }
-    if (src) {
-      const took = (performance.now() - t2) / 1000;
-      out['smooth slow motion took (s, incl. any download)'] = +took.toFixed(1);
-      out['models run on'] = enhanceEp;
-      ok('it makes 4 pictures for each recorded one at ¼ speed', lastBuild.made >= lastBuild.frames * 4 - 8, [lastBuild.frames, lastBuild.made]);
-      // Read the copy back: each picture's ball where it was at that moment.
-      const frames: { t: number; x: number | null }[] = [];
-      {
-        const dec = new TrackDecoder(src.reader, src.tracks[0]!);
-        const times = src.tracks[0]!.samples.map((x) => x.timestamp).sort((a, b) => a - b);
-        dec.maxAhead = 6; dec.seek(times[0]!);
-        const cv = new OffscreenCanvas(320, 180), x = cv.getContext('2d', { willReadFrequently: true })!;
-        for (const t of times) {
-          let f: VideoFrame | null = null;
-          for (let i = 0; i < 3000 && !f; i++) { void dec.pump(); f = dec.frameAt(t); if (!f) await sleep(2); }
-          if (!f) break;
-          x.drawImage(f, 0, 0, 320, 180);
-          frames.push({ t, x: redAt({ w: 320, h: 180, d: x.getImageData(0, 0, 320, 180).data }) });
-        }
-        dec.close();
-      }
-      // (Measuring a blurry, compressed ball reads it a little to one side; the recorded frames show how much.)
-      const off = (f: { t: number; x: number | null }) => (f.x! - subjectX(f.t / S)) * 1280;
-      const recorded = frames.filter((f, i) => f.x !== null && i % 4 === 0).map(off).sort((a, b) => a - b);
-      const bias = recorded[recorded.length >> 1] ?? 0;
-      out['measuring bias (px)'] = +bias.toFixed(2);
-      const errs = frames.filter((f) => f.x !== null).map((f) => Math.abs(off(f) - bias));
-      out['ball across in the copy (time ms: got−true px)'] = frames.slice(0, 24).map((f) => `${((f.t - 2 * S) / 1000).toFixed(1)}:${f.x === null ? 'none' : ((f.x - subjectX(f.t / S)) * 1280).toFixed(1)}`).join(' ');
-      const worst = Math.max(...errs), mean = errs.reduce((a, b) => a + b, 0) / errs.length;
-      ok('the copy has the recording’s own times, 4 times as many', frames.length >= 60 && Math.abs(frames[0]!.t - 2 * S) < 40_000, [frames.length, frames[0]?.t]);
-      ok('in-between frames put the ball where it really was (within 1 px of 1280)', mean < 0.5 && worst < 1, { mean: +mean.toFixed(2), worst: +worst.toFixed(2), holdWouldBe: 4.8 });
-
-      // The preview plays the copy.
-      api.setTimeline(addClip(emptyTimeline(), slow));
-      for (let i = 0; i < 50 && !aiSource(slow); i++) await sleep(100);
-      ok('the preview uses the copy', !!aiSource(slow));
-      const mid = 2 * S + (3 * S) / 30 + (S / 30) * 0.5; // half way between two recorded frames
-      api.player.seek((mid - 2 * S) * 4);
-      await settle(api, 8);
-      const frameBox = document.querySelector<HTMLElement>('.frame')!.getBoundingClientRect();
-      const shot = await ace.capture('ai-smooth-preview');
-      const sx = (await createImageBitmap(new Blob([(await ace.readAll(shot)) as Uint8Array<ArrayBuffer>]))).width / window.innerWidth;
-      const px = redAt(await readPicture(shot, { x: frameBox.left * sx, y: frameBox.top * sx, w: frameBox.width * sx, h: frameBox.height * sx }));
-      document.querySelector<HTMLElement>('.dock-tab[data-panel="clip"]')?.click();
-      openSection('Smooth & sharp');
-      await sleep(400);
-      const sect = document.querySelector('[data-section="Smooth & sharp"]')?.textContent ?? '';
-      ok('the Clip panel shows Smooth & sharp, ready', sect.includes('Smooth slow motion') && sect.includes('Ready'), sect.slice(0, 160));
-      await ace.capture('ai-smooth-section');
-      ok('the preview shows the in-between frame half way between recorded ones', px !== null && Math.abs(px - subjectX(mid / S)) * 1280 < 3, px !== null && { got: +(px * 1280).toFixed(1), want: +(subjectX(mid / S) * 1280).toFixed(1) });
-
-      // The export uses it: every output frame moves the ball on (no repeated frames).
-      const outPath = await ace.selftestOut('ai-smooth-export.mp4');
-      await exportTimeline(addClip(emptyTimeline(), slow), { path: outPath, resolution: 720, fps: 30, codec: 'avc', quality: 'high' }, () => {}, new AbortController().signal);
-      const outFrames = await framesOf(outPath, 320, 180);
-      const xs = outFrames.map((f) => redAt(f.pic)).filter((v): v is number => v !== null);
-      const steps = xs.slice(1).map((v, i) => (v - xs[i]!) * 1280);
-      const stuck = steps.filter((d) => d < 0.6).length;
-      out['export steps px'] = steps.slice(0, 30).map((d) => d.toFixed(1)).join(' ');
-      ok('the export shows a new picture every frame (smooth, not repeated)', xs.length >= 55 && stuck <= 2, { frames: xs.length, stuck, step: +(steps.reduce((a, b) => a + b, 0) / Math.max(1, steps.length)).toFixed(2) });
-    }
+    try {
+      await exportTimeline(addClip(emptyTimeline(), slow), { path: outPath, resolution: 720, fps: 30, codec: 'avc', quality: 'high' }, (p) => {
+        stages.add(p.stage.replace(/\d+%/, ''));
+        if (p.fraction > 0 && !firstMove) firstMove = performance.now();
+      }, new AbortController().signal);
+    } catch (e) { ok('smooth slow motion exports', false, String(e)); }
+    const took = (performance.now() - t2) / 1000;
+    out['smooth slow motion: 2 s of 720p took (s, incl. any download)'] = +took.toFixed(1);
+    out['models run on'] = enhanceEp;
+    out['smooth: frames, in-between pictures'] = [exportAiStats.frames, exportAiStats.made];
+    out['smooth: s per in-between picture (720p)'] = +((exportAiStats.aiMs / 1000) / Math.max(1, exportAiStats.made)).toFixed(2);
+    out['smooth stages'] = [...stages].join(' | ');
+    ok('3 in-between pictures for each recorded one at ¼ speed', exportAiStats.made >= 42, [exportAiStats.frames, exportAiStats.made]);
+    ok('no copy is made first', ![...stages].some((x) => x.startsWith('Making')) && copyState(slow).state === 'none', [...stages]);
+    ok('the progress moves soon after the start', firstMove > 0 && (firstMove - t2) / 1000 < Math.max(20, took * 0.5), firstMove ? +((firstMove - t2) / 1000).toFixed(1) : 'never');
+    const outFrames = await framesOf(outPath, 320, 180);
+    const xs = outFrames.map((f) => redAt(f.pic)).filter((v): v is number => v !== null);
+    const steps = xs.slice(1).map((v, i) => (v - xs[i]!) * 1280);
+    const stuck = steps.filter((d) => d < 0.6).length;
+    out['export steps px'] = steps.slice(0, 30).map((d) => d.toFixed(1)).join(' ');
+    ok('the export shows a new picture every frame (smooth, not repeated)', xs.length >= 55 && stuck <= 2, { frames: xs.length, stuck, step: +(steps.reduce((a, b) => a + b, 0) / Math.max(1, steps.length)).toFixed(2) });
+    // Output frame at t plays the recording at 2 s + t / 4.
+    const at = outFrames.map((f) => ({ t: 2 * S + f.t / 4, x: redAt(f.pic) }));
+    // (Measuring a blurry, compressed ball reads it a little to one side; the recorded frames show how much.)
+    const off = (f: { t: number; x: number | null }) => (f.x! - subjectX(f.t / S)) * 1280;
+    const recorded = at.filter((f, i) => f.x !== null && i % 4 === 0).map(off).sort((a, b) => a - b);
+    const bias = recorded[recorded.length >> 1] ?? 0;
+    out['measuring bias (px)'] = +bias.toFixed(2);
+    const errs = at.filter((f) => f.x !== null).map((f) => Math.abs(off(f) - bias));
+    out['ball across in the export (time ms: got−true px)'] = at.slice(0, 24).map((f) => `${((f.t - 2 * S) / 1000).toFixed(1)}:${f.x === null ? 'none' : ((f.x - subjectX(f.t / S)) * 1280).toFixed(1)}`).join(' ');
+    const worst = errs.length ? Math.max(...errs) : Infinity, mean = errs.reduce((a, b) => a + b, 0) / Math.max(1, errs.length);
+    ok('in-between frames put the ball where it really was (within 1 px of 1280)', errs.length >= 55 && mean < 0.5 && worst < 1, { mean: +mean.toFixed(2), worst: +worst.toFixed(2), holdWouldBe: 4.8 });
   }
 
   // --- Sharper pictures ---------------------------------------------------------------------------

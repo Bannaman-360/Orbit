@@ -9,7 +9,7 @@ import { normalizeLoudness, type LoudnessResult } from './loudness';
 import { enhanceOn, framingAspect, overlayState, stackAt, timelineDuration, withOff, type Look, type Timeline, type TimelineClip, type TransitionLook } from '@ace/project';
 import { ace } from './api';
 import { mixTimeline } from './audioEngine';
-import { copyFor, copyState, loadModels } from './aiCopy';
+import { copyFor, copyState, inExport, loadModels } from './aiCopy';
 import { ExportAi, smoothHere } from './exportAi';
 import { ordinaryGamma } from './color';
 import { framesAt } from './calib';
@@ -106,6 +106,9 @@ interface ExportSlot {
   clipId: string;
   decoders: TrackDecoder[];
   times: number[];
+  /** `times` and the recorded frame just after the clip's end (smooth slow motion makes the
+   *  pictures between the clip's last frame and that one). */
+  around: number[];
   /** Index into `times` of the next source frame to push. */
   next: number;
   pushedAny: boolean;
@@ -324,17 +327,18 @@ export async function exportTimeline(tlIn: Timeline, opts: ExportOptions, onProg
 async function exportWith(tl: Timeline, opts: ExportOptions, comp: Compositor, o: { width: number; height: number; total: number; deepKind: 'hevc10' | 'prores' | null; codec: 'avc' | 'hevc'; layout: YuvLayout | null }, onProgress: (p: ExportProgress) => void, signal: AbortSignal): Promise<ExportResult> {
   const { width, height, total, deepKind, codec, layout } = o;
 
-  // Smooth slow motion and sharper pictures: made first where they aren't yet. (360 clips get
-  // theirs while the export draws them: their AI models are made ready here.)
+  // AI improvements: smooth slow motion (and everything on 360 clips) is made while the export
+  // draws the clips, so their models are made ready here. Sharper pictures on regular clips come
+  // from a copy, made first where it isn't yet.
   const improved = [...tl.clips, ...tl.connected].filter((c) => enhanceOn(c.enhance));
-  const is360 = new Set<string>();
-  for (const c of improved) if ((await getMedia(c.mediaPath)).is360) is360.add(c.id);
-  const live = improved.filter((c) => is360.has(c.id));
+  const drawn = new Set<string>();
+  for (const c of improved) if (inExport(c, await getMedia(c.mediaPath))) drawn.add(c.id);
+  const live = improved.filter((c) => drawn.has(c.id));
   if (live.length) {
     onProgress({ fraction: 0, stage: 'Getting the AI models ready' });
     await loadModels(live.some((c) => c.enhance?.smooth), live.some((c) => c.enhance?.upscale), signal);
   }
-  const wanting = improved.filter((c) => !is360.has(c.id) && copyState(c).state !== 'ready');
+  const wanting = improved.filter((c) => !drawn.has(c.id) && copyState(c).state !== 'ready');
   for (const [i, c] of wanting.entries()) {
     const what = c.enhance?.smooth && c.enhance.upscale ? 'smooth slow motion and sharper pictures' : c.enhance?.smooth ? 'smooth slow motion' : 'sharper pictures';
     await copyFor(c, (f) => onProgress({ fraction: 0, stage: `Making ${what} (${wanting.length > 1 ? `clip ${i + 1} of ${wanting.length}, ` : ''}${Math.round(f * 100)}%)` }), signal);
@@ -442,7 +446,7 @@ function wavOf(b: AudioBuffer): Uint8Array {
   return new Uint8Array(out);
 }
 
-/** What the last export did with AI on 360 clips (for checking). */
+/** What the last export did with AI while drawing (for checking). */
 export const exportAiStats = { frames: 0, made: 0, ms: 0, decodeMs: 0, aiMs: 0, readMs: 0, putMs: 0, composeMs: 0, takeMs: 0 };
 
 /** Renders every output picture of the edit into the compositor, calling `take` after each. */
@@ -458,13 +462,15 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
   const slotFor = async (clip: TimelineClip, media: Awaited<ReturnType<typeof getMedia>>) => {
     let slot = slots.get(clip.id);
     if (!slot) {
-      // AI improvements: always from the copy (made before the export starts, see exportTimeline),
-      // except 360 clips (made here, from what is drawn).
-      const src = enhanceOn(clip.enhance) && !media.is360 ? await copyFor(clip, undefined, signal) : { reader: media.reader, tracks: media.tracks };
-      const times = src.tracks[0]!.samples.map((s) => s.timestamp).filter((t) => t >= clip.inUs - 1 && t < clip.outUs).sort((a, b) => a - b);
+      // Sharper pictures on regular clips: from the copy (made before the export starts, see
+      // exportWith). Everything else is made here, from what is drawn.
+      const src = enhanceOn(clip.enhance) && !inExport(clip, media) ? await copyFor(clip, undefined, signal) : { reader: media.reader, tracks: media.tracks };
+      const all = src.tracks[0]!.samples.map((s) => s.timestamp).sort((a, b) => a - b);
+      const times = all.filter((t) => t >= clip.inUs - 1 && t < clip.outUs);
+      const after = all.find((t) => t >= clip.outUs);
       const decoders = src.tracks.map((t) => new TrackDecoder(src.reader, t));
       decoders.forEach((d) => { d.maxAhead = 6; d.seek(times[0] ?? clip.inUs); });
-      slot = { clipId: clip.id, decoders, times, next: 0, pushedAny: false };
+      slot = { clipId: clip.id, decoders, times, around: after === undefined ? times : [...times, after], next: 0, pushedAny: false };
       slots.set(clip.id, slot);
     }
     return slot;
@@ -529,15 +535,15 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
       for (const v of visible) {
         const media = await getMedia(v.clip.mediaPath);
         const r = await comp.rendererFor(v.clip.id);
-        const aiOn = media.is360 && enhanceOn(v.clip.enhance);
+        const aiOn = enhanceOn(v.clip.enhance) && inExport(v.clip, media);
         let look: Look, picture: OffscreenCanvas | null = null;
         if (aiOn && smoothHere(v.clip, v.mediaUs)) {
           const slot = await slotFor(v.clip, media);
           r.setLayout(media.layout);
           const a0 = performance.now();
-          const s = await ai.smooth(v.clip, media, r, v.mediaUs, slot.times, async (t) => (await framesAt(slot, t, media.name)).map((f) => f.clone()));
+          const s = await ai.smooth(v.clip, media, r, v.mediaUs, slot.around, async (t) => (await framesAt(slot, t, media.name)).map((f) => f.clone()));
           aiMs += performance.now() - a0;
-          slot.next = Math.max(slot.next, s.used);
+          slot.next = Math.min(slot.times.length, Math.max(slot.next, s.used));
           slot.pushedAny = true;
           look = s.look;
           picture = s.canvas;
@@ -546,7 +552,7 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
           applyMasks(r, v.clip, media, look, v.mediaUs, MASK_WIDTH);
           presentLook(r, look, { time: v.mediaUs, clip: v.clip });
         }
-        if (aiOn && v.clip.enhance?.upscale) { const a0 = performance.now(); picture = await ai.sharpen(v.clip.id, picture ?? (r.canvas as OffscreenCanvas)); aiMs += performance.now() - a0; }
+        if (aiOn && media.is360 && v.clip.enhance?.upscale) { const a0 = performance.now(); picture = await ai.sharpen(v.clip.id, picture ?? (r.canvas as OffscreenCanvas)); aiMs += performance.now() - a0; }
         if (picture) pictures.set(v.clip.id, picture);
         aiHere ||= aiOn;
         looks.push({ clip: v.clip, look, track: v.track, role: v.role });

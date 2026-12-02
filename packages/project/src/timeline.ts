@@ -276,6 +276,21 @@ export function newClip(mediaPath: string, durationUs: number, is360: boolean): 
 
 export const clipDuration = (c: TimelineClip) => playLength(c);
 
+/**
+ * The clip as recorded, for Before / after: the same part of the recording, playing the same
+ * way, with nothing done to the picture. No view, steadying, lens, crop, placement, colour,
+ * LUT, effects, masks, film look, noise reduction or AI copy. A regular clip shows its whole
+ * picture; a 360 clip looks straight ahead of the camera, as it moved.
+ */
+export function asRecorded(c: TimelineClip): TimelineClip {
+  return {
+    id: c.id, mediaPath: c.mediaPath, inUs: c.inUs, outUs: c.outUs, speed: c.speed,
+    ...(c.speedKeys ? { speedKeys: c.speedKeys } : {}),
+    look: DEFAULT_LOOK, keyframes: [], stabilize: { smoothing: 'off', horizon: false },
+    volume: c.volume, fit: 'fit',
+  };
+}
+
 /** Overlap between clip i and the one before it (its transition, limited to half of either clip). */
 export function transitionUs(tl: Timeline, i: number): number {
   const c = tl.clips[i];

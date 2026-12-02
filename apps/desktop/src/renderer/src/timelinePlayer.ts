@@ -83,6 +83,8 @@ export class TimelinePlayer {
   /** Forward playback speed (JKL shuttle: 1, 2, 4, 8). Sound plays only at 1. */
   rate = 1;
   stalls = 0;
+  /** Before / after: play the recordings themselves, never their AI copies. */
+  original = false;
   private lastTick: number | null = null;
   private stallStart: number | null = null;
   private slots = new Map<string, Slot>();
@@ -143,7 +145,7 @@ export class TimelinePlayer {
   private slotFor(clip: TimelineClip, media: Media, mediaUs: number): Slot {
     let s = this.slots.get(clip.id);
     // The AI copy (smooth slow motion, sharper picture) when it's ready, else the preview source.
-    const source = aiSource(clip) ?? previewSource(media);
+    const source = (this.original ? null : aiSource(clip)) ?? previewSource(media);
     if (s && (s.media !== media || s.source !== source)) {
       this.drop(clip.id);
       s = undefined;

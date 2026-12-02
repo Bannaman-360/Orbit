@@ -10,7 +10,7 @@ import {
   type ClipTrack, type Easing, type GaugeDesign, type GaugeKind, type Grade, type Look, type Overlay, type Timeline, type TimelineClip, type Transition,
   TIMELINE_VERSION, toSrt, withCaptions, findClip, MAX_MASKS, frameToLayer, insidePolygon, layerToFrame, maskOutline, maskPoseAt, newMask, setMaskPose, type Mask, addTrack, applyLayout, cellTransform, LAYOUT_TEMPLATES, cleanXf, hitsLayer, stackAt, xfOf, layerLocated, moveConnected, newId, placeConnected, playLength, removeConnected, splitConnected, deleteSideConnected, trackFree, trackName, trimEmptyTracks, updateTrack, type Located, type ConnectedClip, type AudioClip, addMulticam, groupOf, switchAngle, flattenTimeline, storeSequence, sequenceTimeline, findSequence, sequenceIdOf, isCompound, makeCompound, breakApart, sourceDuration,
 } from '@ace/project';
-import { clipTrack, clipWithoutSmartReframe, isProGauge, isProTitle, isSmartKey, isSmartReframed, reframeBefore, smartKeyCount, unwrapView, wrapView, withoutSmartReframe } from '@ace/project';
+import { asRecorded, clipTrack, clipWithoutSmartReframe, isProGauge, isProTitle, isSmartKey, isSmartReframed, reframeBefore, smartKeyCount, unwrapView, wrapView, withoutSmartReframe } from '@ace/project';
 import { askPro, hasPro, needPro, ProWindow, useLicence, watermarkFor } from './Pro';
 import { ace, baseName, type FoundMedia, type ProjectMeta, type UpdateState } from './api';
 import { NameSheet, ProjectsPage, SaveFirstSheet } from './Projects';
@@ -402,13 +402,25 @@ export function App() {
   }, [aspect, level]);
 
   /**
+   * Before / after: which layer is shown as recorded. The selected clip on a track above the main
+   * row when it is on screen, else the main row's clip (the one the inspector edits).
+   */
+  const beforeLayer = (res: TickResult): number => {
+    const ls = res.layers!, s = selRef.current;
+    let i = s?.kind === 'layer' ? ls.findIndex((l) => l.clip.id === s.id) : -1;
+    if (i < 0) i = ls.findIndex((l) => l.track === 0 && l.clip.id === res.clip.id);
+    return Math.max(0, i);
+  };
+  /**
    * Positions the video layers: the main row (moved by its transition), the colour dip, then
    * the tracks above, each placed by its clip's transform. `xfs`: each layer's transform now.
    */
   const styleLayers = (res: TickResult, slots: number[], xfs: (Transform | undefined)[]) => {
     const layers = res.layers!;
+    // (Before / after: the one clip shown fills the frame, with no transition over it.)
+    const comparing = compareRef.current;
     const inTransition = layers.some((l) => l.role === 'in');
-    const look = inTransition && res.transition ? transitionLook(res.transition.kind, res.progress) : null;
+    const look = !comparing && inTransition && res.transition ? transitionLook(res.transition.kind, res.progress) : null;
     const main = layers.filter((l) => l.track === 0).length;
     const frame = frameRef.current!;
     const W = frame.clientWidth, H = frame.clientHeight;
@@ -425,7 +437,7 @@ export function App() {
       // (The dip sits between the main row and the tracks above.)
       // (Some transitions move the outgoing clip away over the incoming one.)
       slot.style.zIndex = String(look?.aOnTop && l.role ? (l.role === 'out' ? main : main - 1) : li < main ? li + 1 : li + 2);
-      const css = look && l.role
+      const css = look && l.role && !comparing
         ? layerCss(l.role === 'out' ? look.a : look.b, W, l.role === 'out' ? null : look.reveal)
         : { opacity: '1', transform: '', filter: '', clipPath: '' };
       Object.assign(slot.style, css);
@@ -433,7 +445,7 @@ export function App() {
       Object.assign(box.style, placed.box);
       // The selected clip over the main row is outlined (only here, never in the export).
       const s = selRef.current;
-      box.style.outline = l.track > 0 && s?.kind === 'layer' && s.id === l.clip.id ? '2px solid var(--accent)' : '';
+      box.style.outline = !comparing && l.track > 0 && s?.kind === 'layer' && s.id === l.clip.id ? '2px solid var(--accent)' : '';
       Object.assign(c.style, placed.canvas);
     }
     const dip = dipRef.current!;
@@ -443,23 +455,25 @@ export function App() {
   };
 
   /** What the overlay layer last drew (see drawOverlayLayer). */
-  const overlayLast = useRef<{ tl: Timeline; time: number; sel: string | null; source: boolean; at: number } | null>(null);
+  const overlayLast = useRef<{ tl: Timeline; time: number; sel: string | null; source: boolean; compare: boolean; at: number } | null>(null);
   const drawOverlayLayer = (force = false) => {
     const c = overlayRef.current;
     if (!c) return;
     // Nothing on it and nothing to draw: leave the (large) layer alone.
     const flat = flattenTimeline(tlRef.current);
-    const overlays = sourceRef.current ? [] : flat.overlays;
+    // (Before / after leaves out the gauges, titles and captions too.)
+    const bare = !!sourceRef.current || compareRef.current;
+    const overlays = bare ? [] : flat.overlays;
     // The masks being edited are outlined (only here, never in the export).
-    const outlines = sourceRef.current ? [] : maskOutlinesRef.current();
+    const outlines = bare ? [] : maskOutlinesRef.current();
     const drawing = drawPts.current;
     if (!overlays.length && !outlines.length && !drawing && !c.dataset.drawn) return;
     // Same edit, same moment, same selection as last time: the layer already shows it (paused,
     // this is called on every screen refresh). Redrawn now and then anyway, for what comes in
     // later (ride data being read, fonts).
     const now = performance.now(), last = overlayLast.current, selId = selRef.current ? `${selRef.current.kind}:${selRef.current.id}` : null;
-    if (!force && !outlines.length && !drawing && last && last.tl === flat && last.time === player.time && last.sel === selId && last.source === !!sourceRef.current && now - last.at < OVERLAY_REFRESH_MS) return;
-    overlayLast.current = outlines.length || drawing ? null : { tl: flat, time: player.time, sel: selId, source: !!sourceRef.current, at: now };
+    if (!force && !outlines.length && !drawing && last && last.tl === flat && last.time === player.time && last.sel === selId && last.source === !!sourceRef.current && last.compare === compareRef.current && now - last.at < OVERLAY_REFRESH_MS) return;
+    overlayLast.current = outlines.length || drawing ? null : { tl: flat, time: player.time, sel: selId, source: !!sourceRef.current, compare: compareRef.current, at: now };
     const ctx = c.getContext('2d')!;
     ctx.clearRect(0, 0, c.width, c.height);
     if (overlays.length || outlines.length || drawing) c.dataset.drawn = '1'; else delete c.dataset.drawn;
@@ -568,6 +582,7 @@ export function App() {
       }
       const loop = (now: number) => {
         if (stop) return;
+        player.original = compareRef.current;
         const res = player.tick(now);
         if (!res) {
           // Nothing on the timeline: don't leave the last picture up.
@@ -587,7 +602,10 @@ export function App() {
             return ri;
           });
           const xfs: (Transform | undefined)[] = [];
+          // Before / after shows one clip as recorded (see beforeLayer); the rest are hidden.
+          const comparing = compareRef.current, only = comparing ? beforeLayer(res) : -1;
           res.layers.forEach((l, li) => {
+            if (comparing && li !== only) { slots[li] = -1; return; }
             const ri = slots[li]!;
             const r = ri < 0 ? null : rendererAt(ri);
             if (!r) { slots[li] = -1; return; }
@@ -602,10 +620,9 @@ export function App() {
             // (which runs on the display clock and can be up to a frame later → visible shake).
             const ts = l.frames[0]!.timestamp;
             const raw = showRawRef.current && li === 0;
-            const look = clipLookAt(l.clip, ts);
-            xfs[li] = shownXf(l.clip, l.media, look, framingAspect(tlRef.current.framing));
-            // (Before / after also leaves out what is done to each lens.)
-            const shownClip = compareRef.current && l.clip.lenses ? { ...l.clip, lenses: undefined } : l.clip;
+            const shownClip = comparing ? asRecorded(l.clip) : l.clip;
+            const look = clipLookAt(shownClip, ts);
+            xfs[li] = shownXf(shownClip, l.media, look, framingAspect(tlRef.current.framing));
             const sig = reframeSignature(shownClip, look, `${raw}|${r.canvas.width}x${r.canvas.height}`);
             let push = false;
             if (ts !== st.lastTs) {
@@ -621,15 +638,15 @@ export function App() {
               st.lastSig = sig;
             }
             const mark = lensUi();
-            r.highlight = mark.highlight && !raw && hasTwoLenses(l.media) ? mark.lens : null;
-            applyMasks(r, l.clip, l.media, look, ts);
-            r.showMatte = compareRef.current ? -1 : matteFor(l.clip);
+            r.highlight = mark.highlight && !raw && !comparing && hasTwoLenses(l.media) ? mark.lens : null;
+            applyMasks(r, shownClip, l.media, look, ts);
+            r.showMatte = comparing ? -1 : matteFor(l.clip);
             const sc = gradeView.scopes;
             const scoped = !!sc && performance.now() - gradeView.last > SCOPE_EVERY_MS && (gradeView.clipId === l.clip.id || (li === 0 && !res.layers!.some((x) => x.clip.id === gradeView.clipId)));
             if (scoped) r.tap = sc.analyse;
             // Something waits to read this picture (it can only be read in the frame it is drawn).
             if (renderWaiters.current.length) r.invalidate();
-            presentLook(r, compareRef.current ? withoutEffects(look) : withOff(look, l.clip.off), { raw: raw && l.media.is360, time: ts, clip: compareRef.current ? null : l.clip });
+            presentLook(r, comparing ? withoutEffects(look) : withOff(look, l.clip.off), { raw: raw && l.media.is360, time: ts, clip: comparing ? null : l.clip });
             if (scoped) { gradeView.last = performance.now(); sc.drawn(); }
           });
           styleLayersRef.current(res, slots, xfs);
@@ -2386,7 +2403,7 @@ export function App() {
       title: media ? `This clip is ${+media.fps.toFixed(2)} fps${clip && at && speedAt(clip, at.mediaUs) !== 1 ? `, played at ${+speedAt(clip, at.mediaUs).toFixed(2)}×` : ''}.${playing ? ` Showing ${rate.video.toFixed(0)} new pictures a second; the screen redraws ${rate.screen.toFixed(0)} times a second.` : ''}${player.skimming ? ' This is faster than this computer can decode, so the preview shows fewer pictures; a lower preview quality shows more. Exports have them all.' : ''}${player.stalls ? ` Playback has waited for the video ${player.stalls} times.` : ''}` : 'Frame rate of the clip under the playhead',
       control: <span className="muted small fps">{fpsLabel}</span>,
     },
-    compare: cmdItem('compare', 'Before / after', 'compare', { title: `Hold to see the picture without color, LUT, effects and motion blur${key('compare')}`, disabled: !has, on: compare, hold: setCompare }),
+    compare: cmdItem('compare', 'Before / after', 'compare', { title: `Hold to see the clip as recorded, with every change hidden: framing, steadying, lens, crop, color, LUT, effects, masks, AI copies, titles, gauges and the tracks above${key('compare')}`, disabled: !has, on: compare, hold: setCompare }),
     fullscreen: cmdItem('fullscreen', fullscreen ? 'Exit full screen' : 'Full screen', fullscreen ? 'exitfull' : 'fullscreen', { disabled: !has }),
     split: cmdItem('split', 'Split', 'split', { locked: noClips }),
     multicam: cmdItem('multicam', 'Multicam', 'layers', { title: 'New multicam clip: cut between cameras filming the same moment' }),

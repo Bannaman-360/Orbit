@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  addClip, audioSpan, clipStarts, duplicateClip, emptyTimeline, loadTimeline, locate, moveClip, newAudioClip, newClip,
+  addClip, asRecorded, audioSpan, clipStarts, duplicateClip, emptyTimeline, loadTimeline, locate, moveClip, newAudioClip, newClip,
   removeClip, splitAt, timelineDuration, trimClip, updateClip,
 } from './timeline';
+import { DEFAULT_LOOK, IDENTITY_XF } from './look';
+import { newMask } from './masks';
 
 const S = 1_000_000;
 const two = () => {
@@ -65,5 +67,26 @@ describe('timeline', () => {
     expect(tl.clips[0]!.look.grade.exposure).toBe(0);
     expect(tl.clips[0]!.speed).toBe(1);
     expect(tl.framing).toBe('16:9');
+  });
+});
+
+describe('asRecorded (Before / after)', () => {
+  it('keeps what plays and drops everything done to the picture', () => {
+    const c = {
+      ...newClip('/a.mp4', 10 * S, false), inUs: S, outUs: 4 * S, speed: 0.5,
+      look: { ...DEFAULT_LOOK, yaw: 20, fov: 60, motionBlur: 0.5, xf: { ...IDENTITY_XF, scale: 0.5 }, pan: { x: 0.3, y: 0 } },
+      keyframes: [{ id: 'k', t: 2 * S, look: { ...DEFAULT_LOOK, yaw: 40 }, easing: 'linear' as never }],
+      stabilize: { smoothing: 'high' as const, horizon: true, rolling: true }, fit: 'fill' as const,
+      lensMode: 'custom' as const, lensFix: { hfov: 120 }, inputColor: 'log' as never, wideColor: true,
+      lenses: { front: { exposure: 0.2 } }, lensLook: { fov: 90, fisheye: 0.3 } as never, track: {} as never,
+      masks: [newMask('ellipse', 'hide')], off: ['grade.exposure'], curves: {} as never, qualifiers: [{}] as never,
+      denoise: {} as never, film: { look: 'x', mix: 1 } as never, enhance: { slowmo: true } as never,
+    };
+    const o = asRecorded(c);
+    expect(o).toEqual({
+      id: c.id, mediaPath: '/a.mp4', inUs: S, outUs: 4 * S, speed: 0.5, look: DEFAULT_LOOK, keyframes: [],
+      stabilize: { smoothing: 'off', horizon: false }, volume: 1, fit: 'fit',
+    });
+    expect(c.masks).toHaveLength(1);
   });
 });

@@ -1,7 +1,7 @@
 // Interface self-test: uses real mouse and key input to move, restyle and rebind everything, and
 // checks that the preview survives it all. Screenshots go to selftest-out/ui-*.png.
 
-import { addClip, emptyTimeline, newClip, newGaugeOverlay, newTextOverlay, timelineDuration } from '@ace/project';
+import { addClip, asRecorded, emptyTimeline, IDENTITY_XF, newClip, newGaugeOverlay, newMask, newTextOverlay, placeConnected, timelineDuration } from '@ace/project';
 import { ace } from './api';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
@@ -301,25 +301,53 @@ export async function uiCheck(api: EditorApi) {
       for (let i = 0; i < d.length; i += 4) s += d[i]! + d[i + 1]! + d[i + 2]!;
       return s / (d.length / 4) / 3;
     };
+    /** The bottom picture, small, to compare whole pictures pixel by pixel. */
+    const pic = async () => {
+      await api.nextRender();
+      await api.nextRender();
+      const o = new OffscreenCanvas(32, 18), x = o.getContext('2d')!;
+      const bmp = await createImageBitmap(canvas);
+      x.drawImage(bmp, 0, 0, 32, 18);
+      return x.getImageData(0, 0, 32, 18).data;
+    };
+    const diff = (a: Uint8ClampedArray, b: Uint8ClampedArray) => { let s = 0; for (let i = 0; i < a.length; i += 4) s += Math.abs(a[i]! - b[i]!) + Math.abs(a[i + 1]! - b[i + 1]!) + Math.abs(a[i + 2]! - b[i + 2]!); return s / (a.length / 4) / 3; };
+    const overlay = $('.frame canvas.overlay-layer') as HTMLCanvasElement;
+    const shownSlots = () => [...document.querySelectorAll<HTMLElement>('.layer-slot')].filter((e) => e.style.visibility === 'visible').length;
     const look0 = t0.clips[0]!.look;
-    const plain = await avg();
-    api.setTimeline({ ...t0, clips: t0.clips.map((c, i) => (i ? c : { ...c, keyframes: [], look: { ...look0, grade: { ...look0.grade, exposure: -3, saturation: -1 }, fx: { ...look0.fx, bars: 1, grain: 1, glow: 1 }, motionBlur: 0 } })) });
-    await sleep(300);
-    const graded = await avg();
+    // The clip as recorded: what Before / after must show, whatever was done to it.
+    api.setTimeline({ ...t0, clips: t0.clips.map((c, i) => (i ? c : asRecorded(c))) });
+    await sleep(400);
+    const plain = await avg(), plainPic = await pic();
+    // Every kind of change at once: the view, steadying, colour, effects, lens corrections, a
+    // mask hiding the middle, plus (already there) a title and a gauge, and a clip on V2 over it.
+    const edited = t0.clips.map((c, i) => (i ? c : {
+      ...c, keyframes: [], stabilize: { smoothing: 'locked' as const, horizon: true },
+      look: { ...look0, yaw: look0.yaw + 60, pitch: 20, roll: 15, fov: 60, grade: { ...look0.grade, exposure: -3, saturation: -1 }, fx: { ...look0.fx, bars: 1, grain: 1, glow: 1 }, motionBlur: 0 },
+      lenses: { front: { exposure: 0.4 }, back: { exposure: -0.4 } },
+      masks: [newMask('ellipse', 'hide', { x: 0.5, y: 0.5, w: 0.4, h: 0.4 })],
+    }));
+    const pip = t0.clips[1]!;
+    const onTop = placeConnected({ ...t0, clips: edited }, { ...pip, id: 'v-compare', look: { ...pip.look, xf: { ...IDENTITY_XF, scale: 0.4, x: 0.25, y: -0.25 } } }, 0)!.tl;
+    api.setTimeline(onTop);
+    await sleep(400);
+    const graded = await avg(), gradedPic = await pic(), gradedSlots = shownSlots();
     const tl1 = api.getTimeline();
     const b = mid($('.bar-transport [data-item="compare"]'));
     await mouse('mouseMove', b);
     await mouse('mouseDown', b);
     await sleep(250);
-    const held = await avg();
+    const held = await avg(), heldPic = await pic(), heldSlots = shownSlots(), heldOverlay = !!overlay.dataset.drawn;
     ok('the Before label shows', !!$('.compare-tag'));
     await ace.capture('ui-compare');
+    ok('holding shows the clip exactly as recorded', diff(heldPic, plainPic) < 2 && diff(gradedPic, plainPic) > 10, { asRecorded: diff(heldPic, plainPic), edited: diff(gradedPic, plainPic) });
+    ok('with the title, gauge and the clip on V2 hidden', gradedSlots === 2 && heldSlots === 1 && !heldOverlay, { gradedSlots, heldSlots, heldOverlay });
     await mouse('mouseMove', { x: b.x - 200, y: b.y - 200 });
     await mouse('mouseUp', { x: b.x - 200, y: b.y - 200 }); // let go somewhere else
     await sleep(250);
-    const after = await avg();
+    const after = await avg(), afterPic = await pic();
     ok('holding shows the untouched picture', Math.abs(held - plain) < 1.5 && Math.abs(graded - plain) > 8, { plain, graded, held, after });
-    ok('letting go brings the effects back', Math.abs(after - graded) < 1.5 && !$('.compare-tag'), { graded, after });
+    ok('letting go brings the effects back', Math.abs(after - graded) < 1.5 && diff(afterPic, gradedPic) < 2 && !$('.compare-tag'), { graded, after, diff: diff(afterPic, gradedPic) });
+    ok('and the title, gauge and V2 clip', shownSlots() === 2 && !!overlay.dataset.drawn, { slots: shownSlots(), overlay: !!overlay.dataset.drawn });
     await ace.selftestInput({ type: 'keyDown', keyCode: 'b' });
     await sleep(250);
     const keyHeld = await avg();

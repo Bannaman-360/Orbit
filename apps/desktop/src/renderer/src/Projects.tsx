@@ -121,11 +121,17 @@ export function ProjectsPage({ current, onOpen, onNew, onOpenOther, onMoved, onC
                         }}
                       />
                     ) : (
-                      <b title={p.inLibrary ? p.name : p.path} onDoubleClick={() => setRenaming(p.path)}>{p.name}</b>
+                      <b
+                        role="button"
+                        tabIndex={0}
+                        title={p.inLibrary ? `${p.name} (click to rename)` : `${p.path} (click to rename)`}
+                        onClick={() => setRenaming(p.path)}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setRenaming(p.path); } }}
+                      >{p.name}</b>
                     )}
                     <span>{[whenEdited(p.modified), details(p)].filter(Boolean).join(' · ')}</span>
                   </div>
-                  <button className="project-more" aria-label={`More for “${p.name}”`} title="More" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ p, x: r.left, y: r.bottom + 4 }); }}>
+                  <button className="project-more" aria-label={`More for “${p.name}”`} title="More" aria-haspopup="menu" aria-expanded={menu?.p.path === p.path} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ p, x: r.right - 220, y: r.bottom + 4 }); }}>
                     <Icon name="more" size={16} />
                   </button>
                 </div>

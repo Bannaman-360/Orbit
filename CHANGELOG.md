@@ -17,6 +17,9 @@
 **Beginner level**
 - The Beginner setup now has the frame shape picker (16:9, 9:16, 1:1 and the rest) in the window toolbar. If you already use Beginner, it's added once; take it off in Customize if you don't want it.
 
+**AI progress**
+- See what the AI tools are working on: while smooth slow motion or a sharper picture is being made, the status bar shows the clip and how far along it is. Show (or AI tools ▸ AI progress…) opens a list of every improved copy your edit wants: the one being made with its time left, the ones waiting their turn, and any that couldn't be made, with Try again. Smart reframe and AI model downloads show there too. If a copy stops moving, it says for how long.
+
 ## 0.1.0-beta.24
 
 **Jumps**

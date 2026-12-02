@@ -217,9 +217,10 @@ export async function spectrumPlay(api: EditorApi): Promise<{ fails: string[] } 
     steps.sort((a, b) => a - b);
     const perS = (x: number) => +(x / BANDS / 60).toFixed(2);
     out['bars on the ride, 60 fps'] = { meanStep: +(steps.reduce((a, b) => a + b, 0) / steps.length).toFixed(4), p99Step: +steps[Math.floor(steps.length * 0.99)]!.toFixed(3), framesWithAJump: +(jumpy / n).toFixed(3), meanLevel: +(sum / n / BANDS).toFixed(3), shareFull: +(full / n / BANDS).toFixed(3) };
-    // (Before the fix every falling bar went back up 20 times a second.)
-    ok('on the ride, falling bars don’t shake', perS(shakes) < 6, { perBandPerSecond: perS(shakes) });
-    ok('on the ride, falling peak caps don’t shake', perS(capShakes) < 2, { perBandPerSecond: perS(capShakes) });
+    // (Before the fix, on GS010004.360 at 120 s: 3.3 and 2.0 a second; after: 1.6 and 0.2. What is
+    // left on the bars is the sound itself getting louder again.)
+    ok('on the ride, falling bars don’t shake', perS(shakes) < 2.5, { perBandPerSecond: perS(shakes) });
+    ok('on the ride, falling peak caps don’t shake', perS(capShakes) < 1, { perBandPerSecond: perS(capShakes) });
     // 4 s of the raw columns (for looking at elsewhere).
     const a = Math.round((120 * S) / SPECTRUM_STEP_US), b = a + 160;
     out['columns 120-124 s (base64)'] = btoa(String.fromCharCode(...cols.data.subarray(a * BANDS, b * BANDS)));

@@ -499,7 +499,7 @@ export function App() {
     return { cur, media: m, look: lk, places: maskPlaces(cur.clip, m, lk, cur.mediaUs, aspect) };
   };
   const maskOutlines = () => {
-    if (!maskSelRef.current && !drawingMask) return [];
+    if ((!maskSelRef.current && !drawingMask) || getPrefs().hideMaskOutlines) return [];
     const sc = maskScene();
     if (!sc) return [];
     return sc.places.map(({ mask, pose, centre }) => ({

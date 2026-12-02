@@ -802,6 +802,11 @@ button.project-thumb:hover:not(:disabled) { background: var(--group) center / co
 .mask-row span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mask-row.selected { background: color-mix(in srgb, var(--accent) 22%, transparent); box-shadow: inset 0 0 0 1px var(--accent); }
 .mask-row.off span { opacity: 0.5; }
+.mask-group { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 2px; }
+.mask-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.mask-group-head .sub-head { margin-bottom: 0; }
+.mask-group > .hint { margin: 2px 0 6px; }
+.check.mask-outlines { margin-top: 2px; }
 
 /* Export: one-press settings for each platform. */
 .export-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }

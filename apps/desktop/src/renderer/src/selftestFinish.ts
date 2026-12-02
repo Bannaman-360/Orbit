@@ -4,7 +4,7 @@
 // preview and the export agree; grading keeps up with 4K playback.
 
 import {
-  addClip, emptyTimeline, newClip, newMask, NEUTRAL_WHEELS, NO_EFFECTS, NEUTRAL_CURVES, DEFAULT_QUALIFIER, applyQualifiers, qualifierMatte, rgbToHsv, TRANSITIONS, transitionLook,
+  addClip, emptyTimeline, newClip, newMask, NEUTRAL_WINDOW, NEUTRAL_WHEELS, NO_EFFECTS, NEUTRAL_CURVES, DEFAULT_QUALIFIER, applyQualifiers, qualifierMatte, rgbToHsv, TRANSITIONS, transitionLook,
   type Mask, type Qualifier, type Timeline, type TimelineClip, type TransitionKind, type Wheels,
 } from '@ace/project';
 import { quatToMat, mulMat, transpose, ReframeRenderer, ScopeRenderer, type Mat3 } from '@ace/media360';
@@ -171,11 +171,52 @@ export async function finishCheck(api: EditorApi) {
 
   // --- Power window: a colour mask ---------------------------------------------------------------------
   {
-    const win: Mask = { ...newMask('rect', 'grade'), x: 0.5, y: 0.5, w: 0.3, h: 0.3, feather: 0, amount: 1, grade: { exposure: 2, contrast: 0, saturation: 0, temperature: 0 } };
+    const win: Mask = { ...newMask('rect', 'grade'), x: 0.5, y: 0.5, w: 0.3, h: 0.3, feather: 0, amount: 1, grade: { ...NEUTRAL_WINDOW, exposure: 2 } };
     const lit = await grab(tlOf({ masks: [win] }), 'window');
     const inL = mean(lit, 0.4, 0.4, 0.6, 0.6)[1], inP = mean(plain, 0.4, 0.4, 0.6, 0.6)[1];
     ok('a power window brightens inside its shape', inL - inP > 25, { before: Math.round(inP), after: Math.round(inL) });
     ok('and nowhere else', diff(lit, plain, 0.02, 0.02, 0.3, 0.3) < 1.5, +diff(lit, plain, 0.02, 0.02, 0.3, 0.3).toFixed(2));
+  }
+
+  // --- A colour mask's own sections: light, colour and effects inside the shape only ---------------------
+  {
+    /** How much fine detail a part of the picture has: the mean step between neighbouring pixels. */
+    const detail = (p: Pic, x0: number, y0: number, x1: number, y1: number) => {
+      let t = 0, n = 0;
+      for (let y = Math.round(y0 * p.h); y < Math.round(y1 * p.h); y++) {
+        for (let x = Math.round(x0 * p.w); x < Math.round(x1 * p.w) - 1; x++) { const i = (y * p.w + x) * 4; t += Math.abs(p.d[i + 1]! - p.d[i + 5]!); n++; }
+      }
+      return t / Math.max(1, n);
+    };
+    const winOf = (g: Partial<typeof NEUTRAL_WINDOW>): Mask => ({ ...newMask('rect', 'grade'), x: 0.5, y: 0.5, w: 0.4, h: 0.4, feather: 0, amount: 1, grade: { ...NEUTRAL_WINDOW, ...g } });
+    const IN = [0.38, 0.38, 0.62, 0.62] as const, OUT = [0.02, 0.02, 0.25, 0.25] as const;
+    // (Detail is measured on the full-size pictures: shrinking them would average it away.)
+    const full = async (name: string) => readPicture(await ace.selftestOut(`finish-${name}.png`));
+    const plainFull = await full('plain');
+    const d0 = detail(plainFull, ...IN);
+    const blurred = await grab(tlOf({ masks: [winOf({ blur: 0.6 })] }), 'window-blur');
+    const blurD = detail(await full('window-blur'), ...IN);
+    // This ride is smooth in the middle, so it is measured against a blur mask of the same
+    // strength (the same blur) as well as against the plain picture.
+    await grab(tlOf({ masks: [{ ...winOf({}), effect: 'blur', amount: 0.6 }] }), 'window-blur-ref');
+    const refD = detail(await full('window-blur-ref'), ...IN);
+    ok('a colour mask’s blur softens inside its shape', blurD < d0 * 0.85 && blurD < refD * 1.15 + 0.05, { before: +d0.toFixed(2), after: +blurD.toFixed(2), blurMask: +refD.toFixed(2) });
+    ok('its blur leaves the rest alone', diff(blurred, plain, ...OUT) < 1.5, +diff(blurred, plain, ...OUT).toFixed(2));
+    const sharp = await grab(tlOf({ masks: [winOf({ sharpen: 1 })] }), 'window-sharpen');
+    const sharpD = detail(await full('window-sharpen'), ...IN);
+    ok('its sharpen brings out detail inside', sharpD > d0 * 1.15 && diff(sharp, plain, ...OUT) < 1.5, { before: +d0.toFixed(2), after: +sharpD.toFixed(2) });
+    const grainy = await grab(tlOf({ masks: [winOf({ grain: 1 })] }), 'window-grain');
+    const grainD = detail(await full('window-grain'), ...IN);
+    ok('its grain adds noise inside', grainD > d0 * 1.15 && diff(grainy, plain, ...OUT) < 1.5, { before: +d0.toFixed(2), after: +grainD.toFixed(2) });
+    const glow = await grab(tlOf({ masks: [winOf({ glow: 1, highlights: 1 })] }), 'window-glow');
+    ok('its glow and highlights brighten inside', mean(glow, ...IN)[1] > mean(plain, ...IN)[1] + 2 && diff(glow, plain, ...OUT) < 1.5, { before: Math.round(mean(plain, ...IN)[1]), after: Math.round(mean(glow, ...IN)[1]) });
+    const shade = await grab(tlOf({ masks: [winOf({ shadows: 1 })] }), 'window-shadows');
+    ok('its shadows lift the dark parts inside', mean(shade, ...IN)[1] > mean(plain, ...IN)[1] + 4, { before: Math.round(mean(plain, ...IN)[1]), after: Math.round(mean(shade, ...IN)[1]) });
+    const green = await grab(tlOf({ masks: [winOf({ tint: -1 })] }), 'window-tint');
+    const g0 = mean(plain, ...IN), g1 = mean(green, ...IN);
+    ok('its tint turns the inside greener', g1[1] - g1[0] > g0[1] - g0[0] + 3, { before: g0.map(Math.round), after: g1.map(Math.round) });
+    const none = await grab(tlOf({ masks: [{ ...winOf({ blur: 1, glow: 1, exposure: 2 }), amount: 0 }] }), 'window-none');
+    ok('at 0% strength it leaves the picture alone', diff(none, plain) < 1, +diff(none, plain).toFixed(2));
   }
 
   // --- Film looks ---------------------------------------------------------------------------------------
@@ -329,7 +370,7 @@ export async function finishCheck(api: EditorApi) {
     curves: { ...NEUTRAL_CURVES, master: [[0, 0], [0.3, 0.25], [0.7, 0.78], [1, 1]], hueSat: [[0.1, 0.7], [0.6, 0.5]] },
     qualifiers: [{ ...DEFAULT_QUALIFIER, hue: Number(out.qualifierHue) || 200, saturation: 0.4 }, { ...DEFAULT_QUALIFIER, hue: ((Number(out.qualifierHue) || 200) + 120) % 360, exposure: 0.5 }],
     film: { look: 'Warm print', mix: 0.7 },
-    masks: [{ ...newMask('ellipse', 'grade'), x: 0.3, y: 0.6, w: 0.25, h: 0.3, amount: 1, feather: 0.03, grade: { exposure: 1, contrast: 0.2, saturation: 0.3, temperature: 0.3 } }],
+    masks: [{ ...newMask('ellipse', 'grade'), x: 0.3, y: 0.6, w: 0.25, h: 0.3, amount: 1, feather: 0.03, grade: { ...NEUTRAL_WINDOW, exposure: 1, contrast: 0.2, saturation: 0.3, temperature: 0.3, shadows: 0.3, tint: 0.2, sharpen: 0.5, glow: 0.4 } }],
   });
   {
     api.setTimeline(graded);

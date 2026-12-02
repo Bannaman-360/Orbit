@@ -354,20 +354,48 @@ const luma3 = (c: number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
 
 // --- Power windows: a grade inside a mask --------------------------------------------------------
 
-/** The grade a colour mask (power window) applies inside its shape. */
+/**
+ * What a colour mask (power window) does inside its shape: its own light and colour, and a few
+ * effects of its own. Every value 0 leaves the picture alone.
+ */
 export interface WindowGrade {
-  /** Stops, −3…3. */
+  /** Light. Stops, −3…3. */
   exposure: number;
-  /** −1…1 */
+  /** −1…1 from here on. */
   contrast: number;
+  highlights: number;
+  shadows: number;
+  /** Colour. */
   saturation: number;
   temperature: number;
+  /** Green (−) to magenta (+). */
+  tint: number;
+  /** Effects, 0 (off) … 1 (strong). Softens the picture. */
+  blur: number;
+  /** Brings out edges and texture. */
+  sharpen: number;
+  /** Film grain. */
+  grain: number;
+  /** Light bleeding out of bright parts. */
+  glow: number;
 }
-export const NEUTRAL_WINDOW: WindowGrade = { exposure: 0, contrast: 0, saturation: 0, temperature: 0 };
+export const NEUTRAL_WINDOW: WindowGrade = { exposure: 0, contrast: 0, highlights: 0, shadows: 0, saturation: 0, temperature: 0, tint: 0, blur: 0, sharpen: 0, grain: 0, glow: 0 };
+/** The groups a colour mask's controls are shown in. */
+export const WINDOW_GROUPS: { id: 'light' | 'color' | 'effects'; keys: (keyof WindowGrade)[] }[] = [
+  { id: 'light', keys: ['exposure', 'contrast', 'highlights', 'shadows'] },
+  { id: 'color', keys: ['saturation', 'temperature', 'tint'] },
+  { id: 'effects', keys: ['blur', 'sharpen', 'grain', 'glow'] },
+];
+/** The order the renderer gets a colour mask's values in. */
+export const WINDOW_KEYS = WINDOW_GROUPS.flatMap((g) => g.keys);
 export function cleanWindowGrade(raw: unknown): WindowGrade {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Partial<WindowGrade>;
   const n = (v: unknown, a: number, b: number) => Math.max(a, Math.min(b, Number(v) || 0));
-  return { exposure: n(o.exposure, -3, 3), contrast: n(o.contrast, -1, 1), saturation: n(o.saturation, -1, 1), temperature: n(o.temperature, -1, 1) };
+  return {
+    exposure: n(o.exposure, -3, 3), contrast: n(o.contrast, -1, 1), highlights: n(o.highlights, -1, 1), shadows: n(o.shadows, -1, 1),
+    saturation: n(o.saturation, -1, 1), temperature: n(o.temperature, -1, 1), tint: n(o.tint, -1, 1),
+    blur: n(o.blur, 0, 1), sharpen: n(o.sharpen, 0, 1), grain: n(o.grain, 0, 1), glow: n(o.glow, 0, 1),
+  };
 }
 
 // --- Noise reduction ----------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 // small texture, one mask per channel, for the finish pass (see packages/media360/src/finish.ts).
 // Shared by the preview, export and frame grabs, so they match.
 
-import { maskOutline, maskPoseAt, trackAt, type Look, type Mask, type MaskPose, type TimelineClip } from '@ace/project';
+import { WINDOW_KEYS, maskOutline, maskPoseAt, trackAt, type Look, type Mask, type MaskPose, type TimelineClip } from '@ace/project';
 import type { MaskSet, ReframeRenderer } from '@ace/media360';
 import { clipLens, flatDirection, worldToClipView } from './frameRender';
 import type { Media } from './media';
@@ -117,8 +117,8 @@ export function applyMasks(r: ReframeRenderer, clip: TimelineClip, media: Media 
   if (!places.length) { r.setMasks(null); return; }
   const key = `${width}|${aspect.toFixed(4)}|${places.map(({ mask, pose, centre }) => `${mask.id}:${mask.shape}:${mask.invert}:${mask.points?.join(';') ?? ''}:${Object.values(pose).map((v) => v.toFixed(4)).join(',')}:${centre.x.toFixed(4)},${centre.y.toFixed(4)}`).join('|')}`;
   const kinds = places.map((p) => KIND[p.mask.effect]), amounts = places.map((p) => p.pose.amount), colors = places.map((p) => hex(p.mask.color));
-  // Colour masks (power windows): the grade inside each.
-  const grades = places.map((p): [number, number, number, number] => { const g = p.mask.effect === 'grade' && p.mask.grade; return g ? [g.exposure, g.contrast, g.saturation, g.temperature] : [0, 0, 0, 0]; });
+  // Colour masks (power windows): the grade and effects inside each.
+  const grades = places.map((p) => { const g = p.mask.effect === 'grade' && p.mask.grade; return WINDOW_KEYS.map((k) => (g ? g[k] ?? 0 : 0)); });
   const held = cache.get(r);
   if (held && held.key === key) { r.setMasks({ ...held.set, kinds, amounts, colors, grades }); return; }
   const cov = maskCoverage(places, aspect, width);

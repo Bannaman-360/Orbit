@@ -156,6 +156,25 @@ export async function masksCheck(api: EditorApi) {
   await sleep(400);
   ok('+ Rectangle adds a mask to the clip', api.getTimeline().clips[0]!.masks?.length === 1 && $$('.mask-row').length === 1, { masks: api.getTimeline().clips[0]!.masks?.length, rows: $$('.mask-row').length });
   ok('and outlines it on the preview', document.querySelector<HTMLElement>('.overlay-layer')?.dataset.drawn === '1');
+  {
+    // Outlines can be hidden for every mask (the masks still work), and shown again.
+    const drawn = () => document.querySelector<HTMLElement>('.overlay-layer')?.dataset.drawn === '1';
+    const outlines = document.querySelector<HTMLInputElement>('[data-section="Masks"] .mask-outlines input');
+    outlines?.click();
+    await sleep(400);
+    ok('turning off Show mask outlines hides them on the preview', !!outlines && !outlines.checked && !drawn() && !!api.getTimeline().clips[0]!.masks?.length);
+    outlines?.click();
+    await sleep(400);
+    ok('and turning it on shows them again', !!outlines?.checked && drawn());
+    // A colour mask's controls come in labelled groups, each saying what it does.
+    $$('[data-section="Masks"] .seg button').find((b) => b.textContent === 'Color')?.click();
+    await sleep(300);
+    const groups = $$('[data-section="Masks"] .mask-group').map((g) => g.dataset.group);
+    ok('a colour mask shows light, colour and effects groups', ['What it does', 'Light', 'Colour', 'Effects', 'Shape', 'Movement'].every((g) => groups.includes(g)) && $$('[data-section="Masks"] .mask-group > .hint').length >= 6, groups);
+    const fx = $$('[data-section="Masks"] [data-group="Effects"] .slider');
+    ok('with its own effects (blur, sharpen, grain, glow)', fx.length === 4 && fx.some((x) => /Blur/.test(x.textContent ?? '')), fx.length);
+    await ace.capture('masks-color-groups');
+  }
   await ace.capture('masks-inspector');
 
   // --- Saving --------------------------------------------------------------------------------------

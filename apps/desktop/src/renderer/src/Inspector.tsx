@@ -9,7 +9,7 @@ import {
   fisheyeForLook, cleanXf, isIdentityXf, addMaskKey, MASK_EFFECTS, MAX_MASKS, maskPoseAt, newMask, removeMaskKey, setMaskPose, type Mask, type MaskPose, type MaskShape, LAYOUT_TEMPLATES, xfOf, type Transform,
   type AudioClip, type ClipTrack, type Easing, type Effects, type GaugeDesign, type Grade, type InputChoice, type Look, type Overlay, type Smoothing, type Timeline, type TimelineClip, type Transition,
   type OffKey, isCompound, CURVES, setEasing, titleTemplate, applyTitleTemplate, TEXT_PATHS, isNeutralSound,
-  NEUTRAL_WINDOW, type WindowGrade,
+  NEUTRAL_WINDOW, WINDOW_GROUPS, type WindowGrade,
 } from '@ace/project';
 import { clipTrack, isSmartReframed } from '@ace/project';
 import { airtimeStats, CUSTOM_SIGMA_RANGE, DEFAULT_AIRTIME, SMOOTHING_SIGMA_S } from '@ace/telemetry';
@@ -30,6 +30,7 @@ import { SoundTools } from './SoundTools';
 import { TextPathControls, TitlePicker } from './TitlePicker';
 import { fmtTime, Lock, Section, SectionList, Seg, Slider, toggleAllSections, type Units } from './ui';
 import { Icon } from './ui/Icon';
+import { setMaskOutlines, usePrefs } from './ui/prefs';
 import { fmtJumpLength } from './gaugeMath';
 import { copyState, ESRGAN, onCopyChange, RIFE } from './aiCopy';
 import { ModelNeeded } from './AiDialogs';
@@ -923,6 +924,10 @@ function MasksSection({ p, clip }: { p: InspectorProps; clip: TimelineClip }) {
   const names: Record<string, string> = { blur: 'Blur', pixelate: 'Pixelate', hide: 'Hide', grade: 'Color' };
   const win = m?.grade ?? NEUTRAL_WINDOW;
   const setWin = (patch: Partial<WindowGrade>, k: string) => m && change(m.id, (x) => ({ ...x, grade: { ...(x.grade ?? NEUTRAL_WINDOW), ...patch } }), `mask-win-${k}`);
+  const resetWin = (g: (typeof WINDOW_GROUPS)[number]['id']) => setWin(Object.fromEntries(WINDOW_GROUPS.find((x) => x.id === g)!.keys.map((k) => [k, 0])), `reset-${g}`);
+  const winUsed = (g: (typeof WINDOW_GROUPS)[number]['id']) => WINDOW_GROUPS.find((x) => x.id === g)!.keys.some((k) => Math.abs(win[k]) > 1e-4);
+  const signed = (v: number) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`;
+  const hideOutlines = usePrefs((x) => !!x.hideMaskOutlines);
   return (
     <Section title="Masks" pro badge={masks.length ? String(masks.length) : undefined}>
       <div className="row-buttons">
@@ -942,43 +947,87 @@ function MasksSection({ p, clip }: { p: InspectorProps; clip: TimelineClip }) {
           ))}
         </div>
       )}
-      {!masks.length && <p className="hint">Blur a face or a number plate, pixelate it, hide it, or give it its own color (a power window). Add a shape, then drag it on the preview and scroll to resize it. Turn on “Follow subject” to keep it on a tracked rider.</p>}
+      {masks.length > 0 && (
+        <label className="check mask-outlines" title="Only on the preview: outlines never show in exports">
+          <input type="checkbox" checked={!hideOutlines} onChange={(e) => setMaskOutlines(e.target.checked)} /> Show mask outlines
+        </label>
+      )}
+      {!masks.length && <p className="hint">Blur a face or a number plate, pixelate it, hide it, or give it its own color and effects (a power window). Add a shape, then drag it on the preview and scroll to resize it. Turn on “Follow subject” to keep it on a tracked rider.</p>}
       {m && pose && (
         <>
-          <Seg value={m.effect} options={MASK_EFFECTS} onChange={(e) => change(m.id, (x) => ({ ...x, effect: e, ...(e === 'grade' && !x.grade ? { grade: { ...NEUTRAL_WINDOW, exposure: 0.5 }, amount: 1, feather: Math.max(x.feather, 0.06) } : {}) }), 'mask-effect')} />
+          <MaskGroup key="does" title="What it does" note={MASK_NOTES[m.effect]}>
+            <Seg value={m.effect} options={MASK_EFFECTS} onChange={(e) => change(m.id, (x) => ({ ...x, effect: e, ...(e === 'grade' && !x.grade ? { grade: { ...NEUTRAL_WINDOW, exposure: 0.5 }, amount: 1, feather: Math.max(x.feather, 0.06) } : {}) }), 'mask-effect')} />
+            <Slider label={m.effect === 'hide' ? 'Opacity' : 'Strength'} value={pose.amount} min={0} max={1} reset={0.8} keyed={!!keyHere} units={PCT} format={pct} hint={m.effect === 'grade' ? 'How much of everything below shows: 0% leaves the picture as it was' : m.effect === 'hide' ? 'How solid the colour is' : 'How strong the blur or blocks are'} onChange={(v) => setPose({ amount: v }, 'amount')} />
+            {m.effect === 'hide' && <label className="field">Colour <input type="color" value={m.color} onChange={(e) => change(m.id, (x) => ({ ...x, color: e.target.value }), 'mask-color')} /></label>}
+          </MaskGroup>
           {m.effect === 'grade' && (
             <>
-              <p className="hint">A power window: its own color inside the shape, like brightening a face or darkening the sky.</p>
-              <Slider label="Exposure" value={win.exposure} min={-3} max={3} reset={0} units={EV} format={(v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`} onChange={(v) => setWin({ exposure: v }, 'exp')} />
-              <Slider label="Contrast" value={win.contrast} min={-1} max={1} reset={0} units={PCT} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`} onChange={(v) => setWin({ contrast: v }, 'con')} />
-              <Slider label="Saturation" value={win.saturation} min={-1} max={1} reset={0} units={PCT} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`} onChange={(v) => setWin({ saturation: v }, 'sat')} />
-              <Slider label="Temperature" value={win.temperature} min={-1} max={1} reset={0} units={PCT} format={(v) => `${v > 0 ? '+' : ''}${Math.round(v * 100)}`} onChange={(v) => setWin({ temperature: v }, 'temp')} />
+              <MaskGroup key="light" title="Light" note="How bright the inside is: all of it, its contrast, or only its bright or dark parts." onReset={winUsed('light') ? () => resetWin('light') : undefined}>
+                <Slider label="Exposure" value={win.exposure} min={-3} max={3} reset={0} units={EV} format={(v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`} hint="Brighter (right) or darker (left), like opening or closing the lens" onChange={(v) => setWin({ exposure: v }, 'exp')} />
+                <Slider label="Contrast" value={win.contrast} min={-1} max={1} reset={0} units={PCT} format={signed} hint="More (right): darker darks and brighter brights. Less (left): flatter" onChange={(v) => setWin({ contrast: v }, 'con')} />
+                <Slider label="Highlights" value={win.highlights} min={-1} max={1} reset={0} units={PCT} format={signed} hint="Only the bright parts: left brings back a bright sky, right makes them glow" onChange={(v) => setWin({ highlights: v }, 'hi')} />
+                <Slider label="Shadows" value={win.shadows} min={-1} max={1} reset={0} units={PCT} format={signed} hint="Only the dark parts: right lifts a face in shade, left makes them deeper" onChange={(v) => setWin({ shadows: v }, 'sh')} />
+              </MaskGroup>
+              <MaskGroup key="color" title="Colour" note="How colourful the inside is, and which way its colours lean." onReset={winUsed('color') ? () => resetWin('color') : undefined}>
+                <Slider label="Saturation" value={win.saturation} min={-1} max={1} reset={0} units={PCT} format={signed} hint="Richer colours (right) or towards black and white (left)" onChange={(v) => setWin({ saturation: v }, 'sat')} />
+                <Slider label="Temperature" value={win.temperature} min={-1} max={1} reset={0} units={PCT} format={signed} hint="Warmer, more orange (right) or cooler, more blue (left)" onChange={(v) => setWin({ temperature: v }, 'temp')} />
+                <Slider label="Tint" value={win.tint} min={-1} max={1} reset={0} units={PCT} format={signed} hint="More magenta (right) or more green (left)" onChange={(v) => setWin({ tint: v }, 'tint')} />
+              </MaskGroup>
+              <MaskGroup key="effects" title="Effects" note="Effects only inside the shape. All start at 0 (off)." onReset={winUsed('effects') ? () => resetWin('effects') : undefined}>
+                <Slider label="Blur" value={win.blur} min={0} max={1} reset={0} units={PCT} format={pct} hint="Softens the inside, like a shallow focus background" onChange={(v) => setWin({ blur: v }, 'blur')} />
+                <Slider label="Sharpen" value={win.sharpen} min={0} max={1} reset={0} units={PCT} format={pct} hint="Crisper edges and more texture, like dirt and tyre tread" onChange={(v) => setWin({ sharpen: v }, 'sharp')} />
+                <Slider label="Grain" value={win.grain} min={0} max={1} reset={0} units={PCT} format={pct} hint="Film grain, fresh every frame" onChange={(v) => setWin({ grain: v }, 'grain')} />
+                <Slider label="Glow" value={win.glow} min={0} max={1} reset={0} units={PCT} format={pct} hint="Soft light spreading out of the bright parts" onChange={(v) => setWin({ glow: v }, 'glow')} />
+              </MaskGroup>
             </>
           )}
-          <Slider label={m.effect === 'hide' ? 'Opacity' : 'Strength'} value={pose.amount} min={0} max={1} reset={0.8} keyed={!!keyHere} units={PCT} format={pct} onChange={(v) => setPose({ amount: v }, 'amount')} />
-          {m.effect === 'hide' && <label className="field">Colour <input type="color" value={m.color} onChange={(e) => change(m.id, (x) => ({ ...x, color: e.target.value }), 'mask-color')} /></label>}
-          <Slider label="Width" value={pose.w} min={0.01} max={1.5} step={0.001} reset={0.25} keyed={!!keyHere} units={PCT} format={pct} onChange={(v) => setPose({ w: v }, 'w')} />
-          <Slider label="Height" value={pose.h} min={0.01} max={1.5} step={0.001} reset={0.25} keyed={!!keyHere} units={PCT} format={pct} onChange={(v) => setPose({ h: v }, 'h')} />
-          <Slider label="Turn" value={pose.rotate} min={-180} max={180} step={0.1} reset={0} keyed={!!keyHere} units={DEG} format={(v) => `${v.toFixed(1)}°`} onChange={(v) => setPose({ rotate: v }, 'rotate')} />
-          <Slider label="Soft edge" value={pose.feather} min={0} max={0.2} step={0.001} reset={0.01} keyed={!!keyHere} units={PCT} format={pct} hint="How gradually the effect fades out at the edge." onChange={(v) => setPose({ feather: v }, 'feather')} />
-          <Slider label="Grow / shrink" value={pose.expand} min={-0.1} max={0.1} step={0.001} reset={0} keyed={!!keyHere} units={PCT} format={pct} hint="Makes the shape bigger (right) or smaller (left) all round." onChange={(v) => setPose({ expand: v }, 'expand')} />
-          <label className="check"><input type="checkbox" checked={m.invert} onChange={(e) => change(m.id, (x) => ({ ...x, invert: e.target.checked }), 'mask-invert')} /> Everything outside the shape</label>
-          <label className="check" title={clip.track ? 'The mask moves with the subject tracked in Subject tracking' : 'Track a subject first (Reframe ▸ Subject tracking)'}>
-            <input type="checkbox" checked={m.follow} disabled={!clip.track && !m.follow} onChange={(e) => p.onMaskFollow(m.id, e.target.checked)} /> Follow subject
-          </label>
-          {m.follow && clip.track && (
-            <label className="check"><input type="checkbox" checked={clip.track.steer !== false} onChange={(e) => p.onTrackPatchSteer(e.target.checked)} /> The view follows the subject too</label>
-          )}
-          {!clip.track && <p className="hint">To follow someone, track them first: Reframe ▸ Subject tracking, or right-click the clip ▸ Track subject.</p>}
-          <div className="row-buttons">
-            {keyHere
-              ? <button onClick={() => change(m.id, (x) => removeMaskKey(x, keyHere.id), 'mask-unkey')}>Delete keyframe</button>
-              : <button onClick={() => change(m.id, (x) => addMaskKey(x, t), 'mask-key')} title="Keyframe this mask here: then move the playhead and change it to animate it">Add keyframe</button>}
-            {m.keys.length > 0 && <button className="link" onClick={() => change(m.id, (x) => ({ ...x, ...pose, keys: [] }), 'mask-clearkeys')}>Clear {m.keys.length}</button>}
-          </div>
+          <MaskGroup key="shape" title="Shape" note="Its size and edge. Drag it on the preview to move it; scroll there to resize it.">
+            <Slider label="Width" value={pose.w} min={0.01} max={1.5} step={0.001} reset={0.25} keyed={!!keyHere} units={PCT} format={pct} hint="How wide the shape is, as a share of the picture" onChange={(v) => setPose({ w: v }, 'w')} />
+            <Slider label="Height" value={pose.h} min={0.01} max={1.5} step={0.001} reset={0.25} keyed={!!keyHere} units={PCT} format={pct} hint="How tall the shape is, as a share of the picture" onChange={(v) => setPose({ h: v }, 'h')} />
+            <Slider label="Turn" value={pose.rotate} min={-180} max={180} step={0.1} reset={0} keyed={!!keyHere} units={DEG} format={(v) => `${v.toFixed(1)}°`} hint="Turns the shape round its middle" onChange={(v) => setPose({ rotate: v }, 'rotate')} />
+            <Slider label="Soft edge" value={pose.feather} min={0} max={0.2} step={0.001} reset={0.01} keyed={!!keyHere} units={PCT} format={pct} hint="How gradually the effect fades out at the edge." onChange={(v) => setPose({ feather: v }, 'feather')} />
+            <Slider label="Grow / shrink" value={pose.expand} min={-0.1} max={0.1} step={0.001} reset={0} keyed={!!keyHere} units={PCT} format={pct} hint="Makes the shape bigger (right) or smaller (left) all round." onChange={(v) => setPose({ expand: v }, 'expand')} />
+            <label className="check"><input type="checkbox" checked={m.invert} onChange={(e) => change(m.id, (x) => ({ ...x, invert: e.target.checked }), 'mask-invert')} /> Everything outside the shape</label>
+          </MaskGroup>
+          <MaskGroup key="move" title="Movement" note="Keep it on a rider, or animate it with keyframes.">
+            <label className="check" title={clip.track ? 'The mask moves with the subject tracked in Subject tracking' : 'Track a subject first (Reframe ▸ Subject tracking)'}>
+              <input type="checkbox" checked={m.follow} disabled={!clip.track && !m.follow} onChange={(e) => p.onMaskFollow(m.id, e.target.checked)} /> Follow subject
+            </label>
+            {m.follow && clip.track && (
+              <label className="check"><input type="checkbox" checked={clip.track.steer !== false} onChange={(e) => p.onTrackPatchSteer(e.target.checked)} /> The view follows the subject too</label>
+            )}
+            {!clip.track && <p className="hint">To follow someone, track them first: Reframe ▸ Subject tracking, or right-click the clip ▸ Track subject.</p>}
+            <div className="row-buttons">
+              {keyHere
+                ? <button onClick={() => change(m.id, (x) => removeMaskKey(x, keyHere.id), 'mask-unkey')}>Delete keyframe</button>
+                : <button onClick={() => change(m.id, (x) => addMaskKey(x, t), 'mask-key')} title="Keyframe this mask here: then move the playhead and change it to animate it">Add keyframe</button>}
+              {m.keys.length > 0 && <button className="link" onClick={() => change(m.id, (x) => ({ ...x, ...pose, keys: [] }), 'mask-clearkeys')}>Clear {m.keys.length}</button>}
+            </div>
+          </MaskGroup>
         </>
       )}
     </Section>
+  );
+}
+
+const MASK_NOTES: Record<Mask['effect'], string> = {
+  blur: 'Blurs what is inside, like a face or a number plate.',
+  pixelate: 'Turns what is inside into big blocks.',
+  hide: 'Covers what is inside with a solid colour.',
+  grade: 'A colour mask: its own light, colour and effects inside the shape, like brightening a face or darkening the sky.',
+};
+
+/** A labelled group of a mask's controls, with a line saying what they do. */
+function MaskGroup({ title, note, onReset, children }: { title: string; note: string; onReset?: () => void; children: ReactNode }) {
+  return (
+    <div className="mask-group" data-group={title}>
+      <div className="mask-group-head">
+        <h4 className="sub-head">{title}</h4>
+        {onReset && <button className="link" onClick={onReset} title={`Put ${title.toLowerCase()} back to how it was`}>Reset</button>}
+      </div>
+      <p className="hint">{note}</p>
+      {children}
+    </div>
   );
 }
 

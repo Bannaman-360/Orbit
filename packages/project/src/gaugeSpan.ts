@@ -1,6 +1,7 @@
 // What footage a gauge counts: only what is shown while the gauge is on the timeline. Distance,
 // jumps, totals and the timer start from zero where the gauge starts, skip anything cut out, and
-// (unless the gauge is set to keep counting) start again at every cut in the video under it.
+// carry on across every clip under the gauge. Only cutting the gauge itself (two gauges) starts
+// the count again, unless the gauge is set to start again at each cut in the video.
 
 import { clipStarts, clipDuration, transitionUs, type Timeline, type TimelineClip } from './timeline';
 import { localAt, mediaAt, playLength } from './speed';
@@ -63,18 +64,18 @@ export function gaugePieces(tl: Timeline, o: Pick<Overlay, 'startUs' | 'endUs' |
 }
 
 /**
- * The pieces a gauge counts at timeline time T: from where it starts (or from the last cut before
- * T when it restarts at cuts), up to and including the piece under T. `from` is where counting
+ * The pieces a gauge counts at timeline time T: from where it starts (or, when it is set to start
+ * again at cuts, from the last cut before T), up to and including the piece under T. `from` is where counting
  * starts; `run` is every piece of the stretch T is in (for totals that fill a scale).
  */
-export function gaugeCount(tl: Timeline, o: Pick<Overlay, 'startUs' | 'endUs' | 'sourceClipId' | 'keepCounting'>, T: number): { from: number; done: GaugePiece[]; now: GaugePiece | null; run: GaugePiece[] } {
+export function gaugeCount(tl: Timeline, o: Pick<Overlay, 'startUs' | 'endUs' | 'sourceClipId' | 'restartAtCuts'>, T: number): { from: number; done: GaugePiece[]; now: GaugePiece | null; run: GaugePiece[] } {
   const all = gaugePieces(tl, o);
   let first = 0;
   const at = all.findIndex((p) => T >= p.T0 && T < p.T1);
   const idx = at >= 0 ? at : all.filter((p) => p.T0 <= T).length - 1;
-  if (!o.keepCounting) for (let i = Math.max(0, idx); i > 0; i--) if (all[i]!.afterCut) { first = i; break; }
+  if (o.restartAtCuts) for (let i = Math.max(0, idx); i > 0; i--) if (all[i]!.afterCut) { first = i; break; }
   let last = all.length;
-  if (!o.keepCounting) for (let i = Math.max(0, idx) + 1; i < all.length; i++) if (all[i]!.afterCut) { last = i; break; }
+  if (o.restartAtCuts) for (let i = Math.max(0, idx) + 1; i < all.length; i++) if (all[i]!.afterCut) { last = i; break; }
   const run = all.slice(first, last);
   const from = run[0]?.T0 ?? o.startUs;
   const now = at >= 0 ? all[at]! : null;

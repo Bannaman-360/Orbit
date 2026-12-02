@@ -14,9 +14,14 @@ export type EnhanceIn =
   | { kind: 'upscale'; id: number; img: Uint8ClampedArray; w: number; h: number };
 export type EnhanceOut =
   | { kind: 'ready'; id: number; ep: string }
-  | { kind: 'frames'; id: number; frames: Uint8ClampedArray[] }
-  | { kind: 'image'; id: number; img: Uint8ClampedArray; w: number; h: number }
+  | { kind: 'frames'; id: number; frames: Uint8ClampedArray[]; ms: Cost }
+  | { kind: 'image'; id: number; img: Uint8ClampedArray; w: number; h: number; ms: Cost }
   | { kind: 'error'; id: number; message: string };
+
+/** Where a job's time went (ms): getting the pictures ready, the model, turning its answer back. */
+export interface Cost { prep: number; run: number; post: number }
+let cost: Cost = { prep: 0, run: 0, post: 0 };
+const now = () => performance.now();
 
 let rife: ort.InferenceSession | null = null, esrgan: ort.InferenceSession | null = null, ep = 'webgpu';
 const post = (m: EnhanceOut, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
@@ -60,15 +65,21 @@ function rgbaOf(p: Float32Array, pw: number, ph: number, w: number, h: number): 
 
 async function between(a: Uint8ClampedArray, b: Uint8ClampedArray, w: number, h: number, ts: number[]): Promise<Uint8ClampedArray[]> {
   const pw = Math.ceil(w / 64) * 64, ph = Math.ceil(h / 64) * 64;
+  let c0 = now();
   const img0 = new ort.Tensor('float32', planar(a, w, h, pw, ph), [1, 3, ph, pw]);
   const img1 = new ort.Tensor('float32', planar(b, w, h, pw, ph), [1, 3, ph, pw]);
   const [n0, n1, nt] = rife!.inputNames;
   const out: Uint8ClampedArray[] = [];
+  cost.prep += now() - c0;
   for (const t of ts) {
+    c0 = now();
     const r = await rife!.run({ [n0!]: img0, [n1!]: img1, [nt!]: new ort.Tensor('float32', Float32Array.of(t), [1, 1, 1, 1]) });
     const f = Object.values(r)[0]!;
+    const c1 = now();
+    cost.run += c1 - c0;
     out.push(rgbaOf(f.data as Float32Array, pw, ph, w, h));
     f.dispose();
+    cost.post += now() - c1;
   }
   return out;
 }
@@ -83,19 +94,24 @@ async function upscale(img: Uint8ClampedArray, w: number, h: number): Promise<{ 
     // The tile with a margin round it (cut off afterwards, so the seams don't show).
     const x0 = Math.max(0, tx - PAD), y0 = Math.max(0, ty - PAD), x1 = Math.min(w, tx + TILE + PAD), y1 = Math.min(h, ty + TILE + PAD);
     const tw = x1 - x0, th = y1 - y0, plane = tw * th;
+    const c0 = now();
     const t = new Float32Array(3 * plane);
     for (let y = 0; y < th; y++) for (let x = 0; x < tw; x++) {
       const i = ((y0 + y) * w + x0 + x) * 4, o = y * tw + x;
       t[o] = img[i]! / 255; t[o + plane] = img[i + 1]! / 255; t[o + 2 * plane] = img[i + 2]! / 255;
     }
+    const c1 = now();
     const r = await esrgan!.run({ [name]: new ort.Tensor('float32', t, [1, 3, th, tw]) });
     const o = Object.values(r)[0]!, d = o.data as Float32Array, OW = tw * S, OP = OW * th * S;
+    const c2 = now();
+    cost.prep += c1 - c0; cost.run += c2 - c1;
     const cx0 = (tx - x0) * S, cy0 = (ty - y0) * S, cw = Math.min(TILE, w - tx) * S, ch = Math.min(TILE, h - ty) * S;
     for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
       const i = (cy0 + y) * OW + cx0 + x, q = ((ty * S + y) * W + tx * S + x) * 4;
       out[q] = d[i]! * 255 + 0.5; out[q + 1] = d[i + OP]! * 255 + 0.5; out[q + 2] = d[i + 2 * OP]! * 255 + 0.5; out[q + 3] = 255;
     }
     o.dispose();
+    cost.post += now() - c2;
   }
   return { img: out, w: W, h: H };
 }
@@ -105,6 +121,7 @@ let chain: Promise<void> = Promise.resolve();
 self.onmessage = (e: MessageEvent<EnhanceIn>) => { chain = chain.then(() => handle(e.data)); };
 
 async function handle(m: EnhanceIn) {
+  cost = { prep: 0, run: 0, post: 0 };
   try {
     if (m.kind === 'load') {
       if (m.rife && (!rife || m.variant)) rife = await session(m.rife, m.variant);
@@ -113,10 +130,10 @@ async function handle(m: EnhanceIn) {
       post({ kind: 'ready', id: m.id, ep });
     } else if (m.kind === 'between') {
       const frames = await between(m.a, m.b, m.w, m.h, m.ts);
-      post({ kind: 'frames', id: m.id, frames }, frames.map((f) => f.buffer));
+      post({ kind: 'frames', id: m.id, frames, ms: cost }, frames.map((f) => f.buffer));
     } else if (m.kind === 'upscale') {
       const r = await upscale(m.img, m.w, m.h);
-      post({ kind: 'image', id: m.id, ...r }, [r.img.buffer]);
+      post({ kind: 'image', id: m.id, ...r, ms: cost }, [r.img.buffer]);
     }
   } catch (err) {
     post({ kind: 'error', id: m.id, message: (err as Error).message ?? String(err) });

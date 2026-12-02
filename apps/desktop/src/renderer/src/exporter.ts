@@ -443,7 +443,7 @@ function wavOf(b: AudioBuffer): Uint8Array {
 }
 
 /** What the last export did with AI on 360 clips (for checking). */
-export const exportAiStats = { frames: 0, made: 0 };
+export const exportAiStats = { frames: 0, made: 0, ms: 0, decodeMs: 0, aiMs: 0, readMs: 0, putMs: 0, composeMs: 0, takeMs: 0 };
 
 /** Renders every output picture of the edit into the compositor, calling `take` after each. */
 async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor, total: number, onProgress: (p: ExportProgress) => void, signal: AbortSignal, take: (T: number, step: number) => Promise<void>) {
@@ -453,7 +453,7 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
   let written = 0;
 
   const ai = new ExportAi(comp.width, comp.height, signal, MASK_WIDTH);
-  let aiFrames = 0;
+  let aiFrames = 0, decodeMs = 0, aiMs = 0, composeMs = 0, takeMs = 0;
 
   const slotFor = async (clip: TimelineClip, media: Awaited<ReturnType<typeof getMedia>>) => {
     let slot = slots.get(clip.id);
@@ -479,9 +479,11 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
       frames = slot.decoders.map((d) => d.frameAt(mt));
       if (frames.every(Boolean)) return frames as VideoFrame[];
       if (performance.now() - since > 10_000) throw new Error(`Decoding stalled in ${name} at ${(mt / 1e6).toFixed(2)}s`);
+      const w0 = performance.now();
       // Wait for the decoders' next pictures (not a fixed nap: timers are 4 ms at least).
       const missing = slot.decoders.filter((_, i) => !frames[i]);
       await Promise.race(missing.map((d) => d.nextFrame(20)));
+      decodeMs += performance.now() - w0;
     }
   };
 
@@ -532,7 +534,9 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
         if (aiOn && smoothHere(v.clip, v.mediaUs)) {
           const slot = await slotFor(v.clip, media);
           r.setLayout(media.layout);
+          const a0 = performance.now();
           const s = await ai.smooth(v.clip, media, r, v.mediaUs, slot.times, async (t) => (await framesAt(slot, t, media.name)).map((f) => f.clone()));
+          aiMs += performance.now() - a0;
           slot.next = Math.max(slot.next, s.used);
           slot.pushedAny = true;
           look = s.look;
@@ -542,17 +546,20 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
           applyMasks(r, v.clip, media, look, v.mediaUs, MASK_WIDTH);
           presentLook(r, look, { time: v.mediaUs, clip: v.clip });
         }
-        if (aiOn && v.clip.enhance?.upscale) picture = await ai.sharpen(v.clip.id, picture ?? (r.canvas as OffscreenCanvas));
+        if (aiOn && v.clip.enhance?.upscale) { const a0 = performance.now(); picture = await ai.sharpen(v.clip.id, picture ?? (r.canvas as OffscreenCanvas)); aiMs += performance.now() - a0; }
         if (picture) pictures.set(v.clip.id, picture);
         aiHere ||= aiOn;
         looks.push({ clip: v.clip, look, track: v.track, role: v.role });
       }
       if (aiHere) aiFrames++;
       const inTransition = visible.some((v) => v.role === 'in');
+      const c0 = performance.now();
       await comp.compose(tl, T, looks, inTransition && L.transition ? transitionLook(L.transition.kind, L.progress) : null, pictures);
       const r0 = performance.now();
+      composeMs += r0 - c0;
       await take(T, step);
       exportCost.readMs += performance.now() - r0;
+      takeMs += performance.now() - r0;
       exportCost.frames++;
       written++;
       // Paused in the queue: wait here (the decoders keep their place).
@@ -562,8 +569,7 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
     }
   } finally {
     ai.dispose();
-    exportAiStats.frames = aiFrames;
-    exportAiStats.made = ai.made;
+    Object.assign(exportAiStats, { frames: aiFrames, made: ai.made, ms: performance.now() - t0, decodeMs, aiMs, readMs: ai.cost.read, putMs: ai.cost.put, composeMs, takeMs });
     for (const s of slots.values()) s.decoders.forEach((d) => d.close());
   }
 }

@@ -127,15 +127,26 @@ export async function loadModels(smooth: boolean, upscale: boolean, signal?: Abo
   if (smooth && !loaded.rife) { await untilAborted(ensureModel(RIFE), signal); const b = await modelFile(RIFE, 'rife_v425lite.onnx'); const r = await ask({ kind: 'load', id: nextId++, rife: b.slice().buffer }, [], signal); enhanceEp = r.kind === 'ready' ? r.ep : ''; loaded.rife = true; }
   if (upscale && !loaded.esrgan) { await untilAborted(ensureModel(ESRGAN), signal); const b = await modelFile(ESRGAN, 'realesr-general-x4v3.onnx'); const r = await ask({ kind: 'load', id: nextId++, esrgan: b.slice().buffer }, [], signal); enhanceEp = r.kind === 'ready' ? r.ep : ''; loaded.esrgan = true; }
 }
+/** Where the AI pictures' time went (ms, added up; for checking and tuning). `wait`: from asking
+ *  to the answer, all in; prep/run/post: the worker's own parts (see enhanceWorker.ts). */
+export const aiCost = { calls: 0, wait: 0, prep: 0, run: 0, post: 0 };
+const timed = async (m: EnhanceIn, transfer: Transferable[], signal?: AbortSignal) => {
+  const t0 = performance.now();
+  const r = await ask(m, transfer, signal);
+  aiCost.calls++;
+  aiCost.wait += performance.now() - t0;
+  if (r.kind === 'frames' || r.kind === 'image') { aiCost.prep += r.ms.prep; aiCost.run += r.ms.run; aiCost.post += r.ms.post; }
+  return r;
+};
 export const between = async (a: Uint8ClampedArray, b: Uint8ClampedArray, w: number, h: number, ts: number[], signal?: AbortSignal) => {
   // (The models may have been stopped by a cancel elsewhere: loaded again if so.)
   await loadModels(true, false, signal);
-  const r = await ask({ kind: 'between', id: nextId++, a, b, w, h, ts }, [], signal);
+  const r = await timed({ kind: 'between', id: nextId++, a, b, w, h, ts }, [], signal);
   return r.kind === 'frames' ? r.frames : [];
 };
 export const upscale4 = async (img: Uint8ClampedArray, w: number, h: number, signal?: AbortSignal) => {
   await loadModels(false, true, signal);
-  const r = await ask({ kind: 'upscale', id: nextId++, img, w, h }, [img.buffer], signal);
+  const r = await timed({ kind: 'upscale', id: nextId++, img, w, h }, [img.buffer], signal);
   if (r.kind !== 'image') throw new Error('Upscaling gave nothing back');
   return r;
 };

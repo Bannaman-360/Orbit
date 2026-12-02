@@ -13,7 +13,7 @@ import { AUDIO_EXT, findImportable, hasExt, matchMissing, VIDEO_EXT, type Wanted
 import { setupProjects } from './projects';
 import { setupUpdater } from './updater';
 import { setupLicence } from './licence';
-import { cancelModel, downloadModel, modelStates, readModelFile, removeModel } from './models';
+import { cancelModel, downloadModel, modelStates, readModelFile, removeModel, removeRetiredModels } from './models';
 
 const SELFTEST = process.argv.includes('--selftest');
 /** The app's name, in one place (window title, About box, installer). */
@@ -385,7 +385,7 @@ ipcMain.handle('proxy:discard', async (_e, file: string) => {
   await unlink(`${file}.part`).catch(() => {});
 });
 
-// --- AI copies (smooth slow motion, sharper pictures; see aiCopy.ts) ---------------------------
+// --- AI copies (smooth slow motion; see aiCopy.ts) -----------------------------------------------
 const aiCopyDir = () => path.join(app.getPath('userData'), 'ai-copies');
 ipcMain.handle('aicopy:path', async (_e, src: string, tag: string) => {
   if (!canRead(src)) throw new Error('File access denied');
@@ -674,6 +674,7 @@ openPaths(process.argv.slice(app.isPackaged ? 1 : 2));
 
 app.whenReady().then(() => {
   createWindow();
+  void removeRetiredModels();
   win!.webContents.on('did-finish-load', () => { loaded = true; setTimeout(() => void deliverOpened(), 1500); });
 });
 app.on('window-all-closed', () => app.quit());

@@ -67,7 +67,7 @@ export const DEFAULT_SECTIONS: Record<string, string[]> = {
   stabilize: ['Stabilization', 'Crop', 'Horizon', 'Direction lock'],
   color: ['Input color', 'Presets', 'Light', 'Color', 'Color wheels', 'Color curves', 'Qualifier', 'Detail', 'Noise reduction', 'LUT', 'Film looks', 'Lens match', 'Match clips'],
   effects: ['Masks', 'Motion blur (ND filter)', 'Speed & lens', 'Film & light', 'Glitch & tape', 'Quick looks'],
-  clip: ['Layout', 'Speed', 'Smooth & sharp', 'HiLight tags', 'Airtime', 'Audio', 'Sound tools', 'Trim'],
+  clip: ['Layout', 'Speed', 'Smooth slow motion', 'HiLight tags', 'Airtime', 'Audio', 'Sound tools', 'Trim'],
   'sel:text': ['Text', 'Motion title', 'Font', 'Colour & effect', 'Text path', 'Position', 'Overlay timing'],
   'sel:gauge': ['Look', 'Position', 'Overlay timing'],
   'sel:transition': [...TRANSITION_GROUPS.map(([g]) => g), 'Transition timing'],
@@ -117,6 +117,11 @@ export const setLevel = (id: Level) => setPrefs((p) => ({ ...LEVELS.find((l) => 
 const NEW_ITEMS: { item: string; bar: BarId; before: string }[] = [{ item: 'projects', bar: 'main', before: 'import' }, { item: 'compare', bar: 'transport', before: 'quality' }, { item: 'card', bar: 'main', before: 'music' }, { item: 'speedline', bar: 'timeline', before: 'delete' }, { item: 'jumps', bar: 'timeline', before: 'delete' }, { item: 'snap', bar: 'timeline', before: 'delete' }, { item: 'tool', bar: 'timeline', before: 'speedline' }, { item: 'multicam', bar: 'timeline', before: 'delete' }, { item: 'titles', bar: 'main', before: 'gauges' }, { item: 'queue', bar: 'main', before: 'export' }, { item: 'ai', bar: 'main', before: 'flex' }];
 /** Sections every level shows since a later version: unhidden once in saved settings, then left to the user. */
 const SHOWN_SECTIONS = ['Transform'];
+/** Sections renamed since (old id → new): saved orders, hidden lists and rows follow them. */
+const RENAMED_SECTIONS: Record<string, string> = { 'Smooth & sharp': 'Smooth slow motion' };
+const renamed = (x: string) => RENAMED_SECTIONS[x] ?? x;
+const renameIn = (l: Record<string, string[]>) => Object.fromEntries(Object.entries(l).map(([k, v]) => [k, v.map(renamed)]));
+const renameKeys = (l: Record<string, string[]>) => Object.fromEntries(Object.entries(l).map(([k, v]) => [renamed(k), v]));
 const unhideNew = (hidden: string[], seen: string[]) => hidden.filter((x) => !SHOWN_SECTIONS.includes(x) || seen.includes(`section:${x}`));
 /** Toolbar items a level gained in a later version: put into that level's saved toolbars once. */
 const LEVEL_ITEMS: { level: Level; item: string; bar: BarId; before: string }[] = [{ level: 'beginner', item: 'frame', bar: 'main', before: 'workspaces' }];
@@ -182,7 +187,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     welcomed: r.welcomed === true,
     ...(r.level === 'beginner' || r.level === 'intermediate' || r.level === 'pro' ? { level: r.level } : {}),
     ...(r.hideMaskOutlines === true ? { hideMaskOutlines: true } : {}),
-    customPanels, sections: lists(r.sections), hiddenSections: unhideNew(strs(r.hiddenSections), strs(r.seen)), rows: lists(r.rows), hiddenRows: lists(r.hiddenRows), shortcuts,
+    customPanels, sections: renameIn(lists(r.sections)), hiddenSections: unhideNew(strs(r.hiddenSections).map(renamed), strs(r.seen)), rows: renameKeys(lists(r.rows)), hiddenRows: renameKeys(lists(r.hiddenRows)), shortcuts,
   };
 }
 

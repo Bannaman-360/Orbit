@@ -19,7 +19,7 @@ asks for Pro.
 | Titles, effects, transitions | Starter sets, about a third | All |
 | Masks and blur | None | All |
 | Sound | Volume, fades, loudness | EQ, compressor, wind reduction, ducking, beat snapping |
-| AI tools | None | Smart reframe, auto subtitles, smooth slow motion, sharper pictures |
+| AI tools | None | Smart reframe, auto subtitles, smooth slow motion |
 | Export tools | Presets (kept within the free limits) | Queue, batch export, your own presets |
 
 Free users get a 7-day Pro trial, once per computer. The free starter sets and limits are in

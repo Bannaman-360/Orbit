@@ -1,20 +1,17 @@
-// AI improvements for 360 clips, made while exporting. A 360 recording is far too big to copy
+// Smooth slow motion for 360 clips, made while exporting. A 360 recording is far too big to copy
 // with in-between frames (two 4K-wide streams for every picture, the way regular clips are done in
 // aiCopy.ts), so the export works on what it draws instead: the reframed view, at the export's own
 // size. That is several times less work, and the view never crosses the lens seams.
 //
-//  - Smooth slow motion: the two recorded frames either side of the moment are drawn the same way
-//    (the view as at that moment, each steadied for its own time), and RIFE makes the picture in
-//    between.
-//  - Sharper picture: Real-ESRGAN redraws the picture at twice the export size, then it is brought
-//    back down (finer detail and cleaner edges than the reframe alone).
+// The two recorded frames either side of the moment are drawn the same way (the view as at that
+// moment, each steadied for its own time), and RIFE makes the picture in between.
 //
-// The preview can't do either (a picture takes far longer than a frame lasts): it shows the clip
-// without them.
+// The preview can't do this (a picture takes far longer than a frame lasts): it shows the clip
+// without it.
 
 import { SLOW, speedAt, type Look, type TimelineClip } from '@ace/project';
 import type { ReframeRenderer } from '@ace/media360';
-import { between, upscale4 } from './aiCopy';
+import { between } from './aiCopy';
 import { presentLook, pushClipFrame } from './frameRender';
 import { applyMasks } from './masksRender';
 import type { Media } from './media';
@@ -24,7 +21,6 @@ export const smoothHere = (clip: TimelineClip, mediaUs: number) => !!clip.enhanc
 
 interface Pair { t0: number; f0: VideoFrame[]; t1: number | undefined; f1: VideoFrame[] | null }
 const close = (fs: VideoFrame[] | null | undefined) => fs?.forEach((f) => f.close());
-const even = (v: number) => Math.max(2, Math.round(v / 2) * 2);
 
 export class ExportAi {
   /** The recorded frames either side of the moment, per clip (held, so going on through a gap
@@ -33,8 +29,6 @@ export class ExportAi {
   /** The finished picture of each clip, handed to the compositor instead of the renderer's. */
   private outs = new Map<string, OffscreenCanvasRenderingContext2D>();
   private readCtx: OffscreenCanvasRenderingContext2D;
-  private small: OffscreenCanvasRenderingContext2D | null = null;
-  private big: OffscreenCanvasRenderingContext2D | null = null;
   /** Pictures made (for checking). */
   made = 0;
   /** Time spent (ms) drawing the views and reading them back, and putting the answers back on a canvas. */
@@ -102,27 +96,6 @@ export class ExportAi {
     this.cost.put += performance.now() - p0;
     this.made++;
     return { look, used, canvas: out.canvas };
-  }
-
-  /** A sharper version of a clip's picture, at the export's size. */
-  async sharpen(clipId: string, src: OffscreenCanvas): Promise<OffscreenCanvas> {
-    const hw = even(this.width / 2), hh = even(this.height / 2);
-    if (!this.small || this.small.canvas.width !== hw) { this.small = new OffscreenCanvas(hw, hh).getContext('2d', { willReadFrequently: true })!; this.small.imageSmoothingQuality = 'high'; }
-    let t0 = performance.now();
-    this.small.clearRect(0, 0, hw, hh);
-    this.small.drawImage(src, 0, 0, hw, hh);
-    const px = this.small.getImageData(0, 0, hw, hh).data;
-    this.cost.read += performance.now() - t0;
-    const up = await upscale4(px, hw, hh, this.signal);
-    t0 = performance.now();
-    if (!this.big || this.big.canvas.width !== up.w || this.big.canvas.height !== up.h) this.big = new OffscreenCanvas(up.w, up.h).getContext('2d')!;
-    this.big.putImageData(new ImageData(up.img as Uint8ClampedArray<ArrayBuffer>, up.w, up.h), 0, 0);
-    const out = this.outFor(clipId);
-    out.clearRect(0, 0, this.width, this.height);
-    out.drawImage(this.big.canvas, 0, 0, this.width, this.height);
-    this.cost.put += performance.now() - t0;
-    this.made++;
-    return out.canvas;
   }
 
   /** A clip has left the screen: lets go of its frames. */

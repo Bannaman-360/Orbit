@@ -52,7 +52,7 @@ export const PRO_FEATURES = {
   gauges: 'Gauges',
   sound: 'Sound tools (EQ, compressor, wind reduction, ducking)',
   pictureStab: 'Stabilizing from the picture',
-  enhance: 'Smooth slow motion and sharper pictures',
+  enhance: 'Smooth slow motion',
   subtitles: 'Auto subtitles',
   smartReframe: 'Smart reframe',
   resolution: 'Exports bigger than 1080p',

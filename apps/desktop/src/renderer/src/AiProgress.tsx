@@ -1,5 +1,5 @@
 // "AI progress": what the AI tools are working on now, so a long job can be followed: the improved
-// copies (smooth slow motion, sharper pictures, made one at a time in the background or for an
+// copies (smooth slow motion, made one at a time in the background or for an
 // export), smart reframe, and AI model downloads.
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
@@ -8,14 +8,13 @@ import { baseName } from './api';
 import { copyState, keyOf, onCopyChange } from './aiCopy';
 import { aiJobs, fmtLeft, TimeLeft, type AiJob } from './aiJobs';
 import { megabytes, useModels } from './aiModels';
-import { mediaNow } from './media';
 
 let tick = 0;
 onCopyChange(() => { tick++; });
 const copyTick = () => tick;
 
 /** The improved copies the clips want, in the order they're made. */
-export const copyJobs = (clips: TimelineClip[]): AiJob[] => aiJobs(clips, copyState, keyOf, (c) => !!mediaNow(c.mediaPath)?.is360);
+export const copyJobs = (clips: TimelineClip[]): AiJob[] => aiJobs(clips, copyState, keyOf);
 export const clipName = (c: TimelineClip) => baseName(c.mediaPath);
 
 const STATE: Record<AiJob['state'], string> = { making: 'Making', waiting: 'Waiting', failed: 'Couldn’t be made', ready: 'Ready' };
@@ -57,7 +56,7 @@ export function AiProgressPanel(p: {
         <span className="grow" />
         <button className="ghost" aria-label="Close" onClick={p.onClose}>×</button>
       </div>
-      {empty && <p className="hint">Nothing is being worked on. Smooth slow motion and sharper pictures (Clip ▸ Smooth &amp; sharp) are made here one clip at a time, and Smart reframe shows here while it runs.</p>}
+      {empty && <p className="hint">Nothing is being worked on. Smooth slow motion copies (Clip ▸ Smooth slow motion) are made here one clip at a time, and Smart reframe shows here while it runs.</p>}
       {!empty && <p className="hint small">Improved copies are made one at a time. The preview shows the original until a copy is ready; an export waits for it.</p>}
       <div className="queue-list">
         {p.reframe && (

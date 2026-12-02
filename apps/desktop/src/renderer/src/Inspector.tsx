@@ -32,10 +32,10 @@ import { fmtTime, Lock, Section, SectionList, Seg, Slider, toggleAllSections, ty
 import { Icon } from './ui/Icon';
 import { setMaskOutlines, usePrefs } from './ui/prefs';
 import { fmtJumpLength } from './gaugeMath';
-import { copyState, ESRGAN, onCopyChange, RIFE } from './aiCopy';
+import { copyState, onCopyChange, RIFE } from './aiCopy';
 import { ModelNeeded } from './AiDialogs';
 import { HilightSection } from './Hilights';
-import { canUpscale, enhancedSize, enhanceOn, smoothFactor, type Enhance } from '@ace/project';
+import { enhanceOn, smoothFactor } from '@ace/project';
 
 export interface InspectorProps {
   clip: TimelineClip | null;
@@ -134,7 +134,7 @@ export interface InspectorProps {
   reframeJob: { progress: number } | null;
   reframeNote: string | null;
   onSmartReframe: () => void;
-  /** Makes a failed AI copy (smooth slow motion, sharper picture) again. */
+  /** Makes a failed AI copy (smooth slow motion) again. */
   onRetryCopy: () => void;
   onCancelSmartReframe: () => void;
   /** Takes smart reframe off this clip: its keyframes go, the rider's own stay. */
@@ -777,8 +777,8 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
           </div>
         </Section>
     ),
-    'Smooth & sharp': media && (
-        <Section title="Smooth & sharp" pro badge={enhanceOn(clip.enhance) ? 'AI' : undefined}>
+    'Smooth slow motion': media && (
+        <Section title="Smooth slow motion" pro badge={enhanceOn(clip.enhance) ? 'AI' : undefined}>
           <EnhanceControls clip={clip} media={media} onClip={p.onClip} onRetry={p.onRetryCopy} />
         </Section>
     ),
@@ -1326,32 +1326,23 @@ function OverlayPanel(p: InspectorProps & { overlay: Overlay }) {
   );
 }
 
-/** Smooth slow motion and sharper pictures (AI), and how making the copy is going. */
+/** Smooth slow motion (AI), and how making the copy is going. */
 function EnhanceControls(p: { clip: TimelineClip; media: Media; onClip: InspectorProps['onClip']; onRetry: () => void }) {
   const { clip, media } = p;
   useSyncExternalStore(onCopyChange, copyTick);
   const e = clip.enhance ?? {};
   const k = smoothFactor(clip);
-  const set = (patch: Partial<Enhance>) => { const next = { ...e, ...patch }; p.onClip({ enhance: next.smooth || next.upscale ? next : undefined }, 'enhance'); };
+  const set = (smooth: boolean) => p.onClip({ enhance: smooth ? { smooth: true } : undefined }, 'enhance');
   const st = copyState(clip);
   const is360 = media.is360;
-  const upOk = is360 || canUpscale(media.tracks[0]!.width, media.tracks[0]!.height);
-  const size = (u: 2 | 4) => { const s = enhancedSize(media.tracks[0]!.width, media.tracks[0]!.height, { upscale: u }); return `${s.w}×${s.h}`; };
   return (
     <>
       <label className="check" title={k > 1 ? undefined : 'Slow this clip down first (Speed)'}>
-        <input type="checkbox" checked={!!e.smooth} disabled={k <= 1 && !e.smooth} onChange={(x) => set({ smooth: x.target.checked || undefined })} /> Smooth slow motion
+        <input type="checkbox" checked={!!e.smooth} disabled={k <= 1 && !e.smooth} onChange={(x) => set(x.target.checked)} /> Smooth slow motion
       </label>
       <p className="hint">{k > 1 ? `Makes in-between frames where this clip plays slowly (up to ${k - 1} for each recorded one), so slow motion flows instead of stuttering.` : 'For clips slowed down under Speed: makes in-between frames so slow motion flows instead of stuttering.'}</p>
-      <label className="field">Sharper picture
-        {is360
-          ? <Seg value={e.upscale ? 'on' : 'off'} options={[['off', 'Off'], ['on', 'On']]} onChange={(v) => set({ upscale: v === 'on' ? 2 : undefined })} />
-          : <Seg value={String(e.upscale ?? 0)} options={[['0', 'Off'], ['2', '2×'], ['4', '4×']]} onChange={(v) => set({ upscale: v === '0' ? undefined : (Number(v) as 2 | 4) })} />}
-      </label>
-      <p className="hint">{is360 ? 'Redraws the exported view with finer detail and cleaner edges. Slow: about a second or more for each frame.' : upOk ? `Makes the picture bigger and sharper: 2× is ${size(2)}, 4× is ${size(4)} (at most 4K). Good for older or phone clips.` : 'This clip is already 4K, the biggest this makes.'}</p>
-      {(is360 || (e.smooth && !e.upscale)) && <p className="hint" data-ai-export-only><b>Export only.</b> {is360 ? 'On 360 videos these are made' : 'The in-between frames are made'} while exporting, so the preview shows the clip without them. The export takes longer, and you can cancel it at any time.</p>}
-      {enhanceOn(clip.enhance) && <ModelNeeded id={e.smooth ? RIFE : ESRGAN} />}
-      {e.smooth && e.upscale && <ModelNeeded id={ESRGAN} />}
+      {(is360 || e.smooth) && <p className="hint" data-ai-export-only><b>Export only.</b> The in-between frames are made while exporting, so the preview shows the clip without them. The export takes longer, and you can cancel it at any time.</p>}
+      {enhanceOn(clip.enhance) && <ModelNeeded id={RIFE} />}
       {st.state === 'making' && (
         <>
           <p className="hint">Making the improved copy… {Math.round(st.fraction * 100)}%. The preview shows the original until it’s ready; the export waits for it.</p>

@@ -1,9 +1,9 @@
-// Times the picture models with onnxruntime-node's execution providers (CPU, CoreML: Neural Engine / GPU).
-// node ep-bench.mjs <models dir>   (the folder with rife-4.25-lite/ and realesr-general-x4v3/)
+// Times the smooth slow motion model (RIFE) with onnxruntime-node's execution providers (CPU, CoreML: Neural Engine / GPU).
+// node ep-bench.mjs <models dir>   (the folder with rife-4.25-lite/)
 import * as ort from 'onnxruntime-node';
 import path from 'node:path';
 const dir = process.argv[2];
-const ESR = (f) => path.join(dir, 'realesr-general-x4v3', f), RIF = (f) => path.join(dir, 'rife-4.25-lite', f);
+const RIF = (f) => path.join(dir, 'rife-4.25-lite', f);
 function picture(c, h, w, shift = 0) {
   const a = new Float32Array(c * h * w);
   for (let k = 0; k < c; k++) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -43,7 +43,5 @@ async function bench(label, file, dims, feeds, reps) {
     }
   }
 }
-const W = 960, H = 540;
-await bench('ESRGAN 960x540', [ESR('realesr-general-x4v3.onnx'), ESR('realesr-general-x4v3_fp16.onnx')], { height: H, width: W }, { input: new ort.Tensor('float32', picture(3, H, W), [1, 3, H, W]) }, 3);
 const RW = 1920, RH = 1088;
-await bench('RIFE 1920x1088', [RIF('rife_v425lite.onnx'), RIF('rife_v425lite_fp16.onnx')], { h: RH, w: RW }, { img0: new ort.Tensor('float32', picture(3, RH, RW), [1, 3, RH, RW]), img1: new ort.Tensor('float32', picture(3, RH, RW, 4), [1, 3, RH, RW]), timestep: new ort.Tensor('float32', Float32Array.of(0.5), [1, 1, 1, 1]) }, 3);
+await bench('RIFE 1920x1088', [RIF('rife_v425lite.onnx')], { h: RH, w: RW }, { img0: new ort.Tensor('float32', picture(3, RH, RW), [1, 3, RH, RW]), img1: new ort.Tensor('float32', picture(3, RH, RW, 4), [1, 3, RH, RW]), timestep: new ort.Tensor('float32', Float32Array.of(0.5), [1, 1, 1, 1]) }, 3);

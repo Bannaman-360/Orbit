@@ -88,6 +88,15 @@ describe('preferences', () => {
     }
     expect(P.sanitizePrefs({ customPanels: [{ id: 'custom:1', title: 'Mine' }] }).customPanels).toEqual([{ id: 'custom:1', title: 'Mine' }]);
   });
+  it('a renamed section keeps its place, hidden state and rows', async () => {
+    const P = await import('./prefs');
+    const s = P.sanitizePrefs({ sections: { clip: ['Speed', 'Smooth & sharp', 'Trim'], 'custom:1': ['Smooth & sharp'] }, hiddenSections: ['Smooth & sharp'], rows: { 'Smooth & sharp': ['a', 'b'] }, customPanels: [{ id: 'custom:1', title: 'Mine' }] });
+    expect(s.sections.clip).toEqual(['Speed', 'Smooth slow motion', 'Trim']);
+    expect(s.sections['custom:1']).toEqual(['Smooth slow motion']);
+    expect(s.hiddenSections).toEqual(['Smooth slow motion']);
+    expect(s.rows).toEqual({ 'Smooth slow motion': ['a', 'b'] });
+    expect(P.sectionList(s, 'clip')).not.toContain('Smooth & sharp');
+  });
 });
 
 describe('experience levels', () => {

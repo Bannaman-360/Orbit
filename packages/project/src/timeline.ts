@@ -9,7 +9,7 @@ import { DEFAULT_LOOK, IDENTITY_XF, NEUTRAL_GRADE, NO_EFFECTS, type Look } from 
 import { fixOverlay, type Overlay } from './overlays';
 import { fixSpeedKeys, localAt, mediaAt, playLength, speedAt, type SpeedKey } from './speed';
 import type { ClipTrack } from './track';
-import type { Enhance } from './enhance';
+import { cleanEnhance, type Enhance } from './enhance';
 import type { LensLook } from './lensLook';
 import { fixMasks, type Mask } from './masks';
 import { newId } from './id';
@@ -149,7 +149,7 @@ export interface TimelineClip {
   multicam?: { group: string; angle: number };
   /** Tone and colour curves (see grading.ts). */
   curves?: GradeCurves;
-  /** AI improvements: smooth slow motion and sharper pictures (see enhance.ts). */
+  /** AI smooth slow motion (see enhance.ts). */
   enhance?: Enhance;
   /** Secondary corrections, each of one range of colours (like the greenery and the dirt). */
   qualifiers?: Qualifier[];
@@ -598,7 +598,7 @@ const fixLookParts = (l?: Partial<Look>): Look => ({
   ...(l?.xf ? { xf: { ...IDENTITY_XF, ...l.xf, crop: (Array.isArray(l.xf.crop) && l.xf.crop.length === 4 ? l.xf.crop : IDENTITY_XF.crop) } } : {}),
 });
 
-const fixClip = (c: TimelineClip): TimelineClip => withGrading(withSound({
+const fixClip = (c: TimelineClip): TimelineClip => withEnhance(withGrading(withSound({
   ...newClip(c.mediaPath, c.outUs ?? 0, true),
   ...c,
   look: fixLook(c.look),
@@ -606,7 +606,13 @@ const fixClip = (c: TimelineClip): TimelineClip => withGrading(withSound({
   stabilize: { ...{ smoothing: 'off' as const, horizon: false }, ...(c.stabilize ?? {}) },
   ...(c.speedKeys ? { speedKeys: fixSpeedKeys(c.speedKeys) } : {}),
   masks: fixMasks(c.masks),
-}));
+})));
+/** A clip with only the AI improvements that still exist (sharper pictures are gone). */
+function withEnhance(c: TimelineClip): TimelineClip {
+  const { enhance: re, ...rest } = c;
+  const enhance = cleanEnhance(re);
+  return enhance ? { ...rest, enhance } : rest;
+}
 /** A clip with its pro grading made safe (parts that do nothing are dropped). */
 function withGrading(c: TimelineClip): TimelineClip {
   const { curves: rc, qualifiers: rqs, denoise: rd, film: rf, ...rest } = c;

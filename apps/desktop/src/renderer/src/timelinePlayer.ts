@@ -7,7 +7,6 @@ import { clipStarts, connectedSpan, speedAt, stackAt, timelineDuration, type Sta
 import type { EacLayout } from '@ace/media360';
 import { mediaNow, type Media } from './media';
 import { previewSource, type PreviewSource } from './proxy';
-import { aiSource } from './aiCopy';
 import { ReverseCache } from './reverseCache';
 
 interface Slot {
@@ -142,8 +141,7 @@ export class TimelinePlayer {
 
   private slotFor(clip: TimelineClip, media: Media, mediaUs: number): Slot {
     let s = this.slots.get(clip.id);
-    // The AI copy (smooth slow motion) when it's ready, else the preview source.
-    const source = aiSource(clip) ?? previewSource(media);
+    const source = previewSource(media);
     if (s && (s.media !== media || s.source !== source)) {
       this.drop(clip.id);
       s = undefined;

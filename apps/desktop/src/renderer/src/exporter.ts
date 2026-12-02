@@ -9,7 +9,7 @@ import { normalizeLoudness, type LoudnessResult } from './loudness';
 import { enhanceOn, framingAspect, overlayState, stackAt, timelineDuration, withOff, type Look, type Timeline, type TimelineClip, type TransitionLook } from '@ace/project';
 import { ace } from './api';
 import { mixTimeline } from './audioEngine';
-import { loadModels } from './aiCopy';
+import { loadModels } from './smoothMotion';
 import { ExportAi, smoothHere } from './exportAi';
 import { ordinaryGamma } from './color';
 import { framesAt } from './calib';

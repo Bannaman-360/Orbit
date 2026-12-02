@@ -28,9 +28,7 @@ import { ScopesPanel } from './Scopes';
 import { forgetPictureMotion, stabiliseFromPicture } from './flowStab';
 import { reframeNote as noteOf, smartReframe } from './smartReframe';
 import { ModelsDialog, SubtitlesDialog } from './AiDialogs';
-import { AiProgressPanel, clipName, copyJobs } from './AiProgress';
-import { jobsSummary } from './aiJobs';
-import { copiesIdle, ensureCopies, forgetCopies, onCopyChange, retryCopy } from './aiCopy';
+import { AiProgressPanel } from './AiProgress';
 import { adoptReframe, canReframe, lensLookOf, clipLens, clipLookAt, directionLock, flatDirection, flatShot, FOLLOW_ROOM, ownLookAt, roomFov, shareOf, shownFov, withoutEffects, presentLook, pushClipFrame, reframeSignature, shownXf } from './frameRender';
 import { angleBetween, directionAt, trackSubject } from './tracker';
 import { InspectorPanel, SelectionPanel, type InspectorProps } from './Inspector';
@@ -301,19 +299,6 @@ export function App() {
   const slotClip = useRef<(string | null)[]>(Array.from({ length: MAX_LAYERS }, () => null));
   // (Playback sees compound clips as the clips they hold.)
   const player = useMemo(() => new TimelinePlayer(() => sourceRef.current?.tl ?? flattenTimeline(tlRef.current)), []);
-  // AI copies (smooth slow motion): show each as soon as it's ready.
-  useEffect(() => { const off = onCopyChange(() => { proxyTick((n) => n + 1); player.invalidate(); }); return () => { off(); }; }, [player]);
-  const aiClips = useMemo(() => { const f = flattenTimeline(tl); return [...f.clips, ...f.connected]; }, [tl]);
-  useEffect(() => { ensureCopies(aiClips); }, [aiClips]);
-  /** Deletes the improved copies: the one being made stops first, then clips still using them get new ones. */
-  const clearAiCopies = async () => {
-    forgetCopies();
-    await copiesIdle();
-    await ace.aiCopyClear().catch((e) => setError(`The copies couldn’t all be deleted: ${e}. Close the app and try again.`));
-    forgetCopies();
-    const f = flattenTimeline(tlRef.current);
-    ensureCopies([...f.clips, ...f.connected]);
-  };
   const audio = useMemo(() => new AudioPlayer(), []);
   const lastResult = useRef<TickResult | null>(null);
   const renderWaiters = useRef<(() => void)[]>([]);
@@ -2213,11 +2198,6 @@ export function App() {
   const workspaces = usePrefs((p) => p.workspaces);
   const expLevel = usePrefs((p) => p.level);
   const cmdItem = (id: string, label: string, icon: string, extra: Partial<ToolItem> = {}): ToolItem => ({ label, icon, title: `${COMMANDS.find((c) => c.id === id)?.label ?? label}${key(id)}`, run: run[id], ...extra });
-  // What the AI improvements are working on (made in the background, one clip at a time).
-  const aiJobList = copyJobs(aiClips);
-  const aiMaking = aiJobList.find((j) => j.state === 'making');
-  const aiBusy = !!aiMaking || aiJobList.some((j) => j.state === 'waiting');
-  const aiLine = jobsSummary(aiJobList, clipName);
   const status = (
     <span className="status" aria-live="polite">
       {trackJob && (
@@ -2232,13 +2212,6 @@ export function App() {
           <Icon name="frame" size={15} /> {reframeJob.label}… {Math.round(reframeJob.progress * 100)}%
           <span className="mini-bar"><span style={{ width: `${reframeJob.progress * 100}%` }} /></span>
           <button className="link" onClick={() => reframeJob.abort.abort()}>Stop</button>
-        </span>
-      )}
-      {aiLine && (
-        <span className={`${aiBusy ? 'busy' : 'notice'} track-status ai-status`}>
-          <Icon name="sparkle" size={15} /> {aiLine}
-          {aiBusy && aiMaking && <span className="mini-bar"><span style={{ width: `${aiMaking.fraction * 100}%` }} /></span>}
-          <button className="link" onClick={() => { setQueueOpen(false); setAiProgressOpen(true); }}>Show</button>
         </span>
       )}
       {importing && !cardOpen && (
@@ -2414,7 +2387,7 @@ export function App() {
   };
   // A message must never be lost because its toolbar item was removed.
   const statusShown = (['main', 'transport', 'timeline'] as const).some((b) => !bars[b].hidden && bars[b].items.includes('status') && (b === 'main' || openPanels(getPrefs().layout).includes(b === 'transport' ? 'viewer' : 'timeline')));
-  const anyStatus = trackJob || reframeJob || aiLine || notice || busy || error || ((importing || foundCard) && !cardOpen) || (updateShown && (update.state === 'ready' || update.state === 'manual'));
+  const anyStatus = trackJob || reframeJob || notice || busy || error || ((importing || foundCard) && !cardOpen) || (updateShown && (update.state === 'ready' || update.state === 'manual'));
 
   // --- Panels ------------------------------------------------------------------------------------------
   const inspector: InspectorProps = {
@@ -2479,7 +2452,6 @@ export function App() {
     reframeJob: reframeJob && clip && (reframeJob.clipId === clip.id || reframeJob.clipId === null) ? { progress: reframeJob.progress } : null,
     reframeNote: reframeNote && clip && reframeNote.clipId === clip.id ? reframeNote.text : null,
     onSmartReframe: () => { if (clip) void runSmartReframe([clip.id]); },
-    onRetryCopy: () => { if (clip) retryCopy(clip); },
     onCancelSmartReframe: () => reframeJob?.abort.abort(),
     onRemoveSmartReframe: () => { if (clip) removeSmartReframe([clip.id]); },
     onPictureMotion: () => void pictureMotion(),
@@ -2742,7 +2714,7 @@ export function App() {
       </div>
   );
   const panels: Record<string, PanelDef> = {
-    media: { title: 'Media', icon: 'media', render: () => <MediaBin level={level} items={bin} folders={bins} onFolders={setBins} onItem={(path, patch) => setBin((b) => b.map((x) => (x.path === path ? { ...x, ...patch } : x)))} onRelink={() => void relinkMissing()} onProxiesCleared={() => { forgetProxies(); ensureProxies(binMedia()); }} onAiCopiesCleared={clearAiCopies} onImport={importDialog} onBatchExport={() => void needPro('queue', 'Batch export').then((ok) => ok && setBatchOpen(true))} onAdd={(p) => addToTimeline(p)} onConnect={(p) => connectToTrack(p)} onSource={openSource} onRemove={(p) => setBin((b) => b.filter((x) => x.path !== p))} /> },
+    media: { title: 'Media', icon: 'media', render: () => <MediaBin level={level} items={bin} folders={bins} onFolders={setBins} onItem={(path, patch) => setBin((b) => b.map((x) => (x.path === path ? { ...x, ...patch } : x)))} onRelink={() => void relinkMissing()} onProxiesCleared={() => { forgetProxies(); ensureProxies(binMedia()); }} onImport={importDialog} onBatchExport={() => void needPro('queue', 'Batch export').then((ok) => ok && setBatchOpen(true))} onAdd={(p) => addToTimeline(p)} onConnect={(p) => connectToTrack(p)} onSource={openSource} onRemove={(p) => setBin((b) => b.filter((x) => x.path !== p))} /> },
     viewer: { title: 'Preview', icon: 'viewer', bare: true, keep: true, render: viewerPanel },
     timeline: { title: 'Timeline', icon: 'timeline', bare: true, render: timelinePanel },
     ...Object.fromEntries((['reframe', 'stabilize', 'color', 'effects', 'clip'] as const).map((id) => [id, { title: PANELS[id], icon: id, render: () => <InspectorPanel {...inspector} panel={id} /> }])),
@@ -2894,11 +2866,8 @@ export function App() {
       {queueOpen && <QueuePanel onClose={() => setQueueOpen(false)} />}
       {aiProgressOpen && (
         <AiProgressPanel
-          clips={aiClips}
           reframe={reframeJob && { label: reframeJob.label, progress: reframeJob.progress }}
           onStopReframe={() => reframeJob?.abort.abort()}
-          onGoTo={(c) => { if (tlRef.current.clips.some((x) => x.id === c.id)) selectClip(c.id); else if (tlRef.current.connected.some((x) => x.id === c.id)) setSel({ kind: 'layer', id: c.id }); }}
-          onRetry={(c) => retryCopy(c)}
           onClose={() => setAiProgressOpen(false)}
         />
       )}

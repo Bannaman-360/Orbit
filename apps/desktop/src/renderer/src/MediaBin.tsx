@@ -24,7 +24,7 @@ type Show = 'all' | 'fav' | 'rated' | 'notRejected';
 const SHOWS: [Show, string][] = [['all', 'All'], ['notRejected', 'Hide rejected'], ['fav', 'Favourites'], ['rated', '3 stars or more']];
 const fmtBytes = (b: number) => (b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`);
 
-export function MediaBin({ items, folders = [], onAdd, onConnect, onImport, onRemove, onSource, onItem, onFolders, onRelink, onProxiesCleared, onAiCopiesCleared, onBatchExport, level }: {
+export function MediaBin({ items, folders = [], onAdd, onConnect, onImport, onRemove, onSource, onItem, onFolders, onRelink, onProxiesCleared, onBatchExport, level }: {
   items: BinItem[];
   folders?: MediaFolder[];
   onAdd: (path: string) => void;
@@ -38,8 +38,6 @@ export function MediaBin({ items, folders = [], onAdd, onConnect, onImport, onRe
   /** Look for missing files. */
   onRelink?: () => void;
   onProxiesCleared?: () => void;
-  /** Deletes the smooth slow motion copies (and forgets them). */
-  onAiCopiesCleared?: () => Promise<void>;
   /** Export several videos at once (each on its own). */
   onBatchExport?: () => void;
   level: PreviewLevel;
@@ -51,7 +49,6 @@ export function MediaBin({ items, folders = [], onAdd, onConnect, onImport, onRe
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState(false);
   const [usage, setUsage] = useState<{ files: number; bytes: number } | null>(null);
-  const [aiUsage, setAiUsage] = useState<{ files: number; bytes: number } | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const missing = items.filter((it) => it.error === MISSING).length;
   const q = query.trim().toLowerCase();
@@ -155,7 +152,7 @@ export function MediaBin({ items, folders = [], onAdd, onConnect, onImport, onRe
         <span className="muted">{items.length ? `${items.length} item${items.length === 1 ? '' : 's'}` : 'No media yet'}</span>
         <span className="bin-head-actions">
           <button onClick={onImport}><Icon name="plus" size={14} /> Import</button>
-          <button className="bin-more" aria-label="More" title="Folders, missing files, preview copies" onClick={() => { setMenu((m) => !m); void ace.proxyUsage().then(setUsage); void ace.aiCopyUsage().then(setAiUsage); }}>•••</button>
+          <button className="bin-more" aria-label="More" title="Folders, missing files, preview copies" onClick={() => { setMenu((m) => !m); void ace.proxyUsage().then(setUsage); }}>•••</button>
         </span>
       </header>
       {menu && (
@@ -167,13 +164,6 @@ export function MediaBin({ items, folders = [], onAdd, onConnect, onImport, onRe
           <p className="muted small">Preview copies{usage ? `: ${usage.files} file${usage.files === 1 ? '' : 's'}, ${fmtBytes(usage.bytes)}` : ''}. Smaller copies for smooth previews; the originals are never changed.</p>
           <button onClick={() => { void ace.proxyReveal(); setMenu(false); }}>Show in {navigator.platform.toLowerCase().includes('mac') ? 'Finder' : 'Explorer'}</button>
           <button className="danger" disabled={!usage?.files} onClick={() => { void ace.proxyClear().then(() => { onProxiesCleared?.(); return ace.proxyUsage(); }).then(setUsage); }}>Delete preview copies</button>
-          {onAiCopiesCleared && !!aiUsage?.files && (
-            <>
-              <div className="bin-menu-sep" />
-              <p className="muted small">Smooth slow motion: {aiUsage.files} cop{aiUsage.files === 1 ? 'y' : 'ies'}, {fmtBytes(aiUsage.bytes)}. Clips on the timeline that use them get new ones.</p>
-              <button className="danger" onClick={() => { void onAiCopiesCleared().then(() => ace.aiCopyUsage()).then(setAiUsage); }}>Delete these copies</button>
-            </>
-          )}
         </div>
       )}
       {missing > 0 && (

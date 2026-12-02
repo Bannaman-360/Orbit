@@ -6,7 +6,7 @@
 
 import { addClip, emptyTimeline, newClip, type TimelineClip } from '@ace/project';
 import { ace } from './api';
-import { aiCost, between, enhanceEp, loadModels } from './aiCopy';
+import { aiCost, between, enhanceEp, loadModels } from './smoothMotion';
 import { exportAiStats, exportTimeline } from './exporter';
 import { getMedia } from './media';
 import { framesOf, subjectClip, type Pic } from './selftestAi';

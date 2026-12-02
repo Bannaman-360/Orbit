@@ -181,8 +181,10 @@ byte-level decoding are in `whisper.ts`. Models: `main/models.ts` (download, SHA
   (`courseToWorld`), stabilization set to Locked.
 - Auto subtitles: Whisper base (quantized, CPU in `whisperWorker.ts`), captions are overlays with `caption: true`
   (`captions.ts`, .srt in and out). About 2.7× faster than real time on this Mac.
-- Smooth slow motion: `clip.enhance` (`enhance.ts`); `aiCopy.ts` makes a copy of the clip's part with the
-  recording's own times (more of them where smoothed), played by the player (`aiSource`) and always used by the export.
+- Smooth slow motion: `clip.enhance` (`enhance.ts`). Made while exporting, for 360 and regular clips alike
+  (`exportAi.ts`): the two recorded frames either side of the moment are drawn as the export draws them, at its size,
+  and RIFE makes the picture between them (`smoothMotion.ts`). The preview shows the clip without them. (Until beta 25,
+  regular clips got a copy of the whole clip at its recorded size first, which took hours on 4K footage.)
   RIFE 4.25 lite runs on WebGPU in `enhanceWorker.ts`. RIFE must use the NCHW layout: with
   ORT's default NHWC on WebGPU its warping is wrong (in-between frames at the wrong moment); checked against the CPU.
 - Sharper pictures (Real-ESRGAN upscaling) shipped in beta 14 and were taken out after beta 25 at the user's request

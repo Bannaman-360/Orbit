@@ -1,7 +1,7 @@
 // Editing panels: sections for the clip under the playhead (which the user can move between
 // panels), and the settings of the selected overlay, transition or audio.
 
-import { useSyncExternalStore, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { effectiveLens, lensK, MIN_FISHEYE } from '@ace/media360';
 import {
   ANIMATIONS, blurLabel, FONTS, framingAspect, DEFAULT_CROP, DEFAULT_TRACK_EASE_S, DEFAULT_TRACK_LENS, DEFAULT_TRACK_MAX_FOV, MAX_ZOOM_FOV, mediaToTimeline, NO_EFFECTS, trackActive, trackExtent, lookAt, trackHeld, trackRange, trackWeight, GAUGES, lookPatch, GRADE_PRESETS, TEXT_PRESETS, gradeFromPreset, keyframeNear, NEUTRAL_GRADE, timelineDuration, TRANSITION_GROUPS, transitionUs,
@@ -32,7 +32,7 @@ import { fmtTime, Lock, Section, SectionList, Seg, Slider, toggleAllSections, ty
 import { Icon } from './ui/Icon';
 import { setMaskOutlines, usePrefs } from './ui/prefs';
 import { fmtJumpLength } from './gaugeMath';
-import { copyState, onCopyChange, RIFE } from './aiCopy';
+import { RIFE } from './smoothMotion';
 import { ModelNeeded } from './AiDialogs';
 import { HilightSection } from './Hilights';
 import { enhanceOn, smoothFactor } from '@ace/project';
@@ -134,8 +134,6 @@ export interface InspectorProps {
   reframeJob: { progress: number } | null;
   reframeNote: string | null;
   onSmartReframe: () => void;
-  /** Makes a failed AI copy (smooth slow motion) again. */
-  onRetryCopy: () => void;
   onCancelSmartReframe: () => void;
   /** Takes smart reframe off this clip: its keyframes go, the rider's own stay. */
   onRemoveSmartReframe: () => void;
@@ -779,7 +777,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
     ),
     'Smooth slow motion': media && (
         <Section title="Smooth slow motion" pro badge={enhanceOn(clip.enhance) ? 'AI' : undefined}>
-          <EnhanceControls clip={clip} media={media} onClip={p.onClip} onRetry={p.onRetryCopy} />
+          <EnhanceControls clip={clip} media={media} onClip={p.onClip} />
         </Section>
     ),
     'Speed': (
@@ -1326,35 +1324,20 @@ function OverlayPanel(p: InspectorProps & { overlay: Overlay }) {
   );
 }
 
-/** Smooth slow motion (AI), and how making the copy is going. */
-function EnhanceControls(p: { clip: TimelineClip; media: Media; onClip: InspectorProps['onClip']; onRetry: () => void }) {
+/** Smooth slow motion (AI). */
+function EnhanceControls(p: { clip: TimelineClip; media: Media; onClip: InspectorProps['onClip'] }) {
   const { clip, media } = p;
-  useSyncExternalStore(onCopyChange, copyTick);
   const e = clip.enhance ?? {};
   const k = smoothFactor(clip);
   const set = (smooth: boolean) => p.onClip({ enhance: smooth ? { smooth: true } : undefined }, 'enhance');
-  const st = copyState(clip);
-  const is360 = media.is360;
   return (
     <>
       <label className="check" title={k > 1 ? undefined : 'Slow this clip down first (Speed)'}>
         <input type="checkbox" checked={!!e.smooth} disabled={k <= 1 && !e.smooth} onChange={(x) => set(x.target.checked)} /> Smooth slow motion
       </label>
       <p className="hint">{k > 1 ? `Makes in-between frames where this clip plays slowly (up to ${k - 1} for each recorded one), so slow motion flows instead of stuttering.` : 'For clips slowed down under Speed: makes in-between frames so slow motion flows instead of stuttering.'}</p>
-      {(is360 || e.smooth) && <p className="hint" data-ai-export-only><b>Export only.</b> The in-between frames are made while exporting, so the preview shows the clip without them. The export takes longer, and you can cancel it at any time.</p>}
+      {(media.is360 || e.smooth) && <p className="hint" data-ai-export-only><b>Export only.</b> The in-between frames are made while exporting, so the preview shows the clip without them. The export takes longer, and you can cancel it at any time.</p>}
       {enhanceOn(clip.enhance) && <ModelNeeded id={RIFE} />}
-      {st.state === 'making' && (
-        <>
-          <p className="hint">Making the improved copy… {Math.round(st.fraction * 100)}%. The preview shows the original until it’s ready; the export waits for it.</p>
-          <div className="flow-progress"><span style={{ width: `${Math.round(st.fraction * 100)}%` }} /></div>
-        </>
-      )}
-      {st.state === 'waiting' && <p className="hint">Waiting to be made (one clip at a time).</p>}
-      {st.state === 'ready' && <p className="hint">Ready: the preview and the export use it.</p>}
-      {st.state === 'failed' && <p className="hint">It couldn’t be made: {st.error} <button className="link" onClick={p.onRetry}>Try again</button></p>}
     </>
   );
 }
-let copyCount = 0;
-const copyTick = () => copyCount;
-onCopyChange(() => { copyCount++; });

@@ -1,7 +1,7 @@
-// Smooth slow motion for 360 clips, made while exporting. A 360 recording is far too big to copy
-// with in-between frames (two 4K-wide streams for every picture, the way regular clips are done in
-// aiCopy.ts), so the export works on what it draws instead: the reframed view, at the export's own
-// size. That is several times less work, and the view never crosses the lens seams.
+// Smooth slow motion, made while exporting. The export works on what it draws: the view (reframed,
+// steadied, graded) at the export's own size, and only for the frames it shows. That is far less
+// work than the recorded pictures (4K or 5.3K, two streams for a 360 video), and a 360 view never
+// crosses the lens seams.
 //
 // The two recorded frames either side of the moment are drawn the same way (the view as at that
 // moment, each steadied for its own time), and RIFE makes the picture in between.
@@ -11,7 +11,7 @@
 
 import { SLOW, speedAt, type Look, type TimelineClip } from '@ace/project';
 import type { ReframeRenderer } from '@ace/media360';
-import { between } from './aiCopy';
+import { between } from './smoothMotion';
 import { presentLook, pushClipFrame } from './frameRender';
 import { applyMasks } from './masksRender';
 import type { Media } from './media';

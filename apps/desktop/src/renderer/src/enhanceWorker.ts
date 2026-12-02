@@ -10,7 +10,7 @@ ort.env.wasm.numThreads = 1;
 
 export type EnhanceIn =
   | { kind: 'load'; id: number; rife?: ArrayBuffer; esrgan?: ArrayBuffer;
-      /** The same models in half floats: used instead where the graphics chip can (about twice as quick, the same pictures). */
+      /** The same models in half floats: used instead where the graphics chip can (the same pictures, quicker). */
       rife16?: ArrayBuffer; esrgan16?: ArrayBuffer;
       /** For checking: other ways to run it (replaces loaded models). */ variant?: Variant }
   | { kind: 'between'; id: number; a: Uint8ClampedArray; b: Uint8ClampedArray; w: number; h: number; ts: number[] }
@@ -27,7 +27,7 @@ let cost: Cost = { prep: 0, run: 0, post: 0 };
 const now = () => performance.now();
 
 export interface Variant { layout?: 'NCHW' | 'NHWC'; opt?: 'disabled' | 'basic' | 'extended' | 'all'; ep?: 'webgpu' | 'wasm'; /** false: full floats even where half would do. */ half?: boolean }
-let rife: ort.InferenceSession | null = null, esrgan: ort.InferenceSession | null = null, ep = 'webgpu', half = false;
+let rife: ort.InferenceSession | null = null, esrgan: ort.InferenceSession | null = null, ep = 'webgpu', half = false, esrganHalf = false;
 
 /** Whether the graphics chip can do sums in half floats (WebGPU's shader-f16). */
 let halfOk: Promise<boolean> | null = null;
@@ -112,15 +112,28 @@ async function between(a: Uint8ClampedArray, b: Uint8ClampedArray, w: number, h:
   return out;
 }
 
-/** Tiles of the input this size, overlapping by this much, so big pictures fit. */
-const TILE = 480, PAD = 12;
+/** Big pictures go through in tiles no bigger than this (in pixels; half floats take half the
+ *  memory, so twice as many fit), overlapping by PAD so the seams don't show. Fewer, bigger tiles
+ *  mean less overlap worked out twice (a 1080p export's picture goes through whole in half floats). */
+const TILE_PX = 480 * 480, TILE_PX_HALF = 960 * 544, PAD = 12;
+/** Splits a length into n near-equal parts (each tile the same size, so the model is set up once). */
+const cuts = (len: number, n: number) => Array.from({ length: n + 1 }, (_, i) => Math.round((len * i) / n));
 async function upscale(img: Uint8ClampedArray, w: number, h: number): Promise<{ img: Uint8ClampedArray; w: number; h: number }> {
   const S = 4, W = w * S, H = h * S;
   const out = new Uint8ClampedArray(W * H * 4), o32 = new Uint32Array(out.buffer);
   const name = esrgan!.inputNames[0]!;
-  for (let ty = 0; ty < h; ty += TILE) for (let tx = 0; tx < w; tx += TILE) {
+  const most = esrganHalf ? TILE_PX_HALF : TILE_PX, side = Math.sqrt(most);
+  // As few tiles as fit, keeping them roughly the picture's shape.
+  let nx = Math.max(1, Math.ceil(w / side)), ny = Math.max(1, Math.ceil(h / side));
+  if (w * h <= most) nx = ny = 1;
+  else while (Math.ceil(w / nx) * Math.ceil(h / ny) > most) { if (w / nx >= h / ny) nx++; else ny++; }
+  while (nx > 1 && Math.ceil(w / (nx - 1)) * Math.ceil(h / ny) <= most) nx--;
+  while (ny > 1 && Math.ceil(w / nx) * Math.ceil(h / (ny - 1)) <= most) ny--;
+  const xs = cuts(w, nx), ys = cuts(h, ny);
+  for (let j = 0; j < ny; j++) for (let k = 0; k < nx; k++) {
+    const tx = xs[k]!, ty = ys[j]!, TW = xs[k + 1]! - tx, TH = ys[j + 1]! - ty;
     // The tile with a margin round it (cut off afterwards, so the seams don't show).
-    const x0 = Math.max(0, tx - PAD), y0 = Math.max(0, ty - PAD), x1 = Math.min(w, tx + TILE + PAD), y1 = Math.min(h, ty + TILE + PAD);
+    const x0 = Math.max(0, tx - PAD), y0 = Math.max(0, ty - PAD), x1 = Math.min(w, tx + TW + PAD), y1 = Math.min(h, ty + TH + PAD);
     const tw = x1 - x0, th = y1 - y0, plane = tw * th;
     const c0 = now();
     const t = new Float32Array(3 * plane);
@@ -133,7 +146,7 @@ async function upscale(img: Uint8ClampedArray, w: number, h: number): Promise<{ 
     const o = Object.values(r)[0]!, d = o.data as Float32Array, OW = tw * S, OP = OW * th * S;
     const c2 = now();
     cost.prep += c1 - c0; cost.run += c2 - c1;
-    const cx0 = (tx - x0) * S, cy0 = (ty - y0) * S, cw = Math.min(TILE, w - tx) * S, ch = Math.min(TILE, h - ty) * S;
+    const cx0 = (tx - x0) * S, cy0 = (ty - y0) * S, cw = TW * S, ch = TH * S;
     for (let y = 0; y < ch; y++) {
       let i = (cy0 + y) * OW + cx0, q = (ty * S + y) * W + tx * S;
       for (let x = 0; x < cw; x++, i++, q++) o32[q] = word(d[i]!, d[i + OP]!, d[i + 2 * OP]!);
@@ -154,7 +167,7 @@ async function handle(m: EnhanceIn) {
     if (m.kind === 'load') {
       if (m.rife && (!rife || m.variant)) { await rife?.release(); rife = await pick(m.rife, m.rife16, m.variant ?? {}); }
       // (Real-ESRGAN is right with the default layout, and faster with it.)
-      if (m.esrgan && (!esrgan || m.variant)) { await esrgan?.release(); esrgan = await pick(m.esrgan, m.esrgan16, { layout: 'NHWC', ...m.variant }); }
+      if (m.esrgan && (!esrgan || m.variant)) { await esrgan?.release(); esrgan = await pick(m.esrgan, m.esrgan16, { layout: 'NHWC', ...m.variant }); esrganHalf = half; }
       post({ kind: 'ready', id: m.id, ep, half });
     } else if (m.kind === 'between') {
       const frames = await between(m.a, m.b, m.w, m.h, m.ts);

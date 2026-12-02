@@ -2,13 +2,14 @@
 """Makes the half-float versions of the picture models (smooth slow motion and sharper pictures).
 
     pip install onnx onnxconverter-common
-    scripts/half-models.py rife_v425lite.onnx rife_v425lite_fp16.onnx
     scripts/half-models.py realesr-general-x4v3.onnx realesr-general-x4v3_fp16.onnx
 
 Only the heavy picture layers (convolutions and what sits between them) go to half floats.
 Everything that works out positions (grids, shapes, warping, resizing) stays in full floats, so
 in-between frames put things in the same place. Inputs and outputs stay full floats.
-The results are uploaded to the models-v1 release, with their sizes and SHA-256 in src/main/models.ts.
+The result is uploaded to the models-v1 release, with its size and SHA-256 in src/main/models.ts.
+(RIFE converts too, giving the same pictures, but measured no quicker on an M4, so the app keeps it
+in full floats.)
 """
 import sys
 import onnx

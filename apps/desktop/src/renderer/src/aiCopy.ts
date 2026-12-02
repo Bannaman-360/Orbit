@@ -123,10 +123,15 @@ function ask(m: EnhanceIn, transfer: Transferable[] = [], signal?: AbortSignal):
 export let enhanceEp = '';
 export let enhanceHalf = false;
 const loaded = { rife: false, esrgan: false };
-const FILES = { rife: ['rife_v425lite.onnx', 'rife_v425lite_fp16.onnx'], esrgan: ['realesr-general-x4v3.onnx', 'realesr-general-x4v3_fp16.onnx'] } as const;
+// Real-ESRGAN also comes in half floats, used where the graphics chip can: about a third quicker,
+// the same pictures. (RIFE in half floats measured no quicker on an M4, so it stays in full floats.)
+const FILES = { rife: ['rife_v425lite.onnx', null], esrgan: ['realesr-general-x4v3.onnx', 'realesr-general-x4v3_fp16.onnx'] } as const;
 const bytes = async (id: string, name: string) => (await modelFile(id, name)).slice().buffer;
-/** A model's files: full floats, and half floats when they're there. */
-const both = async (id: string, which: 'rife' | 'esrgan') => ({ full: await bytes(id, FILES[which][0]), half: await bytes(id, FILES[which][1]).catch(() => undefined) });
+/** A model's files: full floats, and half floats where there are some. */
+const both = async (id: string, which: 'rife' | 'esrgan') => {
+  const [full, half] = FILES[which];
+  return { full: await bytes(id, full), half: half ? await bytes(id, half).catch(() => undefined) : undefined };
+};
 const ready = (r: EnhanceOut) => { if (r.kind === 'ready') { enhanceEp = r.ep; enhanceHalf = r.half; } };
 /** Makes sure the models are downloaded and loaded (a cancel stops waiting at once). */
 export async function loadModels(smooth: boolean, upscale: boolean, signal?: AbortSignal) {

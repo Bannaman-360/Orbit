@@ -14,6 +14,11 @@
 - Speedometers have a tapered needle with a metal centre cap; dials glow and show a dot at the reading; bars are filled in the accent colour with a gloss line; gauge names are quieter and spaced out; and the shadow behind numbers is stronger, so they read better on bright skies and snow.
 - Retro LCD, Ring and Badge are gone. Gauges you made in them now use Sport (Retro LCD and Badge) or Arc (Ring), in the same place and size.
 
+**AI on 360 videos**
+- Smooth slow motion and Sharper picture now work on 360 videos. They are made while exporting, from the view you framed, so the preview shows the clip without them (the Clip panel says so).
+- A 360 export with smooth slow motion no longer sits at 0%: it used to build an in-between copy of the whole sphere before starting, which could take hours. It now shows progress frame by frame.
+- Cancelling an export stops straight away, even in the middle of an AI picture.
+
 ## 0.1.0-beta.24
 
 **Jumps**

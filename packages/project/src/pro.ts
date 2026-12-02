@@ -98,7 +98,7 @@ export function proUses(tl: Timeline, ctx: ProScanContext = {}): ProUse[] {
     lookUses(c.look, off, add);
     for (const k of c.keyframes) lookUses(k.look, off, add);
     if (!off.has('curves') && !curvesNeutral(c.curves)) add('curves');
-    if (!off.has('qualifier') && c.qualifier) add('qualifier');
+    if (!off.has('qualifier') && c.qualifiers?.length) add('qualifier');
     if (!off.has('denoise') && denoiseOn(c.denoise)) add('denoise');
     if (!off.has('film') && c.film && c.film.mix > 0.001 && isProFilmLook(c.film.look)) add('film');
     if (!first && c.transitionIn && c.transitionIn.durationUs > 0 && isProTransition(c.transitionIn.kind)) add('transitions');

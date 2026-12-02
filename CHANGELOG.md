@@ -8,6 +8,9 @@
 - Pro removes the mark and the limits, and unlocks 4K, 60 fps, HEVC, 10-bit and ProRes, layers, masks, multicam, compound clips, advanced colour, every title, transition, effect, film look and gauge, the sound tools, the AI tools, the export queue, batch export and saved export settings.
 - Menu ▸ Get Pro… shows your plan, takes a licence key and starts the trial.
 
+**Colour**
+- A clip can have up to four qualifiers, each picking its own colours with its own change, like the greenery and the dirt at once. In the Qualifier section, + Add starts another; each has its own tab, Remove and on/off switch, and Show what is picked shows the one you are on. Each picks from the picture before any of them changes it, so they don't change each other's pick. Projects with one qualifier open with it.
+
 **Gauges**
 - The Carbon gauges are rebuilt from a photo of real carbon fibre weave, under a glossy clear coat, set in a brushed gunmetal rim with a fine line in the accent colour.
 - The Cockpit gauges get a brushed metal plate, proper screws, a lit face and round numbers on the scale. The Moto rev counter's scale uses round numbers too.

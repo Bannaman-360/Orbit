@@ -241,7 +241,12 @@ export interface Qualifier {
   saturation: number;
   hueShift: number;
   off?: boolean;
+  /** What it is for, shown on its tab (a preset's name, like Greenery). */
+  name?: string;
 }
+
+/** How many qualifiers one clip can have, each picking its own colours with its own change. */
+export const MAX_QUALIFIERS = 4;
 
 export const DEFAULT_QUALIFIER: Qualifier = { hue: 210, hueWidth: 30, sat: [0.15, 1], lum: [0.1, 1], soft: 0.4, invert: false, exposure: 0, saturation: 0.3, hueShift: 0 };
 export const QUALIFIER_PRESETS: [string, Partial<Qualifier>][] = [
@@ -299,8 +304,40 @@ export function cleanQualifier(raw: unknown): Qualifier | undefined {
   return {
     hue: n(o.hue, D.hue, 0, 360), hueWidth: n(o.hueWidth, D.hueWidth, 1, 180), sat: pair(o.sat, D.sat), lum: pair(o.lum, D.lum), soft: n(o.soft, D.soft, 0, 1),
     invert: !!o.invert, exposure: n(o.exposure, 0, -3, 3), saturation: n(o.saturation, 0, -1, 1), hueShift: n(o.hueShift, 0, -180, 180), ...(o.off ? { off: true } : {}),
+    ...(typeof o.name === 'string' && o.name.trim() ? { name: o.name.trim().slice(0, 40) } : {}),
   };
 }
+
+/** A clip's qualifiers, made safe: projects from before several were allowed kept one as `qualifier`. */
+export function cleanQualifiers(list: unknown, old?: unknown): Qualifier[] | undefined {
+  const raw = Array.isArray(list) ? list : old ? [old] : [];
+  const out = raw.map(cleanQualifier).filter((q): q is Qualifier => !!q).slice(0, MAX_QUALIFIERS);
+  return out.length ? out : undefined;
+}
+
+/** The qualifiers that change the picture (not switched off), at most MAX_QUALIFIERS. */
+export const qualifiersOn = (list: Qualifier[] | undefined): Qualifier[] => (list ?? []).filter((q) => !q.off).slice(0, MAX_QUALIFIERS);
+
+/**
+ * A colour after every qualifier, the same sums as the shader: each one picks from the colour
+ * before any of them, so changing one never changes what another picks.
+ */
+export function applyQualifiers(rgb: [number, number, number], list: Qualifier[]): [number, number, number] {
+  let c = rgb;
+  for (const q of list) {
+    const m = qualifierMatte(rgb, q);
+    const [, , , , , , , , exp, sat, turn] = qualifierUniforms(q);
+    const k = Math.pow(2, exp! / 2.2);
+    const x = c.map((v) => v * k) as [number, number, number];
+    const [h, s, v] = rgbToHsv(...(x.map((u) => Math.max(0, Math.min(1, u))) as [number, number, number]));
+    const t = hsvToRgb((((h + turn!) % 1) + 1) % 1, s, v);
+    const l = luma3(x), lt = luma3(t);
+    const y = t.map((u) => l + (u - lt) * (1 + sat!));
+    c = c.map((u, i) => u + (y[i]! - u) * m) as [number, number, number];
+  }
+  return c;
+}
+const luma3 = (c: number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
 
 // --- Power windows: a grade inside a mask --------------------------------------------------------
 

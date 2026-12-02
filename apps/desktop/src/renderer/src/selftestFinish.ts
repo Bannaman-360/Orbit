@@ -4,7 +4,7 @@
 // preview and the export agree; grading keeps up with 4K playback.
 
 import {
-  addClip, emptyTimeline, newClip, newMask, NEUTRAL_WHEELS, NO_EFFECTS, NEUTRAL_CURVES, DEFAULT_QUALIFIER, qualifierMatte, rgbToHsv, TRANSITIONS, transitionLook,
+  addClip, emptyTimeline, newClip, newMask, NEUTRAL_WHEELS, NO_EFFECTS, NEUTRAL_CURVES, DEFAULT_QUALIFIER, applyQualifiers, qualifierMatte, rgbToHsv, TRANSITIONS, transitionLook,
   type Mask, type Qualifier, type Timeline, type TimelineClip, type TransitionKind, type Wheels,
 } from '@ace/project';
 import { quatToMat, mulMat, transpose, ReframeRenderer, ScopeRenderer, type Mat3 } from '@ace/media360';
@@ -130,7 +130,7 @@ export async function finishCheck(api: EditorApi) {
     for (let i = 0; i < plain.d.length; i += 4) { const [h, s] = rgbToHsv(plain.d[i]! / 255, plain.d[i + 1]! / 255, plain.d[i + 2]! / 255); if (s > 0.2) bins[Math.floor(h * 36) % 36]++; }
     const hue = bins.indexOf(Math.max(...bins)) * 10 + 5;
     const q: Qualifier = { ...DEFAULT_QUALIFIER, hue, hueWidth: 25, sat: [0.2, 1], lum: [0.05, 1], soft: 0.2, exposure: 0, saturation: -1, hueShift: 0 };
-    const picked = await grab(tlOf({ qualifier: q }), 'qualifier');
+    const picked = await grab(tlOf({ qualifiers: [q] }), 'qualifier');
     let inside = 0, insideN = 0, outside = 0, outsideN = 0;
     for (let i = 0; i < plain.d.length; i += 4) {
       const rgb: [number, number, number] = [plain.d[i]! / 255, plain.d[i + 1]! / 255, plain.d[i + 2]! / 255];
@@ -143,6 +143,25 @@ export async function finishCheck(api: EditorApi) {
     out.qualifierHue = hue;
     ok('the qualifier takes the colour out of what it picks', insideN > 300 && inside / insideN < 0.25, { pixels: insideN, kept: +(inside / Math.max(1, insideN)).toFixed(3) });
     ok('and leaves the other colours alone', outsideN > 300 && outside / outsideN < 0.02, { pixels: outsideN, change: +(outside / Math.max(1, outsideN)).toFixed(4) });
+
+    // Two qualifiers (like the greenery and the dirt): each changes its own colours, as the CPU sums say.
+    const far = (b: number) => Math.min(Math.abs(b * 10 + 5 - hue), 360 - Math.abs(b * 10 + 5 - hue)) >= 70;
+    const hue2 = bins.map((n, b) => [n, b] as const).filter(([, b]) => far(b)).sort((a, b) => b[0] - a[0])[0]![1] * 10 + 5;
+    const q2: Qualifier = { ...q, hue: hue2, saturation: 0, exposure: -1.5 };
+    const both = await grab(tlOf({ qualifiers: [q, q2] }), 'qualifiers-two');
+    let firstN = 0, firstKept = 0, secondN = 0, secondDark = 0, err = 0;
+    for (let i = 0; i < plain.d.length; i += 4) {
+      const rgb: [number, number, number] = [plain.d[i]! / 255, plain.d[i + 1]! / 255, plain.d[i + 2]! / 255];
+      const got = [both.d[i]! / 255, both.d[i + 1]! / 255, both.d[i + 2]! / 255];
+      const want = applyQualifiers(rgb, [q, q2]).map((v) => Math.max(0, Math.min(1, v)));
+      err += Math.abs(got[0]! - want[0]!) + Math.abs(got[1]! - want[1]!) + Math.abs(got[2]! - want[2]!);
+      if (qualifierMatte(rgb, q) > 0.95) { firstN++; firstKept += (Math.max(...got) - Math.min(...got)) / Math.max(0.01, Math.max(...rgb) - Math.min(...rgb)); }
+      if (qualifierMatte(rgb, q2) > 0.95) { secondN++; secondDark += got.reduce((a, b) => a + b) / Math.max(0.01, rgb.reduce((a, b) => a + b)); }
+    }
+    const px = plain.d.length / 4;
+    ok('two qualifiers each change only their own colours', firstN > 100 && secondN > 100 && firstKept / firstN < 0.25 && secondDark / secondN < 0.75,
+      { hues: [hue, hue2], first: [firstN, +(firstKept / Math.max(1, firstN)).toFixed(3)], second: [secondN, +(secondDark / Math.max(1, secondN)).toFixed(3)] });
+    ok('and the picture is what the same sums on the CPU give', err / px * 255 / 3 < 4, +(err / px * 255 / 3).toFixed(2));
   }
 
   // --- Power window: a colour mask ---------------------------------------------------------------------
@@ -303,7 +322,7 @@ export async function finishCheck(api: EditorApi) {
   const graded = tlOf({
     look: { ...look, wheels: { ...NEUTRAL_WHEELS, gain: { x: 0.2, y: 0.3, master: 0.1 }, lift: { x: -0.2, y: 0, master: 0.05 } }, fx: { ...NO_EFFECTS, halation: 0.4 } },
     curves: { ...NEUTRAL_CURVES, master: [[0, 0], [0.3, 0.25], [0.7, 0.78], [1, 1]], hueSat: [[0.1, 0.7], [0.6, 0.5]] },
-    qualifier: { ...DEFAULT_QUALIFIER, hue: Number(out.qualifierHue) || 200, saturation: 0.4 },
+    qualifiers: [{ ...DEFAULT_QUALIFIER, hue: Number(out.qualifierHue) || 200, saturation: 0.4 }, { ...DEFAULT_QUALIFIER, hue: ((Number(out.qualifierHue) || 200) + 120) % 360, exposure: 0.5 }],
     film: { look: 'Warm print', mix: 0.7 },
     masks: [{ ...newMask('ellipse', 'grade'), x: 0.3, y: 0.6, w: 0.25, h: 0.3, amount: 1, feather: 0.03, grade: { exposure: 1, contrast: 0.2, saturation: 0.3, temperature: 0.3 } }],
   });
@@ -329,8 +348,8 @@ export async function finishCheck(api: EditorApi) {
     await api.restore!(text);
     await sleep(800);
     const c = api.getTimeline().clips[0]!;
-    ok('grading is saved and opened again', !!c.look.wheels && c.curves?.master.length === 4 && !!c.qualifier && c.film?.look === 'Warm print' && c.masks?.[0]?.effect === 'grade' && c.masks[0].grade?.exposure === 1 && c.look.fx.halation === 0.4,
-      { wheels: !!c.look.wheels, curves: c.curves?.master.length, q: !!c.qualifier, film: c.film?.look, mask: c.masks?.[0]?.grade });
+    ok('grading is saved and opened again', !!c.look.wheels && c.curves?.master.length === 4 && c.qualifiers?.length === 2 && c.film?.look === 'Warm print' && c.masks?.[0]?.effect === 'grade' && c.masks[0].grade?.exposure === 1 && c.look.fx.halation === 0.4,
+      { wheels: !!c.look.wheels, curves: c.curves?.master.length, q: c.qualifiers?.length, film: c.film?.look, mask: c.masks?.[0]?.grade });
   }
 
   // --- The Color panel and the Scopes panel ---------------------------------------------------------------------
@@ -364,7 +383,15 @@ export async function finishCheck(api: EditorApi) {
     ok('a film look chip sets the look', api.getTimeline().clips[0]!.film?.look === 'Slide film');
     $$('[data-section="Qualifier"] button').find((b) => b.textContent === 'Sky')?.click();
     await sleep(300);
-    ok('a qualifier preset starts the qualifier', api.getTimeline().clips[0]!.qualifier?.hue === 210);
+    ok('a qualifier preset starts the qualifier', api.getTimeline().clips[0]!.qualifiers?.[0]?.hue === 210);
+    // A second one: + Add, then Dirt.
+    $$('[data-section="Qualifier"] button').find((b) => b.textContent === '+ Add')?.click();
+    await sleep(200);
+    $$('[data-section="Qualifier"] button').find((b) => b.textContent === 'Dirt')?.click();
+    await sleep(300);
+    const qs = api.getTimeline().clips[0]!.qualifiers ?? [];
+    const tabs = $$('[data-section="Qualifier"] .qual-tabs button').map((b) => b.textContent);
+    ok('+ Add starts a second qualifier, with its own tab', qs.length === 2 && qs[0]!.hue === 210 && qs[1]!.hue === 32 && tabs.includes('Sky') && tabs.includes('Dirt'), { qs: qs.map((x) => [x.name, x.hue]), tabs });
     await ace.capture('finish-color-panel');
 
     api.run!('scopesPanel');

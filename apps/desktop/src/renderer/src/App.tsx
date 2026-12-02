@@ -23,7 +23,7 @@ import { onQueue, pendingCount } from './exportQueue';
 import { pauseFilmstrip } from './filmstrip';
 import { ImportWindow } from './ImportWindow';
 import { grabFrame, loadLut, MAX_LAYERS } from './exporter';
-import { gradeView, SCOPE_EVERY_MS } from './gradeView';
+import { gradeView, matteFor, SCOPE_EVERY_MS } from './gradeView';
 import { ScopesPanel } from './Scopes';
 import { forgetPictureMotion, stabiliseFromPicture } from './flowStab';
 import { reframeNote as noteOf, smartReframe } from './smartReframe';
@@ -620,7 +620,7 @@ export function App() {
             const mark = lensUi();
             r.highlight = mark.highlight && !raw && hasTwoLenses(l.media) ? mark.lens : null;
             applyMasks(r, l.clip, l.media, look, ts);
-            r.showMatte = gradeView.matteClip === l.clip.id && !compareRef.current;
+            r.showMatte = compareRef.current ? -1 : matteFor(l.clip);
             const sc = gradeView.scopes;
             const scoped = !!sc && performance.now() - gradeView.last > SCOPE_EVERY_MS && (gradeView.clipId === l.clip.id || (li === 0 && !res.layers!.some((x) => x.clip.id === gradeView.clipId)));
             if (scoped) r.tap = sc.analyse;

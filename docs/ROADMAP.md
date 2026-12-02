@@ -144,7 +144,7 @@ clips' own sound settings (the clips inside keep theirs).
 
 ## Milestone 4: Colour and finishing (items 11, 12, 13, 17)
 Done (self-test mode `finish`). Grading model: `packages/project/src/grading.ts` (wheels in `look.wheels`,
-keyframed in the grade group; `clip.curves`, `clip.qualifier`, `clip.denoise`, `clip.film`, clip-level;
+keyframed in the grade group; `clip.curves`, `clip.qualifiers` (up to 4), `clip.denoise`, `clip.film`, clip-level;
 power windows are masks with `effect: 'grade'` and `mask.grade`). Shader: optional parts of the finish
 pass (`finishWgsl({ masks, pro, nr, fx2 })`, one pipeline per combination, so plain clips stay lean);
 curves are a 256×2 LUT texture, film looks a second 3D LUT made in code (`filmLut`). Preview and export

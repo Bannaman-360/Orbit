@@ -111,4 +111,19 @@ describe('experience levels', () => {
     expect(b!.bars.timeline.items.length).toBeLessThan(pro!.bars.timeline.items.length);
     expect(Object.keys(PANELS)).toContain('scopes');
   });
+
+  it('beginners get the frame shape (aspect ratio) picker, saved setups too, once', async () => {
+    const { LEVELS, sanitizePrefs, DEFAULT_BARS, defaultPrefs } = await import('./prefs');
+    const beginner = LEVELS[0]!.prefs();
+    expect(beginner.bars.main.items).toContain('frame');
+    // A Beginner toolbar saved before the picker was part of it gets it, ahead of the gap before Workspaces.
+    const old = { ...beginner.bars, main: { ...beginner.bars.main, items: beginner.bars.main.items.filter((x) => x !== 'frame') } };
+    const seen = defaultPrefs().seen.filter((x) => x !== 'beginner:frame');
+    const up = sanitizePrefs({ bars: old, level: 'beginner', seen });
+    expect(up.bars.main.items).toEqual(beginner.bars.main.items);
+    // Taken off again afterwards, it stays off; other levels are left alone.
+    expect(sanitizePrefs({ ...up, bars: old }).bars.main.items).not.toContain('frame');
+    const noFrame = { ...DEFAULT_BARS, main: { ...DEFAULT_BARS.main, items: DEFAULT_BARS.main.items.filter((x) => x !== 'frame') } };
+    expect(sanitizePrefs({ bars: noFrame, level: 'pro', seen }).bars.main.items).not.toContain('frame');
+  });
 });

@@ -38,28 +38,42 @@ export function fft(re: Float64Array, im: Float64Array) {
 
 /** Band edges (Hz), BANDS + 1 of them. */
 export const bandEdges = (): number[] => Array.from({ length: BANDS + 1 }, (_, i) => LOW_HZ * (HIGH_HZ / LOW_HZ) ** (i / BANDS));
+const EDGES = bandEdges();
 
 const hann = Float64Array.from({ length: FFT_N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FFT_N));
+// (Reused by every column: thousands of them are worked out for a long clip.)
+const re = new Float64Array(FFT_N), im = new Float64Array(FFT_N);
 
 /**
  * One column: band levels 0–255 for the window of `mono` centred on sample `at`. Higher bands get
  * a gentle lift (3 dB an octave), as music analyzers do, so cymbals show beside the bass.
  */
 export function column(mono: Float32Array, at: number, sampleRate: number, out: Uint8Array, offset = 0) {
-  const re = new Float64Array(FFT_N), im = new Float64Array(FFT_N);
   const s0 = Math.round(at - FFT_N / 2);
-  for (let i = 0; i < FFT_N; i++) { const s = mono[s0 + i]; re[i] = (s ?? 0) * hann[i]!; }
+  for (let i = 0; i < FFT_N; i++) { const s = mono[s0 + i]; re[i] = (s ?? 0) * hann[i]!; im[i] = 0; }
   fft(re, im);
-  const edges = bandEdges(), hz = sampleRate / FFT_N;
+  const hz = sampleRate / FFT_N;
   // (A full-scale sine wave through the window comes out at 0 dB.)
   const norm = 4 / (FFT_N * FFT_N);
   for (let b = 0; b < BANDS; b++) {
-    const k0 = Math.max(1, Math.floor(edges[b]! / hz)), k1 = Math.max(k0 + 1, Math.ceil(edges[b + 1]! / hz));
+    const k0 = Math.max(1, Math.floor(EDGES[b]! / hz)), k1 = Math.max(k0 + 1, Math.ceil(EDGES[b + 1]! / hz));
     let p = 0;
     for (let k = k0; k < Math.min(k1, FFT_N / 2); k++) p = Math.max(p, re[k]! * re[k]! + im[k]! * im[k]!);
-    const db = 10 * Math.log10(p * norm + 1e-12) + 3 * Math.log2(Math.sqrt(edges[b]! * edges[b + 1]!) / 1000);
+    const db = 10 * Math.log10(p * norm + 1e-12) + 3 * Math.log2(Math.sqrt(EDGES[b]! * EDGES[b + 1]!) / 1000);
     out[offset + b] = Math.round(255 * Math.max(0, Math.min(1, (db - FLOOR_DB) / RANGE_DB)));
   }
+}
+
+/**
+ * Columns s0 to s1 (not included) of a stretch of sound: `left`/`right` are the file's samples from
+ * `first` on, and the file's sound starts `startS` seconds into the block they came from.
+ */
+export function columnsOf(left: Float32Array, right: Float32Array | null, sampleRate: number, startS: number, first: number, s0: number, s1: number): Uint8Array {
+  const mono = new Float32Array(left.length);
+  for (let k = 0; k < mono.length; k++) mono[k] = right ? (left[k]! + right[k]!) / 2 : left[k]!;
+  const out = new Uint8Array(Math.max(0, s1 - s0) * BANDS);
+  for (let s = s0; s < s1; s++) column(mono, ((s * SPECTRUM_STEP_US) / 1e6 - startS) * sampleRate - first, sampleRate, out, (s - s0) * BANDS);
+  return out;
 }
 
 /** A file's columns: BANDS values per step, in order. NaN-free: missing columns are all 0. */
@@ -77,7 +91,10 @@ export function barsAt(c: Columns | null, mediaUs: number): { bars: Float32Array
   if (!c) return { bars, peaks };
   const x = mediaUs / SPECTRUM_STEP_US, i = Math.floor(x), f = x - i;
   const dt = SPECTRUM_STEP_US / 1e6;
-  const val = (j: number, b: number) => (j >= 0 && j < c.steps ? c.data[j * BANDS + b]! / 255 : 0);
+  const raw = (j: number, b: number) => c.data[Math.max(0, Math.min(c.steps - 1, j)) * BANDS + b]! / 255;
+  // Each column eased with its neighbours (±50 ms), so one loud or quiet instant doesn't make the
+  // bars flicker from one picture to the next. Steady sounds keep their level.
+  const val = (j: number, b: number) => (j >= 0 && j < c.steps ? (raw(j - 2, b) + 2 * raw(j - 1, b) + 3 * raw(j, b) + 2 * raw(j + 1, b) + raw(j + 2, b)) / 9 : 0);
   const look = Math.ceil(1 / (FALL_PER_S * dt));
   const peakLook = Math.ceil((PEAK_HOLD_S + 1 / PEAK_FALL_PER_S) / dt);
   for (let b = 0; b < BANDS; b++) {

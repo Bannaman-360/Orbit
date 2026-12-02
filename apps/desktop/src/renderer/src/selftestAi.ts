@@ -11,7 +11,7 @@ import { grabFrame } from './exporter';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
 import { lastShifts, plannedAt, smartReframe } from './smartReframe';
-import { aiSource, between, copyFor, copyState, enhanceEp, lastBuild, rifeVariant } from './aiCopy';
+import { aiSource, between, copyFor, copyState, enhanceEp, forgetCopies, lastBuild, rifeVariant } from './aiCopy';
 import { exportAiStats, exportTimeline } from './exporter';
 import { openMedia, TrackDecoder } from '@ace/engine';
 import { ipcReader } from './api';
@@ -150,6 +150,9 @@ export async function aiCheck(api: EditorApi) {
   const out: Record<string, unknown> = {};
   const fails: string[] = [];
   const ok = (n: string, pass: boolean, info: unknown = undefined) => { out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; if (!pass) fails.push(n); };
+  // Copies left by an earlier run would be used as they are (nothing made, no progress shown).
+  await ace.aiCopyClear();
+  forgetCopies();
 
   // --- Smart reframe: a regular clip into 9:16 -------------------------------------------------
   const path = await subjectClip();

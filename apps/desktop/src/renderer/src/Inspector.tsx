@@ -1341,7 +1341,7 @@ function EnhanceControls(p: { clip: TimelineClip; media: Media; onClip: Inspecto
         <input type="checkbox" checked={!!e.smooth} disabled={k <= 1 && !e.smooth} onChange={(x) => set(x.target.checked)} /> Smooth slow motion
       </label>
       <p className="hint">{k > 1 ? `Makes in-between frames where this clip plays slowly (up to ${k - 1} for each recorded one), so slow motion flows instead of stuttering.` : 'For clips slowed down under Speed: makes in-between frames so slow motion flows instead of stuttering.'}</p>
-      {is360 && <p className="hint" data-ai-export-only><b>Export only.</b> On 360 videos the in-between frames are made while exporting, so the preview shows the clip without them. The export takes longer, and you can cancel it at any time.</p>}
+      {(is360 || e.smooth) && <p className="hint" data-ai-export-only><b>Export only.</b> The in-between frames are made while exporting, so the preview shows the clip without them. The export takes longer, and you can cancel it at any time.</p>}
       {enhanceOn(clip.enhance) && <ModelNeeded id={RIFE} />}
       {st.state === 'making' && (
         <>

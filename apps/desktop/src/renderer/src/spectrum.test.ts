@@ -50,6 +50,23 @@ describe('sound spectrum', () => {
     expect(barsAt(c, 2 * SPECTRUM_STEP_US).bars[0]).toBe(0);
   });
 
+  it('falling bars and caps only ever go down, picture by picture', () => {
+    const steps = 200, data = new Uint8Array(steps * BANDS);
+    data.fill(255, 6 * BANDS, 15 * BANDS);
+    const c: Columns = { data, steps, known: new Uint8Array(steps).fill(1) };
+    for (const fps of [60, 50, 30, 24]) {
+      let prev = barsAt(c, 15 * SPECTRUM_STEP_US);
+      for (let t = 15 * SPECTRUM_STEP_US + 1e6 / fps; t < 3e6; t += 1e6 / fps) {
+        const now = barsAt(c, t);
+        expect(now.bars[0]!).toBeLessThanOrEqual(prev.bars[0]! + 1e-6);
+        expect(now.peaks[0]!).toBeLessThanOrEqual(prev.peaks[0]! + 1e-6);
+        // At the steady rate, not in steps.
+        if (prev.bars[0]! > 0.05 && now.bars[0]! > 0) expect(prev.bars[0]! - now.bars[0]!).toBeCloseTo(1.6 / fps, 3);
+        prev = now;
+      }
+    }
+  });
+
   it('one loud instant is eased, so the bars don\'t flicker', () => {
     const steps = 100, data = new Uint8Array(steps * BANDS);
     data.fill(255, 50 * BANDS, 51 * BANDS);

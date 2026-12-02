@@ -2,9 +2,12 @@
 // frames where it plays slowly (RIFE), kept on this computer.
 // The copy has the recording's own timeline (the same media times, more of them where smoothed),
 // so the player and the export just read it instead of the original.
-// 360 videos are different: they are far too big to copy this way, so the export makes the
-// in-between frames from what it draws (see exportAi.ts), and the preview
-// shows the clip without them.
+// Smooth slow motion is different: the export makes the in-between frames from what it draws
+// (see exportAi.ts), and the preview shows the clip without them. Copying a whole 4K or 5.3K clip
+// with in-between frames at its recorded size took hours (and held the export at 0% meanwhile),
+// where the export only needs the pictures it shows, at its own size. Only sharper pictures on
+// regular clips made a copy, and that tool is gone, so nothing makes one now: the copy machinery
+// below is left for a follow-up to remove.
 
 import { CanvasSource, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_VERY_HIGH, StreamTarget, type StreamTargetChunk } from 'mediabunny';
 import { find360Pair, openMedia, TrackDecoder, type VideoTrackInfo } from '@ace/engine';
@@ -32,8 +35,11 @@ const listeners = new Set<() => void>();
 export const onCopyChange = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 const notify = () => listeners.forEach((f) => f());
 
-/** 360 videos get their AI improvements only in the export (not as a copy, not in the preview). */
-export const exportOnly = (c: TimelineClip) => !!mediaNow(c.mediaPath)?.is360;
+/** Whether a clip's AI improvements are made while exporting (not as a copy, not in the preview):
+ *  always, since sharper pictures (the one thing that made a copy) went. */
+export const inExport = (_c: TimelineClip, _m: { is360: boolean } | null | undefined) => true;
+/** The same, for the clip's recording as loaded now. */
+export const exportOnly = (c: TimelineClip) => inExport(c, mediaNow(c.mediaPath));
 
 /** The copy to play for a clip, when it is ready (null: play the original). */
 export function aiSource(c: TimelineClip): PreviewSource | null {
@@ -161,7 +167,7 @@ export const lastBuild = { frames: 0, made: 0, ms: 0, width: 0, height: 0 };
 
 /** Makes the copy of a clip into `file`. `onProgress`: 0–1. */
 async function build(c: TimelineClip, m: Media, file: string, onProgress: (f: number) => void, signal: AbortSignal) {
-  if (m.is360) throw new Error('360 videos get smooth slow motion in the export');
+  if (inExport(c, m)) throw new Error('This clip gets its AI improvements while exporting');
   onProgress(0);
   await loadModels(signal);
   const t0 = performance.now();
@@ -321,7 +327,7 @@ async function runQueue() {
     if (!c) break;
     const k = keyOf(c);
     if (opened.has(k) || copyErrors.has(k)) continue;
-    if ((await getMedia(c.mediaPath).catch(() => null))?.is360) continue;
+    if (inExport(c, await getMedia(c.mediaPath).catch(() => null))) continue;
     const r = (running = { key: k, abort: new AbortController() });
     try { await copyFor(c, () => {}, r.abort.signal); } catch (e) {
       // (Stopped by a cancel elsewhere, which stops the models: tried again.)
@@ -333,7 +339,7 @@ async function runQueue() {
 
 /** Makes sure the copies these clips want exist or are being made; stops ones no longer wanted. */
 export function ensureCopies(clips: TimelineClip[]) {
-  const want = clips.filter((c) => enhanceOn(c.enhance));
+  const want = clips.filter((c) => enhanceOn(c.enhance) && !exportOnly(c));
   const keys = new Set(want.map(keyOf));
   if (running && !keys.has(running.key)) running.abort.abort();
   queue.length = 0;

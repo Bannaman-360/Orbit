@@ -1,10 +1,19 @@
 # Changes
 
-## Unreleased
+## 0.1.0-beta.26
 
 **AI tools**
 - Sharper picture is gone. It was too slow to be worth it. Projects that used it open as before, without it; smooth slow motion on those clips stays on. The Clip panel's section is now called Smooth slow motion, and the sharper picture AI model is deleted from your computer to free the space.
 - Smooth slow motion on regular (not 360) clips no longer takes hours or sits at 0%. It used to make a copy of the whole clip at its recorded size, 4K or 5.3K, before the export could start. Now the export makes the in-between frames as it goes, at its own size, the way it does for 360 clips: about 0.6 s a frame for a 1080p export of 4K footage on an M4 MacBook Air. Like 360, the preview shows the clip without them. The old copies are deleted from your computer, and AI progress now lists smart reframe and model downloads.
+
+**Smart reframe**
+- If smart reframe points the wrong way, fix the whole clip with one slider. After a clip is reframed, Reframe ▸ Smart reframe has Pan all keyframes and Tilt all keyframes for 360 clips, and Move all across (or Move all down) for regular clips that fill the frame. Every keyframe moves by the same amount, so the move keeps its shape. Double-click a slider to put it back.
+
+**Jumps**
+- Jumps no longer end early on soft landings. Reaching for the landing could stop the airtime counter a third of a second before the wheels touched; a jump now ends where the G reading first gets back above 1 G.
+
+**Gauges**
+- The sound spectrum gauge no longer shakes. Falling bars and their peak caps used to jump up and down many times a second, in the preview and the export; they now fall smoothly. Reading a clip's sound for the gauge no longer slows playback.
 
 ## 0.1.0-beta.25
 

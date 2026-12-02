@@ -1,66 +1,41 @@
 # Action Cam Editor
 
-An Electron editor for GoPro and action-camera footage (Mac and Windows), meant to be sold.
-"Action Cam Editor" is a placeholder name. The user tests; Claude writes the code.
+Electron editor for GoPro and action-camera footage (Mac and Windows), meant to be sold. "Action Cam Editor" is a placeholder name. The user tests; Claude writes the code.
 
-## Layout
-- `apps/desktop/`: the Electron app (electron-vite).
-  - `src/main/`: main process (file access, card import, ffmpeg encoder, diagnostics).
-  - `src/preload/`: the `ace` bridge.
-  - `src/renderer/src/`: React UI, player, exporter, self-tests (`selftest*.ts`).
-- `packages/engine`: MP4 reading, chapters.
-- `packages/media360`: WebGPU reframe renderer.
-- `packages/telemetry`: GPMF, stabilizer, airtime and jump distance.
-- `packages/project`: timeline, overlays, gauge designs.
-- `fixtures/`: local test footage, never committed.
-  - `max2/` has the real rides, including `GS010004.360` (7.7 min, 6.7 GB, has GPS).
-  - `synthetic/` has generated files; `synthetic/odd/` has broken and unusual ones.
-- `site/`: the marketing website (static; name and prices in `site/site.config.json`, see `site/README.md`). Published to GitHub Pages by `.github/workflows/site.yml`.
-- `scripts/build-ffmpeg-mac.sh`: builds the bundled LGPL ffmpeg into `apps/desktop/resources/ffmpeg/`.
-- `docs/LICENSING.md`: what's free and what's Pro, licence keys and the free plan's count.
-- `docs/INSTALL.md` (install and build), `docs/BETA.md` (testers' guide), `CHANGELOG.md`.
-- `docs/ROADMAP.md`: the pro-features plan in five milestones (milestone 1 is released; milestone 2 is done in beta 8; milestone 3 is done in beta 10; milestone 4 is done in beta 11; milestone 5 is done on `features/m5-ai-tools`), with the user's decisions. Read it before starting milestone work.
+**Where things are: `docs/MAP.md`** (every source file in one line, big files to grep rather than read, which self-test modes cover which change). Read it instead of exploring the tree.
+- `apps/desktop/` Electron app (electron-vite): `src/main/`, `src/preload/` (the `ace` bridge), `src/renderer/src/` (React UI, player, exporter, `selftest*.ts`).
+- `packages/`: `engine` (MP4), `media360` (WebGPU), `telemetry` (GPMF, stabilizer, airtime), `project` (edit model, overlays).
+- `fixtures/`: local footage, never committed (`max2/` real rides incl. `GS010004.360`, 6.7 GB with GPS; `synthetic/`, `synthetic/odd/`).
+- `site/` marketing site (`site/README.md`), `docs/` (LICENSING, INSTALL, BETA, ROADMAP), `CHANGELOG.md`.
+- `docs/ROADMAP.md`: pro-features plan and the user's decisions. Read it only for milestone work (milestones 1–5 are done).
 
 ## Commands
-Node comes from fnm. In a fresh shell run: `export PATH="$HOME/.local/share/fnm:$PATH"; eval "$(fnm env)"`
+All scripts print a line per step and only what failed; full logs go to `selftest-out/`. Don't re-run a check that passed if nothing changed, and don't cat the logs unless the summary isn't enough.
+- `scripts/check.sh [path]`: typecheck + Vitest (no footage; installs packages if missing). Works in the cloud.
+- `scripts/selftest.sh <mode>...`: hidden self-tests (Mac; rebuilds only when sources changed, `--build` forces). Prints `<mode> pass (Ns)` or up to 8 fails. Waits if another run is going. Report: `selftest-out/report-<mode>.json`.
+- `scripts/regress.sh --quick` (~5 min) or `scripts/regress.sh` (all modes, ~45 min, retries a failed mode once; ends with `ALL n PASS` or `FAILED: …`).
+- Timing checks (`gauges`, `scrubback`) can fail once when the Mac is busy: rerun before treating it as a bug.
+- `scripts/mac-worktree.sh <branch>`: a ready worktree for a branch on the Mac (fixtures cloned, ffmpeg linked, Electron installed).
+- Node from fnm (scripts do this): `export PATH="$HOME/.local/share/fnm:$PATH"; eval "$(fnm env)"`.
+- Underlying self-test: `cd apps/desktop && npx electron . --selftest --selftest-mode=<mode>` (writes `selftest-out/report.json`). Packaged: `<App>.app/Contents/MacOS/Action Cam Editor --selftest --selftest-mode=<mode>` with `ACE_REPO_ROOT` set.
 
-- Checks: `pnpm typecheck` and `pnpm test` (Vitest, no footage needed).
-- Build the renderer: `cd apps/desktop && npx electron-vite build`
-- **Self-tests (use these):** `scripts/selftest.sh <mode>...` runs modes hidden, rebuilding only when sources changed (`--build` forces a build); it prints `<mode> pass` or the fails, and keeps `selftest-out/report-<mode>.json`. `scripts/regress.sh --quick` runs about 5 minutes of checks; `scripts/regress.sh` runs everything (about 45 minutes) and retries a failed mode once.
-- Underlying command: `cd apps/desktop && npx electron . --selftest --selftest-mode=<mode>`
-  - It writes `selftest-out/report.json`; `fails: []` means it passed. Screenshots land in `selftest-out/`.
-  - Modes:
-    - interface and app: `ui`, `tour`, `drop`, `report`, `startup`
-    - playback and editing: `perf`, `full`, `speed`, `scrubback`, `framestep` (arrow-key steps land one frame per press, nothing else shown; holding the key), `strip`, `zoom`, `follow`, `stab`, `flat`, `protrim` (roll/slip/slide, JKL, Source view), `snap` (snapping, beats), `markers` (markers, project v2, missing files)
-    - colour, lens and 360: `color`, `lens`, `lenslook`, `equirect`, `seamcheck`
-    - files: `chapters`, `card`, `odd`, `long`, `pool` (ratings, folders, relink, preview copies)
-    - regular videos: `regular` (360 vs regular detection, project shape from the first clip, Fit by default, drag/scroll/crop as a picture; preview vs export)
-    - layers: `layers` (tracks V2–V6, picture in picture, split screen; preview vs export, 2×4K playback)
-    - masks: `masks` (blur, pixelate, hide; soft edge, invert, keyframes, follow subject; preview vs export)
-    - beta 8 and the rest of milestone 2: `beta8` (track header column, cuts on track clips, gauge trimming and source, solo sound, on/off switches, social export presets and loudness, compound clips, multicam)
-    - milestone 3: `motion` (curves, motion titles and text paths, sound tools and ducking, true-peak loudness, export queue, presets and batch)
-    - milestone 4: `finish` (colour wheels, curves, qualifier, power windows, film looks, noise reduction, new effects and transitions, scopes, stabilizing from the picture; preview vs export; 4K grading playback)
-    - milestone 5: `ai` (smart reframe, auto subtitles, smooth slow motion, AI progress; downloads the AI models the first time; needs `fixtures/synthetic/speech.wav` from `scripts/make-speech-fixture.sh`)
-    - `highlights` (HiLight tags: read from the file, listed, stars on the timeline, markers; makes a tagged copy of `GS010114.360`)
-    - `keys` (keyframes: every control on the second keyframe leaves the first alone; speed, trims, ◆ clicks with a value box open)
-    - `spectrum` (sound spectrum gauges: bands for known tones, clip sound vs music, five looks, preview vs export)
-    - ride data and export: `gauges`, `airtime`, `export`, `tenbitexport`, `rider`
-    - `licence` (free plan and Pro: the export window's limits and Pro list, the 1080p count, watermark, trial, keys; runs on the free plan, the other modes run as Pro)
-  - A full regression runs all of them and takes about 45 minutes. Timing checks (`gauges`, `scrubback`) can fail once when the machine is busy: rerun before treating it as a bug.
-- Installers: `pnpm --filter action-cam-editor dist:mac`. This builds Apple Silicon and Intel dmgs into `apps/desktop/release/`. Windows is built by `.github/workflows/installers.yml`.
-- Releasing: set the version in `apps/desktop/package.json`, give `CHANGELOG.md` a heading with it, then run Actions → Installers → Run workflow on main (Claude can start it with the GitHub tools): it tags main, builds Windows and publishes the release. Then, on the Mac: `git fetch origin --tags && git checkout v<version> && scripts/release-mac.sh` builds the Mac half, checks the app starts, and adds it to the release (GitHub's Mac machines often never start, so the Mac half is built locally). Each platform's installed apps update once their half is in the release (`src/main/updater.ts`).
-- Packaged self-test: run `<App>.app/Contents/MacOS/Action Cam Editor --selftest --selftest-mode=<mode>` with `ACE_REPO_ROOT` set to this repo.
+## Releasing
+1. `scripts/release-prep.sh <version>`: sets the version, turns `## Unreleased` into its heading, prints the next commands.
+2. Commit to main, then start Actions → Installers on main (`gh api -X POST repos/Bannaman-360/Orbit/actions/workflows/installers.yml/dispatches -f ref=main`): tags main, builds Windows, publishes.
+3. On the Mac: `git fetch origin --tags && git checkout v<version> && scripts/release-mac.sh` (builds, checks the app starts, uploads). Apps update once their platform's half is in the release.
+Installers locally: `pnpm --filter action-cam-editor dist:mac`. Bundled ffmpeg: `scripts/build-ffmpeg-mac.sh`.
 
 ## Rules
 - **Tests run hidden.** Never use `--selftest-show` or anything that takes the user's screen, focus or sound.
 - **Work on your own:** the user is busy and often away, so don't wait for them. Claude may, without asking: commit, push branches, open pull requests and merge them into main once checks pass, delete branches already merged, start workflows, run self-tests on the Mac, and download what the work needs (see Downloads).
 - **Still ask first only for:** publishing a release, force-pushing, rewriting main's history, deleting anything not already merged, spending money, and decisions about the product. Everything else goes ahead; say what was done afterwards.
-- **One self-test run at a time on the Mac:** runs share the `ace-selftest` user-data folder, so overlapping runs give false timing failures. Check `pgrep -fl selftest` before starting one.
+- **One self-test run at a time on the Mac:** runs share the `ace-selftest` user-data folder, so overlapping runs give false timing failures. `scripts/selftest.sh` waits for other runs; for a bare `--selftest` run, check `pgrep -fl selftest` first.
 - **Commits:** Claude may commit without asking. All commits must use the user's GitHub no-reply email (`360384248+Bannaman-360@users.noreply.github.com`), never their personal one. The remote is `github.com/Bannaman-360/Orbit`.
-- **Downloads:** no need to ask. Claude may install packages, runtimes, ffmpeg source and builds, tools via `npx`, AI models and test footage. Keep large downloaded files out of git (they go in `fixtures/`, `build-deps/` or another ignored folder), and keep to the licensing rule below.
+- **Downloads:** no need to ask. Claude may install packages, runtimes, ffmpeg source and builds, tools via `npx`, AI models and test footage. Keep large files out of git (`fixtures/`, `build-deps/` or another ignored folder), and keep to the licensing rule.
 - **Never commit `marketing/`:** it stays local.
 - **Licensing:** ffmpeg must stay LGPL; never add x264/x265 or other GPL parts. The app is unsigned for now.
 - **UI:** Apple-like and customizable through the theme tokens in `src/renderer/src/ui/theme.ts`; use the CSS variables, not fixed colours. It must not hurt playback performance (`perf` mode).
 - **Copy:** plain words a rider understands, sentence case; errors say what happened and what to do.
-- **AI models:** downloaded at first use from the `models-v1` release (see `src/main/models.ts`); a new model needs a pinned SHA-256 and an upload there (no need to ask).
+- **AI models:** downloaded at first use from the `models-v1` release (`src/main/models.ts`); a new model needs a pinned SHA-256 and an upload there (no need to ask).
 - **Hardware limits:** WebCodecs on this Mac can't write 10-bit, so 10-bit and ProRes go through the bundled ffmpeg. The bundled ffmpeg is minimal: no lavfi and no H.264 encoder (HEVC via VideoToolbox only).
+- **Keep it cheap:** read `docs/MAP.md` before searching; grep and read line ranges of big files; read only the top of `CHANGELOG.md`; use the scripts above rather than raw commands; run only the self-test modes the change touches (table in MAP.md), the full regression only before a release.

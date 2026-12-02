@@ -1,0 +1,71 @@
+# Code map
+
+Where things live, so a task can go straight to the right file. Line counts are rough (2026-12).
+**Big files (300+ lines): grep for the function you need and read only that range, never the whole file.**
+
+## Main process: `apps/desktop/src/main/`
+- `index.ts` (650): window, IPC handlers (`ipcMain.handle('…')`), self-test flags (`--selftest-mode`), fixtures path.
+- `card.ts`, `importer.ts`, `importWorker.ts`, `importPaths.ts`: memory-card import and dropped files.
+- `encoder.ts`: hardware encoders per platform (bundled ffmpeg; 10-bit and ProRes go here).
+- `licence.ts` + `licenceCore.ts` (unit-tested): Pro keys, free plan's 1080p count.
+- `models.ts`: AI model downloads from the `models-v1` release (pinned SHA-256).
+- `updater.ts`, `versions.ts`: updates from GitHub Releases.
+- `projects.ts`, `projectNames.ts`: saved projects library. `diagnostics*.ts`: problem log.
+
+Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of it: `renderer/src/api.ts`.
+
+## Renderer: `apps/desktop/src/renderer/src/`
+- `App.tsx` (2900): app shell, state, edit tools, keyboard. **Grep, don't read.**
+- `Inspector.tsx` (1340): clip panels (sections). `TimelineView.tsx` (770): timeline UI.
+- Playback: `timelinePlayer.ts`, `frameRender.ts` (one render step shared by preview, export and frame grabs), `media.ts` (per-file cache), `proxy.ts`, `reverseCache.ts`, `filmstrip.ts`.
+- Export: `exporter.ts` (610), `exportQueue.ts`, `exportPresets.ts`, `exportReframe.ts`, `exportAi.ts`, `deepExport.ts` (10-bit), `loudness.ts`. Dialog: `ExportDialog.tsx`, `QueuePanel.tsx`.
+- Overlays and gauges: `overlayRender.ts` (1100, also transitions), `gaugeDesigns.ts`, `gaugeMath.ts`, `gaugeTextures.ts`, `motionTitles.ts` (660), `textStyle.ts`, `alignGuides.ts`.
+- Sound: `audioEngine.ts`, `soundWorklet.ts`, `stretch.ts`/`wsola.ts`, `soundLevels.ts`, `soundSpectrum.ts`/`spectrum.ts`, `musicBeats.ts`.
+- Colour and lens: `color.ts`, `Grading.tsx`, `Scopes.tsx`, `gradeView.ts`, `lensMatching.ts`, `lensSeam.ts`, `masksRender.ts`.
+- Tracking and stabilizing: `tracker.ts` (650), `flowStab.ts`, `background.ts`, `interest.ts`, `smartReframe.ts`.
+- AI: `whisper.ts`/`whisperWorker.ts`/`subtitles.ts`, `smoothMotion.ts`/`enhanceWorker.ts`, `aiModels.ts`, `aiJobs.ts`, `AiDialogs.tsx`, `AiProgress.tsx`.
+- Other cameras: `cameras.ts`. Card import UI: `cardImport.ts`, `ImportWindow.tsx`.
+- Panels: `MediaBin.tsx`, `Markers.tsx`, `Hilights.tsx`, `Multicam.tsx`/`multicamSync.ts`, `SoundTools.tsx`, `CurveEditor.tsx`, `SpeedLine.tsx`, `TitlePicker.tsx`, `TransitionTiles.tsx`, `Projects.tsx`, `Pro.tsx`, `Tour.tsx`, `Menu.tsx`, `ReportProblem.tsx`.
+- Interface kit `ui/`: `theme.ts` (colour tokens → CSS variables), `prefs.ts`, `Dock.tsx`/`dockModel.ts` (panels), `Bars.tsx` (toolbars), `commands.ts` (shortcuts), `Customize.tsx`, `Icon.tsx`. Shared bits: `ui.tsx`.
+- `synth.ts`: makes synthetic .360 files for tests.
+
+## Packages
+- `packages/engine` (MP4): `source.ts` (moov index, sample reads), `decoder.ts` (WebCodecs, seeking), `chapters.ts`, `audio.ts`, `beats.ts`, `boxes.ts`, `udta.ts`, `spherical.ts`, `insta360.ts`, `dji.ts`, `protobuf.ts`.
+- `packages/media360` (WebGPU): `renderer.ts` (546), `shader.ts` (WGSL; keep in sync with `eac.ts`/`projection.ts`), `finish.ts` (666: blur, masks, sharpen, NR, grading pass), `rig.ts` (dual fisheye), `sourceLens.ts` (regular clips), `eac.ts`, `projection.ts`, `calibrate.ts`, `seamColor.ts`, `lensMatch.ts`, `inputColor.ts`, `scopes.ts`, `flow.ts`, `mosse.ts`, `lut.ts`.
+- `packages/telemetry` (GPMF): `gpmf-node.ts` (main process), `gpmf-klv.ts`, `orientation.ts` (524, stabilizer), `gyro.ts`, `crop.ts`, `airtime.ts` (466, airtime and jump distance), `metrics.ts` (gauge readouts), `cameras.ts` (other cameras' motion).
+- `packages/project` (edit model): `timeline.ts` (807), `overlays.ts` (699), `layers.ts`, `look.ts`, `keyframes.ts`, `curves.ts`, `speed.ts`, `grading.ts` (514), `masks.ts`, `sound.ts`, `compound.ts`, `multicam.ts`, `captions.ts`, `reframe.ts`, `track.ts`, `snap.ts`, `pro.ts` (what needs Pro), `gaugeSpan.ts`, `enhance.ts`, `lensLook.ts`.
+- Unit tests sit beside the code as `*.test.ts`.
+
+## Self-tests
+- Dispatch: `renderer/src/selftest.ts` (`api.mode === '…'`, around line 850). Mode `x` lives in `selftestX.ts` (e.g. `beta8` → `selftestBeta8.ts`, `scrubback` → `selftestScrub.ts`, `tenbitexport` → `selftestTenbit.ts`, `seamcheck` → `selftestSeam.ts`); `ui`, `zoom`, `perf`, `rider` are in `selftest.ts`/`selftestUi.ts`.
+- What each mode checks:
+  - interface: `ui`, `tour`, `drop`, `report`, `startup`
+  - playback and editing: `perf`, `full`, `speed`, `scrubback`, `framestep` (one frame per arrow press, and holding it), `strip`, `zoom`, `follow`, `stab`, `flat`, `protrim` (roll/slip/slide, JKL, Source view), `snap` (snapping, beats), `markers` (markers, project v2, missing files), `keys` (keyframes)
+  - colour, lens, 360: `color`, `lens`, `lenslook`, `equirect`, `seamcheck`, `cameras`
+  - files: `chapters`, `card`, `odd`, `long`, `pool` (ratings, folders, relink, preview copies), `highlights` (HiLight tags; makes a tagged copy of `GS010114.360`)
+  - `regular` (360 vs regular detection, Fit, crop; preview vs export), `layers` (V2–V6, PiP, split screen; 2×4K playback), `masks`
+  - milestones: `beta8` (m2: track headers, solo, compound, multicam, social presets), `motion` (m3: curves, titles, sound tools, queue), `finish` (m4: grading, effects, scopes; 4K grading playback), `ai` (m5: reframe, subtitles, slow motion; downloads models once; needs `fixtures/synthetic/speech.wav` from `scripts/make-speech-fixture.sh`)
+  - ride data and export: `gauges`, `airtime`, `spectrum`, `export`, `tenbitexport`, `rider`
+  - `licence`: runs on the free plan (limits, 1080p count, watermark, trial, keys); every other mode runs as Pro.
+- Footage: `fixtures/max2/` (real rides), `fixtures/synthetic/` (generated), `fixtures/synthetic/odd/` (broken files).
+
+| Changed | Run (besides `scripts/check.sh`) |
+|---|---|
+| playback, `timelinePlayer`, `frameRender`, `media`, decoder | `perf scrubback framestep full` |
+| `exporter`, encoder, export dialog | `export tenbitexport` (+ the feature's own mode) |
+| `media360` shaders, lens, colour | `color lens lenslook seamcheck equirect` |
+| regular clips, `sourceLens` | `regular flat` |
+| timeline editing, trims | `protrim snap markers keys` |
+| gauges, overlays, telemetry | `gauges airtime rider spectrum` |
+| grading, effects (`finish.ts`, `Grading.tsx`) | `finish` |
+| layers, masks | `layers masks` |
+| sound, titles, queue | `motion` |
+| AI tools | `ai` |
+| import, card, files | `card drop odd chapters pool` |
+| interface only | `ui tour` |
+| licence, Pro | `licence` |
+| before a release | `scripts/regress.sh` |
+
+## Other
+- Website: `site/` (`site.config.json` for name and prices; `site/README.md`). Workflows: `.github/workflows/installers.yml` (checks every push; releases), `site.yml`.
+- Docs: `docs/ROADMAP.md` (milestones, decisions; read only for milestone work), `docs/LICENSING.md`, `docs/INSTALL.md`, `docs/BETA.md`, `CHANGELOG.md` (newest first: read the top only).

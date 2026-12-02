@@ -9,9 +9,12 @@ ALL="ui perf full color lens lenslook flat regular stab chapters card equirect c
 modes="$ALL"; [ "${1:-}" = "--quick" ] && modes="$QUICK"
 
 "$HERE/selftest.sh" --build ui >/dev/null 2>&1 || true   # build once up front
-rc=0
+rc=0; n=0; bad=""
 for m in $modes; do
+  n=$((n+1))
   if line="$("$HERE/selftest.sh" "$m")"; then echo "$line"; continue; fi
-  if retry="$("$HERE/selftest.sh" "$m")"; then echo "$retry (passed on retry; first: ${line#"$m "})"; else echo "$retry"; rc=1; fi
+  first="${line%%$'\n'*}"
+  if retry="$("$HERE/selftest.sh" "$m")"; then echo "$retry (passed on retry; first: ${first#"$m "})"; else echo "$retry"; rc=1; bad="$bad $m"; fi
 done
+[ $rc = 0 ] && echo "ALL $n PASS" || echo "FAILED:$bad (of $n)"
 exit $rc

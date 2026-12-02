@@ -15,7 +15,7 @@ import { ensureModel, modelFile } from './aiModels';
 import { copyInput, specialColor } from './color';
 import { getMedia, mediaNow, type Media } from './media';
 import type { PreviewSource } from './proxy';
-import type { EnhanceIn, EnhanceOut } from './enhanceWorker';
+import type { EnhanceIn, EnhanceOut, Variant } from './enhanceWorker';
 import { sleep } from './sleep';
 
 export const RIFE = 'rife-4.25-lite', ESRGAN = 'realesr-general-x4v3';
@@ -119,33 +119,61 @@ function ask(m: EnhanceIn, transfer: Transferable[] = [], signal?: AbortSignal):
     worker!.postMessage(m, transfer);
   });
 }
-/** How the models run, for checking ('webgpu' on the graphics chip, 'wasm' if not). */
+/** How the models run, for checking ('webgpu' on the graphics chip, 'wasm' if not), and whether in half floats. */
 export let enhanceEp = '';
+export let enhanceHalf = false;
 const loaded = { rife: false, esrgan: false };
+// Real-ESRGAN also comes in half floats, used where the graphics chip can: about a third quicker,
+// the same pictures. (RIFE in half floats measured no quicker on an M4, so it stays in full floats.)
+const FILES = { rife: ['rife_v425lite.onnx', null], esrgan: ['realesr-general-x4v3.onnx', 'realesr-general-x4v3_fp16.onnx'] } as const;
+const bytes = async (id: string, name: string) => (await modelFile(id, name)).slice().buffer;
+/** A model's files: full floats, and half floats where there are some. */
+const both = async (id: string, which: 'rife' | 'esrgan') => {
+  const [full, half] = FILES[which];
+  return { full: await bytes(id, full), half: half ? await bytes(id, half).catch(() => undefined) : undefined };
+};
+const ready = (r: EnhanceOut) => { if (r.kind === 'ready') { enhanceEp = r.ep; enhanceHalf = r.half; } };
 /** Makes sure the models are downloaded and loaded (a cancel stops waiting at once). */
 export async function loadModels(smooth: boolean, upscale: boolean, signal?: AbortSignal) {
-  if (smooth && !loaded.rife) { await untilAborted(ensureModel(RIFE), signal); const b = await modelFile(RIFE, 'rife_v425lite.onnx'); const r = await ask({ kind: 'load', id: nextId++, rife: b.slice().buffer }, [], signal); enhanceEp = r.kind === 'ready' ? r.ep : ''; loaded.rife = true; }
-  if (upscale && !loaded.esrgan) { await untilAborted(ensureModel(ESRGAN), signal); const b = await modelFile(ESRGAN, 'realesr-general-x4v3.onnx'); const r = await ask({ kind: 'load', id: nextId++, esrgan: b.slice().buffer }, [], signal); enhanceEp = r.kind === 'ready' ? r.ep : ''; loaded.esrgan = true; }
+  if (smooth && !loaded.rife) { await untilAborted(ensureModel(RIFE), signal); const b = await both(RIFE, 'rife'); ready(await ask({ kind: 'load', id: nextId++, rife: b.full, rife16: b.half }, [], signal)); loaded.rife = true; }
+  if (upscale && !loaded.esrgan) { await untilAborted(ensureModel(ESRGAN), signal); const b = await both(ESRGAN, 'esrgan'); ready(await ask({ kind: 'load', id: nextId++, esrgan: b.full, esrgan16: b.half }, [], signal)); loaded.esrgan = true; }
 }
+/** For checking: loads both models another way (e.g. `{ half: false }`: full floats only). */
+export async function modelsVariant(variant: Variant) {
+  await ensureModel(RIFE); await ensureModel(ESRGAN);
+  const r = await both(RIFE, 'rife'), e = await both(ESRGAN, 'esrgan');
+  ready(await ask({ kind: 'load', id: nextId++, rife: r.full, rife16: r.half, esrgan: e.full, esrgan16: e.half, variant }));
+  loaded.rife = loaded.esrgan = true;
+}
+/** Where the AI pictures' time went (ms, added up; for checking and tuning). `wait`: from asking
+ *  to the answer, all in; prep/run/post: the worker's own parts (see enhanceWorker.ts). */
+export const aiCost = { calls: 0, wait: 0, prep: 0, run: 0, post: 0 };
+const timed = async (m: EnhanceIn, transfer: Transferable[], signal?: AbortSignal) => {
+  const t0 = performance.now();
+  const r = await ask(m, transfer, signal);
+  aiCost.calls++;
+  aiCost.wait += performance.now() - t0;
+  if (r.kind === 'frames' || r.kind === 'image') { aiCost.prep += r.ms.prep; aiCost.run += r.ms.run; aiCost.post += r.ms.post; }
+  return r;
+};
 export const between = async (a: Uint8ClampedArray, b: Uint8ClampedArray, w: number, h: number, ts: number[], signal?: AbortSignal) => {
   // (The models may have been stopped by a cancel elsewhere: loaded again if so.)
   await loadModels(true, false, signal);
-  const r = await ask({ kind: 'between', id: nextId++, a, b, w, h, ts }, [], signal);
+  const r = await timed({ kind: 'between', id: nextId++, a, b, w, h, ts }, [], signal);
   return r.kind === 'frames' ? r.frames : [];
 };
 export const upscale4 = async (img: Uint8ClampedArray, w: number, h: number, signal?: AbortSignal) => {
   await loadModels(false, true, signal);
-  const r = await ask({ kind: 'upscale', id: nextId++, img, w, h }, [img.buffer], signal);
+  const r = await timed({ kind: 'upscale', id: nextId++, img, w, h }, [img.buffer], signal);
   if (r.kind !== 'image') throw new Error('Upscaling gave nothing back');
   return r;
 };
 
-/** For checking: loads RIFE another way (layout, graph optimisation, CPU). */
-export async function rifeVariant(variant: { layout?: 'NCHW' | 'NHWC'; opt?: 'disabled' | 'basic' | 'extended' | 'all'; ep?: 'webgpu' | 'wasm' }) {
+/** For checking: loads RIFE another way (layout, graph optimisation, CPU, full floats). */
+export async function rifeVariant(variant: Variant) {
   await ensureModel(RIFE);
-  const b = await modelFile(RIFE, 'rife_v425lite.onnx');
-  const r = await ask({ kind: 'load', id: nextId++, rife: b.slice().buffer, variant });
-  enhanceEp = r.kind === 'ready' ? r.ep : '';
+  const b = await both(RIFE, 'rife');
+  ready(await ask({ kind: 'load', id: nextId++, rife: b.full, rife16: b.half, variant }));
   loaded.rife = true;
 }
 

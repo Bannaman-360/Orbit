@@ -11,7 +11,7 @@ import { grabFrame } from './exporter';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
 import { lastShifts, plannedAt, smartReframe } from './smartReframe';
-import { aiSource, between, copyFor, copyState, enhanceEp, lastBuild, rifeVariant } from './aiCopy';
+import { aiSource, between, copyFor, copyState, enhanceEp, forgetCopies, lastBuild, rifeVariant } from './aiCopy';
 import { exportAiStats, exportTimeline } from './exporter';
 import { openMedia, TrackDecoder } from '@ace/engine';
 import { ipcReader } from './api';
@@ -27,7 +27,7 @@ async function settle(api: EditorApi, renders = 6) {
   await sleep(250);
 }
 
-interface Pic { w: number; h: number; d: Uint8ClampedArray }
+export interface Pic { w: number; h: number; d: Uint8ClampedArray }
 async function readPicture(path: string, crop?: { x: number; y: number; w: number; h: number }, size?: { w: number; h: number }): Promise<Pic> {
   const bmp = await createImageBitmap(new Blob([(await ace.readAll(path)) as Uint8Array<ArrayBuffer>]));
   const c = crop ?? { x: 0, y: 0, w: bmp.width, h: bmp.height };
@@ -53,7 +53,7 @@ const subjectX = (t: number) => (t < 1 ? 0.2 : t > 5 ? 0.8 : 0.2 + 0.6 * ((t - 1
  * A 6 s 16:9 clip: a textured background the camera pans slowly across, and a red ball that
  * moves from the left to the right between 1 s and 5 s.
  */
-async function subjectClip(): Promise<string> {
+export async function subjectClip(): Promise<string> {
   const { fixtures } = await ace.info();
   const path = `${fixtures}/synthetic/ai-subject.mp4`;
   if ((await ace.listFixtures()).some((f) => f.endsWith('synthetic/ai-subject.mp4'))) return path;
@@ -124,7 +124,7 @@ async function speechClip(): Promise<string | null> {
 
 
 /** Every frame of a video file (first track), as small pictures, in order. */
-async function framesOf(path: string, w: number, h: number, from = 0, to = Infinity): Promise<{ t: number; pic: Pic }[]> {
+export async function framesOf(path: string, w: number, h: number, from = 0, to = Infinity): Promise<{ t: number; pic: Pic }[]> {
   const { size } = await ace.stat(path);
   const reader = ipcReader(path, size);
   const info = await openMedia(reader);
@@ -150,6 +150,9 @@ export async function aiCheck(api: EditorApi) {
   const out: Record<string, unknown> = {};
   const fails: string[] = [];
   const ok = (n: string, pass: boolean, info: unknown = undefined) => { out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; if (!pass) fails.push(n); };
+  // Copies left by an earlier run would be used as they are (nothing made, no progress shown).
+  await ace.aiCopyClear();
+  forgetCopies();
 
   // --- Smart reframe: a regular clip into 9:16 -------------------------------------------------
   const path = await subjectClip();

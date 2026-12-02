@@ -32,7 +32,12 @@ export const MODELS: ModelInfo[] = [
   },
   {
     id: 'realesr-general-x4v3', name: 'Sharper pictures (Real-ESRGAN general v3)', what: 'Upscale', licence: 'BSD-3-Clause (Xintao Wang)',
-    files: [{ name: 'realesr-general-x4v3.onnx', size: 4866420, sha256: '7b10e80021ec3e0ff35017ae5022791879d93a799b2e201e1010a37510202266', hf: hf('vlad-grig/realesr-general-x4v3-onnx', '0e95d93e454cf6b5de9bdf5a1c9e7ec340d38231', 'onnx/model.onnx') }],
+    files: [
+      { name: 'realesr-general-x4v3.onnx', size: 4866420, sha256: '7b10e80021ec3e0ff35017ae5022791879d93a799b2e201e1010a37510202266', hf: hf('vlad-grig/realesr-general-x4v3-onnx', '0e95d93e454cf6b5de9bdf5a1c9e7ec340d38231', 'onnx/model.onnx') },
+      // The same model in half floats (made with scripts/half-models.py): about a third quicker on the
+      // graphics chip, the same pictures. Only on our release.
+      { name: 'realesr-general-x4v3_fp16.onnx', size: 2445231, sha256: '44d859267e4b771ea9e5cd74afdca978f10cdc6092c2a3cbd45da4bcec7bdafd', hf: `${RELEASE}/realesr-general-x4v3--realesr-general-x4v3_fp16.onnx` },
+    ],
   },
 ];
 

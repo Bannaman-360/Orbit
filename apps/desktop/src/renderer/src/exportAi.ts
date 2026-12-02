@@ -37,6 +37,8 @@ export class ExportAi {
   private big: OffscreenCanvasRenderingContext2D | null = null;
   /** Pictures made (for checking). */
   made = 0;
+  /** Time spent (ms) drawing the views and reading them back, and putting the answers back on a canvas. */
+  cost = { read: 0, put: 0 };
 
   constructor(private width: number, private height: number, private signal: AbortSignal, private maskWidth: number) {
     this.readCtx = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!;
@@ -48,9 +50,12 @@ export class ExportAi {
     return c;
   }
   private read(src: OffscreenCanvas): Uint8ClampedArray {
+    const t0 = performance.now();
     this.readCtx.clearRect(0, 0, this.width, this.height);
     this.readCtx.drawImage(src, 0, 0);
-    return this.readCtx.getImageData(0, 0, this.width, this.height).data;
+    const d = this.readCtx.getImageData(0, 0, this.width, this.height).data;
+    this.cost.read += performance.now() - t0;
+    return d;
   }
 
   /**
@@ -91,8 +96,10 @@ export class ExportAi {
     const B = this.read(r.canvas as OffscreenCanvas);
     const [mid] = await between(A, B, this.width, this.height, [a], this.signal);
     if (!mid) throw new Error('Smooth slow motion gave no picture');
+    const p0 = performance.now();
     const out = this.outFor(clip.id);
     out.putImageData(new ImageData(mid as Uint8ClampedArray<ArrayBuffer>, this.width, this.height), 0, 0);
+    this.cost.put += performance.now() - p0;
     this.made++;
     return { look, used, canvas: out.canvas };
   }
@@ -101,14 +108,19 @@ export class ExportAi {
   async sharpen(clipId: string, src: OffscreenCanvas): Promise<OffscreenCanvas> {
     const hw = even(this.width / 2), hh = even(this.height / 2);
     if (!this.small || this.small.canvas.width !== hw) { this.small = new OffscreenCanvas(hw, hh).getContext('2d', { willReadFrequently: true })!; this.small.imageSmoothingQuality = 'high'; }
+    let t0 = performance.now();
     this.small.clearRect(0, 0, hw, hh);
     this.small.drawImage(src, 0, 0, hw, hh);
-    const up = await upscale4(this.small.getImageData(0, 0, hw, hh).data, hw, hh, this.signal);
+    const px = this.small.getImageData(0, 0, hw, hh).data;
+    this.cost.read += performance.now() - t0;
+    const up = await upscale4(px, hw, hh, this.signal);
+    t0 = performance.now();
     if (!this.big || this.big.canvas.width !== up.w || this.big.canvas.height !== up.h) this.big = new OffscreenCanvas(up.w, up.h).getContext('2d')!;
     this.big.putImageData(new ImageData(up.img as Uint8ClampedArray<ArrayBuffer>, up.w, up.h), 0, 0);
     const out = this.outFor(clipId);
     out.clearRect(0, 0, this.width, this.height);
     out.drawImage(this.big.canvas, 0, 0, this.width, this.height);
+    this.cost.put += performance.now() - t0;
     this.made++;
     return out.canvas;
   }

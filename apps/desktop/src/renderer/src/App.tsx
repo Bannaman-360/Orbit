@@ -10,7 +10,7 @@ import {
   type ClipTrack, type Easing, type GaugeDesign, type GaugeKind, type Grade, type Look, type Overlay, type Timeline, type TimelineClip, type Transition,
   TIMELINE_VERSION, toSrt, withCaptions, findClip, MAX_MASKS, frameToLayer, insidePolygon, layerToFrame, maskOutline, maskPoseAt, newMask, setMaskPose, type Mask, addTrack, applyLayout, cellTransform, LAYOUT_TEMPLATES, cleanXf, hitsLayer, stackAt, xfOf, layerLocated, moveConnected, newId, placeConnected, playLength, removeConnected, splitConnected, deleteSideConnected, trackFree, trackName, trimEmptyTracks, updateTrack, type Located, type ConnectedClip, type AudioClip, addMulticam, groupOf, switchAngle, flattenTimeline, storeSequence, sequenceTimeline, findSequence, sequenceIdOf, isCompound, makeCompound, breakApart, sourceDuration,
 } from '@ace/project';
-import { clipTrack, isProGauge, isProTitle, unwrapView, wrapView } from '@ace/project';
+import { clipTrack, clipWithoutSmartReframe, isProGauge, isProTitle, isSmartKey, isSmartReframed, reframeBefore, smartKeyCount, unwrapView, wrapView, withoutSmartReframe } from '@ace/project';
 import { askPro, hasPro, needPro, ProWindow, useLicence, watermarkFor } from './Pro';
 import { ace, baseName, type FoundMedia, type ProjectMeta, type UpdateState } from './api';
 import { NameSheet, ProjectsPage, SaveFirstSheet } from './Projects';
@@ -766,8 +766,10 @@ export function App() {
       for (const id of ids) {
         const c = findClip(tlRef.current, id), m = c && mediaNow(c.mediaPath);
         if (!c || !m || c.mediaPath.startsWith('seq:')) { done++; continue; }
-        const r = await smartReframe(c, m, aspect, (f) => setReframeJob((j) => (j ? { ...j, progress: (done + f) / ids.length } : j)), abort.signal);
-        patches.set(id, { ...r.patch, smartReframed: true });
+        // Again on a reframed clip: starts from the clip as it was before, so nothing piles up.
+        const base = clipWithoutSmartReframe(c);
+        const r = await smartReframe(base, m, aspect, (f) => setReframeJob((j) => (j ? { ...j, progress: (done + f) / ids.length } : j)), abort.signal);
+        patches.set(id, { ...withoutSmartReframe(c), ...r.patch, smartReframed: true, reframeBefore: reframeBefore(base) });
         notes.push(noteOf(r));
         if (single) setReframeNote({ clipId: id, text: noteOf(r) });
         done++;
@@ -783,6 +785,21 @@ export function App() {
     for (const [id, patch] of patches) if (findClip(t, id)) t = updateClip(t, id, patch);
     commit(t, 'smart-reframe');
     if (!single) setNotice(`Reframed ${patches.size} clip${patches.size === 1 ? '' : 's'} for ${framing}. Each one’s keyframes can be changed in Reframe.`);
+  };
+  /** Takes smart reframe off clips (by id) in one undo step: its keyframes go, the rider's own stay. */
+  const removeSmartReframe = (ids: string[]) => {
+    let t = tlRef.current, n = 0, keys = 0;
+    for (const id of ids) {
+      const c = findClip(t, id);
+      if (!c || !isSmartReframed(c)) continue;
+      keys += smartKeyCount(c);
+      t = updateClip(t, id, withoutSmartReframe(c));
+      n++;
+    }
+    if (!n) return;
+    commit(t, 'remove-smart-reframe');
+    if (ids.length === 1) setReframeNote({ clipId: ids[0]!, text: `Smart reframe removed (${keys} keyframe${keys === 1 ? '' : 's'}). Your own keyframes are still there.` });
+    else setNotice(`Removed smart reframe from ${n} clip${n === 1 ? '' : 's'} (${keys} keyframe${keys === 1 ? '' : 's'}). Your own keyframes are still there.`);
   };
   /** Saves the captions as an .srt file. */
   const saveSrt = async () => {
@@ -2328,6 +2345,7 @@ export function App() {
         { label: 'Smart reframe the whole edit:', disabled: true, onClick: () => {} },
         ...FRAMINGS.filter((f) => f.aspect < 1.5).map((f) => ({ label: `For ${f.label}${f.label === '9:16' ? ' (Reels, TikTok, Shorts)' : f.label === '4:5' ? ' (feed posts)' : ''}`, ...proHint(true), onClick: () => void runSmartReframe(allClipIds(), f.label) })),
         { label: `Again for ${tl.framing} (keeps the frame shape)`, ...proHint(true), onClick: () => void runSmartReframe(allClipIds()) },
+        { label: 'Remove smart reframe from the whole edit', disabled: ![...tl.clips, ...tl.connected].some(isSmartReframed), onClick: () => removeSmartReframe(allClipIds()) },
         'sep' as const,
         { label: 'Auto subtitles…', ...proHint(true), onClick: () => setSubtitlesOpen(true) },
         { label: 'Save subtitles as .srt…', disabled: !tl.overlays.some((o) => o.caption), onClick: () => void saveSrt() },
@@ -2446,6 +2464,7 @@ export function App() {
     onSmartReframe: () => { if (clip) void runSmartReframe([clip.id]); },
     onRetryCopy: () => { if (clip) retryCopy(clip); },
     onCancelSmartReframe: () => reframeJob?.abort.abort(),
+    onRemoveSmartReframe: () => { if (clip) removeSmartReframe([clip.id]); },
     onPictureMotion: () => void pictureMotion(),
     onCancelPictureMotion: () => motionJob?.abort.abort(),
     onForgetPictureMotion: () => {
@@ -2807,6 +2826,7 @@ export function App() {
           const ease = (e: Easing) => () => commit(updateClip(tlRef.current, c.id, { keyframes: setEasing(c.keyframes, k.id, e) }));
           return [
             { label: 'Delete keyframe', icon: 'trash', hint: '⌫', onClick: () => deleteKeyframeById(c.id, k.id) },
+            ...(isSmartKey(c, k) ? [{ label: `Remove smart reframe (${smartKeyCount(c)} keyframes)`, onClick: () => removeSmartReframe([c.id]) }] : []),
             'sep',
             ...CURVES.map(([id, label]) => ({ label, checked: k.easing === id, onClick: ease(id) })),
             'sep',

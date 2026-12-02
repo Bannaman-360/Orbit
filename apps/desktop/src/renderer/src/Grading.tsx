@@ -10,6 +10,7 @@ import {
 import { ace } from './api';
 import { ProBadge } from './Pro';
 import { gradeView } from './gradeView';
+import { Icon } from './ui/Icon';
 import { Section, Slider, type Units } from './ui';
 
 const PCT: Units = { to: (v) => v * 100, from: (n) => n / 100, digits: 0 };
@@ -35,7 +36,7 @@ function puckColor(w: Wheel): string {
   return `rgb(${p.join(',')})`;
 }
 
-function WheelPad({ name, label, sub, wheel, onChange, onDone }: { name: string; label: string; sub: string; wheel: Wheel; onChange: (w: Wheel) => void; onDone: () => void }) {
+function WheelPad({ name, label, sub, wheel, toggle, onChange, onDone }: { name: string; label: string; sub: string; wheel: Wheel; toggle?: Toggle; onChange: (w: Wheel) => void; onDone: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const drag = (e: React.PointerEvent) => {
     e.preventDefault();
@@ -55,8 +56,16 @@ function WheelPad({ name, label, sub, wheel, onChange, onDone }: { name: string;
     window.addEventListener('pointerup', up);
   };
   return (
-    <div className="wheel" data-wheel={name}>
-      <div className="wheel-title"><b>{label}</b><span className="muted">{sub}</span></div>
+    <div className={`wheel${toggle && !toggle.on ? ' is-off' : ''}`} data-wheel={name}>
+      <div className="wheel-title">
+        <b>{label}</b><span className="muted">{sub}</span>
+        {toggle && (
+          <button
+            className="wheel-eye" aria-pressed={!toggle.on} aria-label={toggle.on ? `Hide the ${label.toLowerCase()} change` : `Show the ${label.toLowerCase()} change`}
+            title={toggle.on ? `Hide this wheel’s change to compare (it’s kept)` : 'Show this wheel’s change again'} onClick={toggle.onToggle}
+          ><Icon name={toggle.on ? 'eye' : 'eyeoff'} size={13} /></button>
+        )}
+      </div>
       <div ref={ref} className="wheel-disc" role="slider" aria-label={`${label} colour`} aria-valuetext={`${Math.round(Math.hypot(wheel.x, wheel.y) * 100)}%`} title="Drag to push the colour (Shift for fine steps) · double-click to centre" onPointerDown={drag} onDoubleClick={() => { onChange({ ...wheel, x: 0, y: 0 }); onDone(); }}>
         <span className="wheel-puck" style={{ left: `${50 + wheel.x * 50}%`, top: `${50 - wheel.y * 50}%`, background: puckColor(wheel) }} />
       </div>
@@ -76,10 +85,15 @@ export function WheelsSection({ look, keyed, onLook, sw }: GradingProps) {
   return (
     <Section title="Color wheels" pro badge={on ? (t.on ? 'On' : 'Off') : undefined} actions={on ? <button className="link" onClick={() => onLook({ wheels: undefined }, 'wheels-reset')}>Reset</button> : undefined}>
       <div className={`wheels${t.on ? '' : ' is-off'}`}>
-        {WHEEL_NAMES.map(([k, label, sub]) => <WheelPad key={k} name={k} label={label} sub={sub} wheel={w[k] ?? NEUTRAL_WHEEL} onChange={set(k)} onDone={() => {}} />)}
+        {WHEEL_NAMES.map(([k, label, sub]) => {
+          // Each changed wheel gets an eye to hide and show just its change.
+          const wt = sw(`wheels.${k}`);
+          const changed = !wheelsNeutral({ ...NEUTRAL_WHEELS, [k]: w[k] ?? NEUTRAL_WHEEL });
+          return <WheelPad key={k} name={k} label={label} sub={sub} wheel={w[k] ?? NEUTRAL_WHEEL} toggle={changed || !wt.on ? wt : undefined} onChange={set(k)} onDone={() => {}} />;
+        })}
       </div>
       {on && <label className="check"><input type="checkbox" checked={t.on} onChange={t.onToggle} /> Use the wheels (off: compare without them)</label>}
-      <p className="hint">{keyed ? 'Keyframed: changes go into the keyframe at the playhead.' : 'Drag a wheel’s dot towards a colour to tint that part of the picture; the slider under it makes it brighter or darker.'}</p>
+      <p className="hint">{keyed ? 'Keyframed: changes go into the keyframe at the playhead.' : 'Drag a wheel’s dot towards a colour to tint that part of the picture; the slider under it makes it brighter or darker. The eye next to a changed wheel hides its change, to compare.'}</p>
     </Section>
   );
 }

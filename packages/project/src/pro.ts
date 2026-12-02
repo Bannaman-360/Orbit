@@ -3,7 +3,7 @@
 // for Pro (CapCut's desktop model). This file only answers "what in this edit is Pro"; the app
 // shows the badges and asks at export.
 
-import { curvesNeutral, denoiseOn, wheelsNeutral } from './grading';
+import { curvesNeutral, denoiseOn, wheelsNeutral, wheelsWithOff } from './grading';
 import { enhanceOn } from './enhance';
 import type { Effects, Look } from './look';
 import type { GaugeDesign, GaugeKind, Overlay } from './overlays';
@@ -75,7 +75,7 @@ export interface ProScanContext {
 const soundOn = (s: SoundFx | undefined) => !!s && (s.low !== 0 || s.mid !== 0 || s.high !== 0 || s.lowCut > 0 || s.comp !== 'off' || s.wind > 0 || (s.duck ?? 0) > 0);
 
 function lookUses(l: Look, off: Set<string>, add: (f: ProFeature, detail?: string) => void) {
-  if (!off.has('wheels') && !wheelsNeutral(l.wheels)) add('wheels');
+  if (!wheelsNeutral(wheelsWithOff(l.wheels, off))) add('wheels');
   for (const k of Object.keys(l.fx) as (keyof Effects)[]) {
     if (l.fx[k] > 0.001 && isProEffect(k) && !off.has(`fx.${k}`)) add('effects', k);
   }

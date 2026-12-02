@@ -177,8 +177,12 @@ export async function finishCheck(api: EditorApi) {
     const d0 = detail(plainFull, ...IN);
     const blurred = await grab(tlOf({ masks: [winOf({ blur: 0.6 })] }), 'window-blur');
     const blurD = detail(await full('window-blur'), ...IN);
-    ok('a colour mask’s blur softens inside its shape', blurD < d0 * 0.6, { before: +d0.toFixed(2), after: +blurD.toFixed(2) });
-    ok('and nowhere else', diff(blurred, plain, ...OUT) < 1.5, +diff(blurred, plain, ...OUT).toFixed(2));
+    // This ride is smooth in the middle, so it is measured against a blur mask of the same
+    // strength (the same blur) as well as against the plain picture.
+    await grab(tlOf({ masks: [{ ...winOf({}), effect: 'blur', amount: 0.6 }] }), 'window-blur-ref');
+    const refD = detail(await full('window-blur-ref'), ...IN);
+    ok('a colour mask’s blur softens inside its shape', blurD < d0 * 0.85 && blurD < refD * 1.15 + 0.05, { before: +d0.toFixed(2), after: +blurD.toFixed(2), blurMask: +refD.toFixed(2) });
+    ok('its blur leaves the rest alone', diff(blurred, plain, ...OUT) < 1.5, +diff(blurred, plain, ...OUT).toFixed(2));
     const sharp = await grab(tlOf({ masks: [winOf({ sharpen: 1 })] }), 'window-sharpen');
     const sharpD = detail(await full('window-sharpen'), ...IN);
     ok('its sharpen brings out detail inside', sharpD > d0 * 1.15 && diff(sharp, plain, ...OUT) < 1.5, { before: +d0.toFixed(2), after: +sharpD.toFixed(2) });

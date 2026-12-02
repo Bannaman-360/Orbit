@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barsAt, BANDS, bandEdges, column, fft, SPECTRUM_STEP_US, type Columns } from './spectrum';
+import { barsAt, BANDS, bandEdges, column, columnsOf, fft, SPECTRUM_STEP_US, type Columns } from './spectrum';
 
 const SR = 48000;
 const tone = (hz: number, amp = 0.5, n = SR) => Float32Array.from({ length: n }, (_, i) => amp * Math.sin((2 * Math.PI * hz * i) / SR));
@@ -35,11 +35,11 @@ describe('sound spectrum', () => {
   });
 
   it('bars fall back smoothly and peak caps hold, then drop', () => {
-    // A loud moment at step 10, then nothing.
+    // A loud moment around step 12 (steps 6 to 14), then nothing.
     const steps = 200, data = new Uint8Array(steps * BANDS);
-    data.fill(255, 10 * BANDS, 11 * BANDS);
+    data.fill(255, 6 * BANDS, 15 * BANDS);
     const c: Columns = { data, steps, known: new Uint8Array(steps).fill(1) };
-    const at = (s: number) => barsAt(c, s * 1e6 + 10 * SPECTRUM_STEP_US);
+    const at = (s: number) => barsAt(c, s * 1e6 + 12 * SPECTRUM_STEP_US);
     expect(at(0).bars[0]).toBeCloseTo(1, 2);
     expect(at(0.25).bars[0]).toBeCloseTo(1 - 0.25 * 1.6, 1);
     expect(at(1).bars[0]).toBe(0);
@@ -47,6 +47,34 @@ describe('sound spectrum', () => {
     expect(at(1).peaks[0]).toBeCloseTo(1 - 0.5 * 1.2, 1);
     expect(at(2).peaks[0]).toBe(0);
     // Before it: nothing.
-    expect(barsAt(c, 5 * SPECTRUM_STEP_US).bars[0]).toBe(0);
+    expect(barsAt(c, 2 * SPECTRUM_STEP_US).bars[0]).toBe(0);
+  });
+
+  it('one loud instant is eased, so the bars don\'t flicker', () => {
+    const steps = 100, data = new Uint8Array(steps * BANDS);
+    data.fill(255, 50 * BANDS, 51 * BANDS);
+    const c: Columns = { data, steps, known: new Uint8Array(steps).fill(1) };
+    const b = barsAt(c, 50 * SPECTRUM_STEP_US).bars[0]!;
+    expect(b).toBeGreaterThan(0.2);
+    expect(b).toBeLessThan(0.5);
+    // From one 60 fps picture to the next, noisy sound moves the bars only a little.
+    let seed = 7;
+    const noise = Float32Array.from({ length: SR * 4 }, () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 0.6);
+    const n = Math.floor(4e6 / SPECTRUM_STEP_US);
+    const cols: Columns = { data: columnsOf(noise, null, SR, 0, 0, 0, n), steps: n, known: new Uint8Array(n).fill(1) };
+    let worst = 0, prev = barsAt(cols, 1e6).bars;
+    for (let t = 1e6; t < 3e6; t += 16_667) {
+      const now = barsAt(cols, t).bars;
+      for (let k = 0; k < BANDS; k++) worst = Math.max(worst, Math.abs(now[k]! - prev[k]!));
+      prev = now;
+    }
+    expect(worst).toBeLessThan(0.1);
+  });
+
+  it('columns from a stretch of sound match columns from the whole file', () => {
+    const left = tone(440, 0.3, SR * 2), right = tone(3000, 0.3, SR * 2);
+    const whole = columnsOf(left, right, SR, 0, 0, 10, 50);
+    const from = 9000, part = columnsOf(left.slice(from, 60_000), right.slice(from, 60_000), SR, 0, from, 20, 40);
+    expect([...part]).toEqual([...whole.slice(10 * BANDS, 30 * BANDS)]);
   });
 });

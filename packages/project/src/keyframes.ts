@@ -19,6 +19,8 @@ export interface Keyframe {
   bezier?: Bezier;
   /** Groups of values that move on a curve of their own. */
   curves?: Partial<Record<KeyGroup, Curve>>;
+  /** Made by smart reframe, so removing smart reframe takes it away too (see reframe.ts). */
+  smart?: boolean;
 }
 
 const lerp = (a: number, b: number, f: number) => a + (b - a) * f;

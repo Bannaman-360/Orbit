@@ -257,13 +257,13 @@ export async function airtimeCheck(api: EditorApi) {
     const fromLate = gaugeReading(late, tl, j[j.length - 1]!.endUs + 3.5e6).num;
     const want = j.filter((x) => x.startUs >= late.startUs).reduce((a, x) => a + x.airMs / 1000, 0);
     ok('a gauge that starts later counts from its start', Math.abs(fromLate - want) < 0.006, [fromLate, want]);
-    // Cutting a piece out of the middle starts the count again after the cut (unless told to keep counting).
+    // Cutting a piece out of the video under a gauge keeps the count going (unless told to start again at cuts).
     const c0 = tl.clips[0]!;
     const twoPieces = { ...tl, clips: [{ ...c0, outUs: mid.startUs - 1e6 }, { ...c0, id: 'piece2', inUs: mid.startUs - 0.5e6 }] };
     const afterCut = mid.startUs - 1e6 + 0.5e6 + (mid.endUs - mid.startUs) + 0.5e6;
-    const restarted = gaugeReading(tot, twoPieces, afterCut).num, kept = gaugeReading({ ...tot, keepCounting: true }, twoPieces, afterCut).num;
+    const restarted = gaugeReading({ ...tot, restartAtCuts: true }, twoPieces, afterCut).num, kept = gaugeReading(tot, twoPieces, afterCut).num;
     const shownBefore = j.filter((x) => x.endUs <= mid.startUs - 1e6).reduce((a, x) => a + x.airMs / 1000, 0);
-    ok('the count starts again at a cut', Math.abs(restarted - mid.airMs / 1000) < 0.006 && Math.abs(kept - (shownBefore + mid.airMs / 1000)) < 0.006, [restarted, kept, mid.airMs / 1000, shownBefore]);
+    ok('the count carries across a cut, or starts again when set to', Math.abs(restarted - mid.airMs / 1000) < 0.006 && Math.abs(kept - (shownBefore + mid.airMs / 1000)) < 0.006, [restarted, kept, mid.airMs / 1000, shownBefore]);
   }
   // The sound level gauge reads the clip's own sound.
   {

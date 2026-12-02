@@ -18,17 +18,26 @@ describe('what a gauge counts', () => {
     expect(p.map((x) => [x.clip.mediaPath, x.T0, x.T1, x.m0, x.m1])).toEqual([['a.mp4', 5 * S, 10 * S, 15 * S, 20 * S - 1], ['b.mp4', 10 * S, 15 * S, 0, 5 * S]]);
     expect(p[1]!.afterCut).toBe(true);
   });
-  it('starts again at a cut, unless set to keep counting', () => {
+  it('keeps counting across clips, unless set to start again at cuts', () => {
     const tl = twoRides();
     const o = { startUs: 5 * S, endUs: 15 * S };
-    const c = gaugeCount(tl, o, 12 * S);
-    expect(c.from).toBe(10 * S);
-    expect(c.done).toEqual([]);
-    expect(c.now?.clip.mediaPath).toBe('b.mp4');
-    const k = gaugeCount(tl, { ...o, keepCounting: true }, 12 * S);
+    const k = gaugeCount(tl, o, 12 * S);
     expect(k.from).toBe(5 * S);
     expect(k.done.map((x) => x.clip.mediaPath)).toEqual(['a.mp4']);
+    expect(k.now?.clip.mediaPath).toBe('b.mp4');
     expect(k.run).toHaveLength(2);
+    const c = gaugeCount(tl, { ...o, restartAtCuts: true }, 12 * S);
+    expect(c.from).toBe(10 * S);
+    expect(c.done).toEqual([]);
+    expect(c.run).toHaveLength(1);
+  });
+  it('a gauge cut in two starts again from the cut, even across clips', () => {
+    const tl = twoRides();
+    const g = newGaugeOverlay('airtime', 5 * S, 15 * S);
+    const [, second] = splitOverlay({ ...tl, overlays: [g] }, g.id, 8 * S).overlays;
+    const c = gaugeCount(tl, second!, 12 * S);
+    expect(c.from).toBe(8 * S);
+    expect(c.done.map((x) => [x.clip.mediaPath, x.T0, x.T1])).toEqual([['a.mp4', 8 * S, 10 * S]]);
   });
   it('a plain split (nothing cut out) is not a cut', () => {
     const tl = splitAt(addClip(emptyTimeline(), newClip('a.mp4', 20 * S, false)), 8 * S);

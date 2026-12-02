@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyWheels, bakeCurves, cleanCurves, cleanQualifier, cleanWheels, curvesUsed, filmColor, filmCube, filmLut, FILM_LOOKS, hueAt, mixWheels, NEUTRAL_CURVES, NEUTRAL_WHEELS,
+  applyWheels, bakeCurves, cleanCurves, cleanQualifier, cleanQualifiers, applyQualifiers, MAX_QUALIFIERS, QUALIFIER_PRESETS, cleanWheels, curvesUsed, filmColor, filmCube, filmLut, FILM_LOOKS, hueAt, mixWheels, NEUTRAL_CURVES, NEUTRAL_WHEELS,
   puckRgb, qualifierMatte, rgbToHsv, hsvToRgb, toneAt, wheelUniforms, DEFAULT_QUALIFIER, CURVE_SIZE, denoiseFrames, cleanDenoise,
 } from './grading';
 import { mixLook } from './keyframes';
@@ -91,6 +91,26 @@ describe('HSL qualifier', () => {
     expect(q.sat).toEqual([0.1, 0.9]);
     expect(q.hueWidth).toBe(1);
   });
+  it('several qualifiers each change only their own colours', () => {
+    const preset = (n: string) => ({ ...DEFAULT_QUALIFIER, ...QUALIFIER_PRESETS.find(([k]) => k === n)![1], name: n });
+    const green = { ...preset('Greenery'), saturation: -1 }, dirt = { ...preset('Dirt'), exposure: 1 };
+    const grass: [number, number, number] = [0.3, 0.6, 0.2], mud: [number, number, number] = [0.55, 0.4, 0.25];
+    expect(qualifierMatte(grass, green)).toBeGreaterThan(0.95);
+    expect(qualifierMatte(mud, dirt)).toBeGreaterThan(0.95);
+    // Grass loses its colour, mud gets brighter, each untouched by the other.
+    const g = applyQualifiers(grass, [green, dirt]), m = applyQualifiers(mud, [green, dirt]);
+    expect(Math.max(...g) - Math.min(...g)).toBeLessThan(0.02);
+    expect(m.reduce((a, b) => a + b)).toBeGreaterThan(mud.reduce((a, b) => a + b) * 1.2);
+    expect(applyQualifiers(mud, [green])).toEqual(mud);
+    // What dirt picks doesn't depend on greenery coming first.
+    expect(applyQualifiers(mud, [green, dirt])).toEqual(applyQualifiers(mud, [dirt]));
+  });
+  it('a saved project with one qualifier opens with it, and keeps at most four', () => {
+    expect(cleanQualifiers(undefined, { hue: 20 })?.map((q) => q.hue)).toEqual([20]);
+    expect(cleanQualifiers([{ hue: 1 }, { hue: 2, name: ' Dirt ' }], { hue: 9 })?.map((q) => [q.hue, q.name])).toEqual([[1, undefined], [2, 'Dirt']]);
+    expect(cleanQualifiers(Array.from({ length: 6 }, () => ({})))).toHaveLength(MAX_QUALIFIERS);
+    expect(cleanQualifiers([])).toBeUndefined();
+  });
 });
 
 describe('film looks and noise reduction', () => {
@@ -120,7 +140,8 @@ describe('film looks and noise reduction', () => {
     expect(c.curves).toBeUndefined();
     expect(c.film).toEqual({ look: 'Sepia', mix: 0.5 });
     expect(c.denoise).toEqual({ spatial: 0.4, temporal: 0 });
-    expect(c.qualifier?.hue).toBe(20);
+    expect(c.qualifiers?.map((q) => q.hue)).toEqual([20]);
+    expect('qualifier' in c).toBe(false);
     expect(c.look.fx.vhs).toBe(0);
   });
 });

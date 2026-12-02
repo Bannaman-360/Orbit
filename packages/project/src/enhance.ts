@@ -13,7 +13,7 @@ export interface Enhance {
 }
 
 /** Slower than this counts as slow motion. */
-const SLOW = 0.95;
+export const SLOW = 0.95;
 /** At most this many pictures for each recorded one. */
 export const MAX_SMOOTH = 8;
 /** The biggest copy made (pixels across the longer side, and in all). */

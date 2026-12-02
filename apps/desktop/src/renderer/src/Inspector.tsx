@@ -1309,7 +1309,8 @@ function EnhanceControls(p: { clip: TimelineClip; media: Media; onClip: Inspecto
   const k = smoothFactor(clip);
   const set = (patch: Partial<Enhance>) => { const next = { ...e, ...patch }; p.onClip({ enhance: next.smooth || next.upscale ? next : undefined }, 'enhance'); };
   const st = copyState(clip);
-  const upOk = !media.is360 && canUpscale(media.tracks[0]!.width, media.tracks[0]!.height);
+  const is360 = media.is360;
+  const upOk = is360 || canUpscale(media.tracks[0]!.width, media.tracks[0]!.height);
   const size = (u: 2 | 4) => { const s = enhancedSize(media.tracks[0]!.width, media.tracks[0]!.height, { upscale: u }); return `${s.w}×${s.h}`; };
   return (
     <>
@@ -1318,9 +1319,12 @@ function EnhanceControls(p: { clip: TimelineClip; media: Media; onClip: Inspecto
       </label>
       <p className="hint">{k > 1 ? `Makes in-between frames where this clip plays slowly (up to ${k - 1} for each recorded one), so slow motion flows instead of stuttering.` : 'For clips slowed down under Speed: makes in-between frames so slow motion flows instead of stuttering.'}</p>
       <label className="field">Sharper picture
-        <Seg value={String(e.upscale ?? 0)} options={[['0', 'Off'], ['2', '2×'], ['4', '4×']]} onChange={(v) => set({ upscale: v === '0' ? undefined : (Number(v) as 2 | 4) })} />
+        {is360
+          ? <Seg value={e.upscale ? 'on' : 'off'} options={[['off', 'Off'], ['on', 'On']]} onChange={(v) => set({ upscale: v === 'on' ? 2 : undefined })} />
+          : <Seg value={String(e.upscale ?? 0)} options={[['0', 'Off'], ['2', '2×'], ['4', '4×']]} onChange={(v) => set({ upscale: v === '0' ? undefined : (Number(v) as 2 | 4) })} />}
       </label>
-      <p className="hint">{media.is360 ? '360 videos are already big: this is for regular clips.' : upOk ? `Makes the picture bigger and sharper: 2× is ${size(2)}, 4× is ${size(4)} (at most 4K). Good for older or phone clips.` : 'This clip is already 4K, the biggest this makes.'}</p>
+      <p className="hint">{is360 ? 'Redraws the exported view with finer detail and cleaner edges. Slow: about a second or more for each frame.' : upOk ? `Makes the picture bigger and sharper: 2× is ${size(2)}, 4× is ${size(4)} (at most 4K). Good for older or phone clips.` : 'This clip is already 4K, the biggest this makes.'}</p>
+      {is360 && <p className="hint" data-ai-export-only><b>Export only.</b> On 360 videos these are made while exporting, so the preview shows the clip without them. The export takes longer, and you can cancel it at any time.</p>}
       {enhanceOn(clip.enhance) && <ModelNeeded id={e.smooth ? RIFE : ESRGAN} />}
       {e.smooth && e.upscale && <ModelNeeded id={ESRGAN} />}
       {st.state === 'making' && (

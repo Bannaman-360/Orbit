@@ -100,8 +100,11 @@ async function upscale(img: Uint8ClampedArray, w: number, h: number): Promise<{ 
   return { img: out, w: W, h: H };
 }
 
-self.onmessage = async (e: MessageEvent<EnhanceIn>) => {
-  const m = e.data;
+// One job at a time: the models can't run two at once (an export and a copy being made may both ask).
+let chain: Promise<void> = Promise.resolve();
+self.onmessage = (e: MessageEvent<EnhanceIn>) => { chain = chain.then(() => handle(e.data)); };
+
+async function handle(m: EnhanceIn) {
   try {
     if (m.kind === 'load') {
       if (m.rife && (!rife || m.variant)) rife = await session(m.rife, m.variant);
@@ -118,4 +121,4 @@ self.onmessage = async (e: MessageEvent<EnhanceIn>) => {
   } catch (err) {
     post({ kind: 'error', id: m.id, message: (err as Error).message ?? String(err) });
   }
-};
+}

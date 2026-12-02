@@ -9,7 +9,8 @@ import { normalizeLoudness, type LoudnessResult } from './loudness';
 import { enhanceOn, framingAspect, overlayState, stackAt, timelineDuration, withOff, type Look, type Timeline, type TimelineClip, type TransitionLook } from '@ace/project';
 import { ace } from './api';
 import { mixTimeline } from './audioEngine';
-import { copyFor, copyState } from './aiCopy';
+import { copyFor, copyState, loadModels } from './aiCopy';
+import { ExportAi, smoothHere } from './exportAi';
 import { ordinaryGamma } from './color';
 import { framesAt } from './calib';
 import { seamColorReady } from './lensSeam';
@@ -165,9 +166,10 @@ class Compositor {
   }
   /** How many renderers were made (for checking). */
   get renderers() { return this.pool.length; }
-  async compose(tl: Timeline, T: number, layers: ComposeLayer[], look: TransitionLook | null) {
+  /** `pictures`: a clip's picture to use instead of its renderer's (AI improvements of 360 clips). */
+  async compose(tl: Timeline, T: number, layers: ComposeLayer[], look: TransitionLook | null, pictures?: Map<string, OffscreenCanvas>) {
     const comp: CompLayer[] = [];
-    for (const l of layers) comp.push({ src: (await this.rendererFor(l.clip.id)).canvas as OffscreenCanvas, xf: shownXf(l.clip, mediaNow(l.clip.mediaPath), l.look, this.width / this.height), role: l.role, track: l.track });
+    for (const l of layers) comp.push({ src: pictures?.get(l.clip.id) ?? (await this.rendererFor(l.clip.id)).canvas as OffscreenCanvas, xf: shownXf(l.clip, mediaNow(l.clip.mediaPath), l.look, this.width / this.height), role: l.role, track: l.track });
     compositeLayers(this.ctx, this.width, this.height, comp, look);
     this.overlays(tl, T);
     if (this.watermark) drawWatermark(this.ctx, this.width, this.height, this.watermark);
@@ -322,8 +324,17 @@ export async function exportTimeline(tlIn: Timeline, opts: ExportOptions, onProg
 async function exportWith(tl: Timeline, opts: ExportOptions, comp: Compositor, o: { width: number; height: number; total: number; deepKind: 'hevc10' | 'prores' | null; codec: 'avc' | 'hevc'; layout: YuvLayout | null }, onProgress: (p: ExportProgress) => void, signal: AbortSignal): Promise<ExportResult> {
   const { width, height, total, deepKind, codec, layout } = o;
 
-  // Smooth slow motion and sharper pictures: made first where they aren't yet.
-  const wanting = [...tl.clips, ...tl.connected].filter((c) => enhanceOn(c.enhance) && copyState(c).state !== 'ready');
+  // Smooth slow motion and sharper pictures: made first where they aren't yet. (360 clips get
+  // theirs while the export draws them: their AI models are made ready here.)
+  const improved = [...tl.clips, ...tl.connected].filter((c) => enhanceOn(c.enhance));
+  const is360 = new Set<string>();
+  for (const c of improved) if ((await getMedia(c.mediaPath)).is360) is360.add(c.id);
+  const live = improved.filter((c) => is360.has(c.id));
+  if (live.length) {
+    onProgress({ fraction: 0, stage: 'Getting the AI models ready' });
+    await loadModels(live.some((c) => c.enhance?.smooth), live.some((c) => c.enhance?.upscale), signal);
+  }
+  const wanting = improved.filter((c) => !is360.has(c.id) && copyState(c).state !== 'ready');
   for (const [i, c] of wanting.entries()) {
     const what = c.enhance?.smooth && c.enhance.upscale ? 'smooth slow motion and sharper pictures' : c.enhance?.smooth ? 'smooth slow motion' : 'sharper pictures';
     await copyFor(c, (f) => onProgress({ fraction: 0, stage: `Making ${what} (${wanting.length > 1 ? `clip ${i + 1} of ${wanting.length}, ` : ''}${Math.round(f * 100)}%)` }), signal);
@@ -431,6 +442,9 @@ function wavOf(b: AudioBuffer): Uint8Array {
   return new Uint8Array(out);
 }
 
+/** What the last export did with AI on 360 clips (for checking). */
+export const exportAiStats = { frames: 0, made: 0 };
+
 /** Renders every output picture of the edit into the compositor, calling `take` after each. */
 async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor, total: number, onProgress: (p: ExportProgress) => void, signal: AbortSignal, take: (T: number, step: number) => Promise<void>) {
   const step = 1e6 / opts.fps;
@@ -438,19 +452,43 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
   const t0 = performance.now();
   let written = 0;
 
-  /** Pushes every source frame of a clip up to media time `upTo` (so motion blur sees them all). */
-  const feed = async (clip: TimelineClip, upTo: number) => {
-    const media = await getMedia(clip.mediaPath);
+  const ai = new ExportAi(comp.width, comp.height, signal, MASK_WIDTH);
+  let aiFrames = 0;
+
+  const slotFor = async (clip: TimelineClip, media: Awaited<ReturnType<typeof getMedia>>) => {
     let slot = slots.get(clip.id);
     if (!slot) {
-      // AI improvements: always from the copy (made before the export starts, see exportTimeline).
-      const src = enhanceOn(clip.enhance) ? await copyFor(clip) : { reader: media.reader, tracks: media.tracks };
+      // AI improvements: always from the copy (made before the export starts, see exportTimeline),
+      // except 360 clips (made here, from what is drawn).
+      const src = enhanceOn(clip.enhance) && !media.is360 ? await copyFor(clip, undefined, signal) : { reader: media.reader, tracks: media.tracks };
       const times = src.tracks[0]!.samples.map((s) => s.timestamp).filter((t) => t >= clip.inUs - 1 && t < clip.outUs).sort((a, b) => a - b);
       const decoders = src.tracks.map((t) => new TrackDecoder(src.reader, t));
       decoders.forEach((d) => { d.maxAhead = 6; d.seek(times[0] ?? clip.inUs); });
       slot = { clipId: clip.id, decoders, times, next: 0, pushedAny: false };
       slots.set(clip.id, slot);
     }
+    return slot;
+  };
+  /** The decoded frames (one per stream) recorded at media time mt. */
+  const framesAt = async (slot: ExportSlot, mt: number, name: string): Promise<VideoFrame[]> => {
+    let frames: (VideoFrame | null)[] = [];
+    const since = performance.now();
+    for (;;) {
+      if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
+      for (const d of slot.decoders) void d.pump();
+      frames = slot.decoders.map((d) => d.frameAt(mt));
+      if (frames.every(Boolean)) return frames as VideoFrame[];
+      if (performance.now() - since > 10_000) throw new Error(`Decoding stalled in ${name} at ${(mt / 1e6).toFixed(2)}s`);
+      // Wait for the decoders' next pictures (not a fixed nap: timers are 4 ms at least).
+      const missing = slot.decoders.filter((_, i) => !frames[i]);
+      await Promise.race(missing.map((d) => d.nextFrame(20)));
+    }
+  };
+
+  /** Pushes every source frame of a clip up to media time `upTo` (so motion blur sees them all). */
+  const feed = async (clip: TimelineClip, upTo: number) => {
+    const media = await getMedia(clip.mediaPath);
+    const slot = await slotFor(clip, media);
     const r = await comp.rendererFor(clip.id);
     r.setLayout(media.layout);
     let look = null;
@@ -459,20 +497,9 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
     // Always push at least one frame; then every source frame that has started by `upTo`.
     while (slot.next < slot.times.length && (!slot.pushedAny || slot.times[slot.next]! <= upTo)) {
       const mt = slot.times[slot.next]!;
-      let frames: (VideoFrame | null)[] = [];
-      const since = performance.now();
-      for (;;) {
-        if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
-        for (const d of slot.decoders) void d.pump();
-        frames = slot.decoders.map((d) => d.frameAt(mt));
-        if (frames.every(Boolean)) break;
-        if (performance.now() - since > 10_000) throw new Error(`Decoding stalled in ${media.name} at ${(mt / 1e6).toFixed(2)}s`);
-        // Wait for the decoders' next pictures (not a fixed nap: timers are 4 ms at least).
-        const missing = slot.decoders.filter((_, i) => !frames[i]);
-        await Promise.race(missing.map((d) => d.nextFrame(20)));
-      }
+      const frames = await framesAt(slot, mt, media.name);
       if (!slot.pushedAny) r.resetHistory();
-      look = pushClipFrame(r, clip, media, mt, frames as VideoFrame[]);
+      look = pushClipFrame(r, clip, media, mt, frames);
       slot.pushedAny = true;
       slot.next++;
     }
@@ -488,21 +515,41 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
       // Clips that are finished free their decoders and renderers.
       for (const [id, s] of slots) {
         if (!visible.some((v) => v.clip.id === id)) {
+          ai.release(id);
           s.decoders.forEach((d) => d.close());
           slots.delete(id);
         }
       }
       comp.release(new Set(visible.map((v) => v.clip.id)));
       const looks: ComposeLayer[] = [];
+      const pictures = new Map<string, OffscreenCanvas>();
+      let aiHere = false;
       for (const v of visible) {
-        const look = await feed(v.clip, v.mediaUs);
+        const media = await getMedia(v.clip.mediaPath);
         const r = await comp.rendererFor(v.clip.id);
-        applyMasks(r, v.clip, await getMedia(v.clip.mediaPath), look, v.mediaUs, MASK_WIDTH);
-        presentLook(r, look, { time: v.mediaUs, clip: v.clip });
+        const aiOn = media.is360 && enhanceOn(v.clip.enhance);
+        let look: Look, picture: OffscreenCanvas | null = null;
+        if (aiOn && smoothHere(v.clip, v.mediaUs)) {
+          const slot = await slotFor(v.clip, media);
+          r.setLayout(media.layout);
+          const s = await ai.smooth(v.clip, media, r, v.mediaUs, slot.times, async (t) => (await framesAt(slot, t, media.name)).map((f) => f.clone()));
+          slot.next = Math.max(slot.next, s.used);
+          slot.pushedAny = true;
+          look = s.look;
+          picture = s.canvas;
+        } else {
+          look = await feed(v.clip, v.mediaUs);
+          applyMasks(r, v.clip, media, look, v.mediaUs, MASK_WIDTH);
+          presentLook(r, look, { time: v.mediaUs, clip: v.clip });
+        }
+        if (aiOn && v.clip.enhance?.upscale) picture = await ai.sharpen(v.clip.id, picture ?? (r.canvas as OffscreenCanvas));
+        if (picture) pictures.set(v.clip.id, picture);
+        aiHere ||= aiOn;
         looks.push({ clip: v.clip, look, track: v.track, role: v.role });
       }
+      if (aiHere) aiFrames++;
       const inTransition = visible.some((v) => v.role === 'in');
-      await comp.compose(tl, T, looks, inTransition && L.transition ? transitionLook(L.transition.kind, L.progress) : null);
+      await comp.compose(tl, T, looks, inTransition && L.transition ? transitionLook(L.transition.kind, L.progress) : null, pictures);
       const r0 = performance.now();
       await take(T, step);
       exportCost.readMs += performance.now() - r0;
@@ -511,9 +558,12 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
       // Paused in the queue: wait here (the decoders keep their place).
       if (opts.gate) await opts.gate();
       if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
-      onProgress({ fraction: Math.min(0.99, T / total), stage: `Rendering clip ${visible[0]!.index + 1} of ${tl.clips.length}`, fps: written / ((performance.now() - t0) / 1000) });
+      onProgress({ fraction: Math.min(0.99, T / total), stage: `Rendering clip ${visible[0]!.index + 1} of ${tl.clips.length}${aiHere ? ' with AI (slower)' : ''}`, fps: written / ((performance.now() - t0) / 1000) });
     }
   } finally {
+    ai.dispose();
+    exportAiStats.frames = aiFrames;
+    exportAiStats.made = ai.made;
     for (const s of slots.values()) s.decoders.forEach((d) => d.close());
   }
 }

@@ -456,8 +456,10 @@ export const shownFov = (clip: TimelineClip, media: Media, look: Look, outAspect
 const untouched = (clip: TimelineClip, look: Look, lens: SourceLens) =>
   clip.lensMode !== 'custom' && Math.abs(look.yaw) < 1e-4 && Math.abs(look.pitch) < 1e-4 && Math.abs(look.roll) < 1e-4 && Math.abs(look.fov - lens.hfov) < 1e-3;
 
-export function pushClipFrame(r: ReframeRenderer, clip: TimelineClip, media: Media, mediaUs: number, frames: VideoFrame[], opts: { raw?: boolean; showTiles?: boolean } = {}) {
-  let look = clipLookAt(clip, mediaUs);
+/** `viewUs`: point the view as at this moment instead of the frame's own (AI in-between pictures
+ *  draw two recorded frames the same way). The frame's own time still steadies it. */
+export function pushClipFrame(r: ReframeRenderer, clip: TimelineClip, media: Media, mediaUs: number, frames: VideoFrame[], opts: { raw?: boolean; showTiles?: boolean; viewUs?: number } = {}) {
+  let look = clipLookAt(clip, opts.viewUs ?? mediaUs);
   const lens = clipLens(media, clip);
   // A regular clip nobody has reframed is drawn exactly as recorded.
   const plan = planned(media, clip);

@@ -2,6 +2,9 @@
 // where it plays slowly (RIFE) and/or bigger and sharper (Real-ESRGAN), kept on this computer.
 // The copy has the recording's own timeline (the same media times, more of them where smoothed),
 // so the player and the export just read it instead of the original.
+// 360 videos are different: they are far too big to copy this way, so the export makes the
+// in-between frames and sharper pictures from what it draws (see exportAi.ts), and the preview
+// shows the clip without them.
 
 import { CanvasSource, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_VERY_HIGH, StreamTarget, type StreamTargetChunk } from 'mediabunny';
 import { find360Pair, openMedia, TrackDecoder, type VideoTrackInfo } from '@ace/engine';
@@ -10,7 +13,7 @@ import { enhancedSize, enhanceKey, enhanceOn, framesPerGap, type TimelineClip } 
 import { ace, ipcReader } from './api';
 import { ensureModel, modelFile } from './aiModels';
 import { copyInput, specialColor } from './color';
-import { getMedia, type Media } from './media';
+import { getMedia, mediaNow, type Media } from './media';
 import type { PreviewSource } from './proxy';
 import type { EnhanceIn, EnhanceOut } from './enhanceWorker';
 import { sleep } from './sleep';
@@ -29,13 +32,16 @@ const listeners = new Set<() => void>();
 export const onCopyChange = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 const notify = () => listeners.forEach((f) => f());
 
+/** 360 videos get their AI improvements only in the export (not as a copy, not in the preview). */
+export const exportOnly = (c: TimelineClip) => !!mediaNow(c.mediaPath)?.is360;
+
 /** The copy to play for a clip, when it is ready (null: play the original). */
 export function aiSource(c: TimelineClip): PreviewSource | null {
-  return enhanceOn(c.enhance) ? opened.get(keyOf(c)) ?? null : null;
+  return enhanceOn(c.enhance) && !exportOnly(c) ? opened.get(keyOf(c)) ?? null : null;
 }
 /** What a clip's copy is doing: ready, being made (with progress), waiting, failed, or none wanted. */
 export function copyState(c: TimelineClip): { state: 'none' } | { state: 'ready' } | { state: 'making'; fraction: number } | { state: 'waiting' } | { state: 'failed'; error: string } {
-  if (!enhanceOn(c.enhance)) return { state: 'none' };
+  if (!enhanceOn(c.enhance) || exportOnly(c)) return { state: 'none' };
   const k = keyOf(c);
   if (opened.has(k)) return { state: 'ready' };
   if (copyProgress.has(k)) return { state: 'making', fraction: copyProgress.get(k)! };
@@ -74,7 +80,28 @@ async function openCopy(c: TimelineClip, m: Media, file: string): Promise<Previe
 let worker: Worker | null = null;
 let nextId = 1;
 const waiting = new Map<number, { ok: (m: EnhanceOut) => void; fail: (e: Error) => void }>();
-function ask(m: EnhanceIn, transfer: Transferable[] = []): Promise<EnhanceOut> {
+const cancelled = () => new DOMException('Cancelled', 'AbortError');
+/** Stops the models at once (a cancel can't wait for a picture that takes seconds): the worker is
+ *  ended, and everything it was doing stops. Loaded again when next needed. */
+function stopWorker() {
+  worker?.terminate();
+  worker = null;
+  loaded.rife = loaded.esrgan = false;
+  for (const w of waiting.values()) w.fail(cancelled());
+  waiting.clear();
+}
+/** Resolves as `p` does, or rejects as soon as `signal` is aborted. */
+export function untilAborted<T>(p: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return p;
+  if (signal.aborted) return Promise.reject(cancelled());
+  return new Promise<T>((ok, fail) => {
+    const stop = () => fail(cancelled());
+    signal.addEventListener('abort', stop, { once: true });
+    p.then(ok, fail).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+function ask(m: EnhanceIn, transfer: Transferable[] = [], signal?: AbortSignal): Promise<EnhanceOut> {
+  if (signal?.aborted) return Promise.reject(cancelled());
   if (!worker) {
     worker = new Worker(new URL('./enhanceWorker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (e: MessageEvent<EnhanceOut>) => {
@@ -84,21 +111,31 @@ function ask(m: EnhanceIn, transfer: Transferable[] = []): Promise<EnhanceOut> {
     };
     worker.onerror = (e) => { for (const w of waiting.values()) w.fail(new Error(e.message || 'The picture tools stopped.')); waiting.clear(); worker = null; };
   }
-  return new Promise((ok, fail) => { waiting.set(m.id, { ok, fail }); worker!.postMessage(m, transfer); });
+  const onAbort = () => stopWorker();
+  signal?.addEventListener('abort', onAbort, { once: true });
+  const done = () => signal?.removeEventListener('abort', onAbort);
+  return new Promise((ok, fail) => {
+    waiting.set(m.id, { ok: (r) => { done(); ok(r); }, fail: (e) => { done(); fail(e); } });
+    worker!.postMessage(m, transfer);
+  });
 }
 /** How the models run, for checking ('webgpu' on the graphics chip, 'wasm' if not). */
 export let enhanceEp = '';
 const loaded = { rife: false, esrgan: false };
-async function loadModels(smooth: boolean, upscale: boolean) {
-  if (smooth && !loaded.rife) { await ensureModel(RIFE); const b = await modelFile(RIFE, 'rife_v425lite.onnx'); const r = await ask({ kind: 'load', id: nextId++, rife: b.slice().buffer }); enhanceEp = r.kind === 'ready' ? r.ep : ''; loaded.rife = true; }
-  if (upscale && !loaded.esrgan) { await ensureModel(ESRGAN); const b = await modelFile(ESRGAN, 'realesr-general-x4v3.onnx'); const r = await ask({ kind: 'load', id: nextId++, esrgan: b.slice().buffer }); enhanceEp = r.kind === 'ready' ? r.ep : ''; loaded.esrgan = true; }
+/** Makes sure the models are downloaded and loaded (a cancel stops waiting at once). */
+export async function loadModels(smooth: boolean, upscale: boolean, signal?: AbortSignal) {
+  if (smooth && !loaded.rife) { await untilAborted(ensureModel(RIFE), signal); const b = await modelFile(RIFE, 'rife_v425lite.onnx'); const r = await ask({ kind: 'load', id: nextId++, rife: b.slice().buffer }, [], signal); enhanceEp = r.kind === 'ready' ? r.ep : ''; loaded.rife = true; }
+  if (upscale && !loaded.esrgan) { await untilAborted(ensureModel(ESRGAN), signal); const b = await modelFile(ESRGAN, 'realesr-general-x4v3.onnx'); const r = await ask({ kind: 'load', id: nextId++, esrgan: b.slice().buffer }, [], signal); enhanceEp = r.kind === 'ready' ? r.ep : ''; loaded.esrgan = true; }
 }
-export const between = async (a: Uint8ClampedArray, b: Uint8ClampedArray, w: number, h: number, ts: number[]) => {
-  const r = await ask({ kind: 'between', id: nextId++, a, b, w, h, ts });
+export const between = async (a: Uint8ClampedArray, b: Uint8ClampedArray, w: number, h: number, ts: number[], signal?: AbortSignal) => {
+  // (The models may have been stopped by a cancel elsewhere: loaded again if so.)
+  await loadModels(true, false, signal);
+  const r = await ask({ kind: 'between', id: nextId++, a, b, w, h, ts }, [], signal);
   return r.kind === 'frames' ? r.frames : [];
 };
-export const upscale4 = async (img: Uint8ClampedArray, w: number, h: number) => {
-  const r = await ask({ kind: 'upscale', id: nextId++, img, w, h }, [img.buffer]);
+export const upscale4 = async (img: Uint8ClampedArray, w: number, h: number, signal?: AbortSignal) => {
+  await loadModels(false, true, signal);
+  const r = await ask({ kind: 'upscale', id: nextId++, img, w, h }, [img.buffer], signal);
   if (r.kind !== 'image') throw new Error('Upscaling gave nothing back');
   return r;
 };
@@ -118,9 +155,10 @@ export const lastBuild = { frames: 0, made: 0, ms: 0, width: 0, height: 0 };
 /** Makes the copy of a clip into `file`. `onProgress`: 0–1. */
 async function build(c: TimelineClip, m: Media, file: string, onProgress: (f: number) => void, signal: AbortSignal) {
   const e = c.enhance!;
-  const smooth = !!e.smooth, up = !!e.upscale && !m.is360;
+  if (m.is360) throw new Error('360 videos get smooth slow motion and sharper pictures in the export');
+  const smooth = !!e.smooth, up = !!e.upscale;
   onProgress(0);
-  await loadModels(smooth, up);
+  await loadModels(smooth, up, signal);
   const t0 = performance.now();
   const times = sourceTimes(c, m);
   const gaps = smooth ? framesPerGap(c, times) : times.slice(0, -1).map(() => 1);
@@ -174,10 +212,11 @@ async function build(c: TimelineClip, m: Media, file: string, onProgress: (f: nu
   const write = async (pics: Uint8ClampedArray[], t: number, dur: number) => {
     for (let k = 0; k < pics.length; k++) {
       if (up) {
-        const r = await upscale4(new Uint8ClampedArray(pics[k]!), sw, sh);
+        const r = await upscale4(new Uint8ClampedArray(pics[k]!), sw, sh, signal);
         bctx!.putImageData(new ImageData(r.img as Uint8ClampedArray<ArrayBuffer>, r.w, r.h), 0, 0);
         wctx[k]!.drawImage(big!, 0, 0, size.w, size.h);
       } else wctx[k]!.putImageData(new ImageData(pics[k]! as Uint8ClampedArray<ArrayBuffer>, sw, sh), 0, 0);
+      signal.throwIfAborted();
       await sources[k]!.add((t - base) / 1e6, dur / 1e6);
     }
     made++;
@@ -193,7 +232,7 @@ async function build(c: TimelineClip, m: Media, file: string, onProgress: (f: nu
       const after = await grab(next);
       if (n > 1) {
         const ts = Array.from({ length: n - 1 }, (_, j) => (j + 1) / n);
-        const mids = await Promise.all(cur.map((a, k) => between(a, after[k]!, sw, sh, ts)));
+        const mids = await Promise.all(cur.map((a, k) => between(a, after[k]!, sw, sh, ts, signal)));
         for (let j = 0; j < n - 1; j++) await write(mids.map((x) => x[j]!), t + step * (j + 1), step);
       }
       cur = after;
@@ -282,8 +321,12 @@ async function runQueue() {
     if (!c) break;
     const k = keyOf(c);
     if (opened.has(k) || copyErrors.has(k)) continue;
-    running = { key: k, abort: new AbortController() };
-    try { await copyFor(c, () => {}, running.abort.signal); } catch { /* kept in copyErrors */ }
+    if ((await getMedia(c.mediaPath).catch(() => null))?.is360) continue;
+    const r = (running = { key: k, abort: new AbortController() });
+    try { await copyFor(c, () => {}, r.abort.signal); } catch (e) {
+      // (Stopped by a cancel elsewhere, which stops the models: tried again.)
+      if (stopped(e) && !r.abort.signal.aborted) queue.push(c);
+    }
     running = null;
   }
 }

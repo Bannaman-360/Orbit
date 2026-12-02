@@ -11,8 +11,8 @@ import { grabFrame } from './exporter';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
 import { lastShifts, plannedAt, smartReframe } from './smartReframe';
-import { aiSource, between, copyFor, enhanceEp, lastBuild, rifeVariant } from './aiCopy';
-import { exportTimeline } from './exporter';
+import { aiSource, between, copyFor, copyState, enhanceEp, lastBuild, rifeVariant } from './aiCopy';
+import { exportAiStats, exportTimeline } from './exporter';
 import { openMedia, TrackDecoder } from '@ace/engine';
 import { ipcReader } from './api';
 import { openSection } from './ui';
@@ -456,5 +456,55 @@ export async function aiCheck(api: EditorApi) {
     for (let i = 1; i < ks.length; i++) { let d = ks[i]!.look.yaw - ks[i - 1]!.look.yaw; d = ((d + 540) % 360) - 180; fastest = Math.max(fastest, Math.abs(d) / ((ks[i]!.t - ks[i - 1]!.t) / S)); }
     ok('and turns calmly', ks.length >= 2 && fastest < 90, { keys: ks.length, fastest: +fastest.toFixed(1) });
   } else out['360 ride'] = 'skipped (no GS010004.360)';
+
+  // --- 360: smooth slow motion and sharper pictures, made in the export only ----------------------
+  if (ride) {
+    const rm = await getMedia(ride);
+    const base = { ...newClip(ride, rm.durationUs, true), id: 'ai360', inUs: 61 * S };
+    const slow = { ...base, outUs: 61.5 * S, speed: 0.25, enhance: { smooth: true } };
+    ok('360: no copy for the preview (export only)', !aiSource(slow) && copyState(slow).state === 'none', copyState(slow).state);
+    // Half a second at ¼ speed: 2 s of 720p.
+    const t0 = performance.now();
+    const stages = new Set<string>();
+    try {
+      await exportTimeline(addClip(emptyTimeline(), slow), { path: await ace.selftestOut('ai-360-smooth.mp4'), resolution: 720, fps: 30, codec: 'avc', quality: 'high' }, (p) => stages.add(p.stage.replace(/\d+%/, '')), new AbortController().signal);
+      const took = (performance.now() - t0) / 1000;
+      out['360 smooth slow motion: 2 s of 720p took (s)'] = +took.toFixed(1);
+      out['360 smooth: frames, in-between pictures'] = [exportAiStats.frames, exportAiStats.made];
+      ok('360 smooth slow motion exports, with in-between pictures', exportAiStats.frames >= 59 && exportAiStats.made >= 40, [exportAiStats.frames, exportAiStats.made]);
+      ok('and keeps moving (under 2 minutes for 2 s)', took < 120, +took.toFixed(1));
+      const pics = await framesOf(await ace.selftestOut('ai-360-smooth.mp4'), 320, 180);
+      // Every picture differs from the one before (no held frames at ¼ speed).
+      let held = 0;
+      for (let i = 1; i < pics.length; i++) { let d = 0; const a = pics[i - 1]!.pic.d, b = pics[i]!.pic.d; for (let k = 0; k < a.length; k += 16) d += Math.abs(a[k]! - b[k]!); if (d / (a.length / 16) < 0.15) held++; }
+      ok('360 smooth: a new picture every frame', pics.length >= 59 && held <= 2, { frames: pics.length, held });
+    } catch (e) { ok('360 smooth slow motion exports', false, String(e)); }
+    out['360 smooth stages'] = [...stages].join(' | ');
+    // Cancel stops at once, even in the middle of an AI picture.
+    {
+      const ac = new AbortController();
+      let rendering = 0;
+      const run = exportTimeline(addClip(emptyTimeline(), { ...slow, outUs: 64 * S }), { path: await ace.selftestOut('ai-360-cancel.mp4'), resolution: 1080, fps: 30, codec: 'avc', quality: 'high' }, (p) => { if (!rendering && p.stage.startsWith('Rendering')) rendering = performance.now(); }, ac.signal);
+      const settled = run.then(() => 'finished', (e) => (e as Error).name);
+      for (let i = 0; i < 600 && !rendering; i++) await sleep(50);
+      await sleep(1500);
+      const tc = performance.now();
+      ac.abort();
+      const how = await Promise.race([settled, sleep(3000).then(() => 'still running')]);
+      out['360 cancel took (ms)'] = Math.round(performance.now() - tc);
+      ok('cancelling a 360 AI export stops within a second', how === 'AbortError' && performance.now() - tc < 1000, how);
+      await settled;
+    }
+    // Sharper picture: a few frames of 720p.
+    {
+      const sharp = { ...base, outUs: 61.2 * S, enhance: { upscale: 2 as const } };
+      const t1 = performance.now();
+      try {
+        await exportTimeline(addClip(emptyTimeline(), sharp), { path: await ace.selftestOut('ai-360-sharp.mp4'), resolution: 720, fps: 30, codec: 'avc', quality: 'high' }, () => {}, new AbortController().signal);
+        out['360 sharper: s per frame (720p)'] = +((performance.now() - t1) / 1000 / Math.max(1, exportAiStats.frames)).toFixed(2);
+        ok('360 sharper picture exports, every frame redrawn', exportAiStats.frames >= 5 && exportAiStats.made === exportAiStats.frames, [exportAiStats.frames, exportAiStats.made]);
+      } catch (e) { ok('360 sharper picture exports', false, String(e)); }
+    }
+  }
   return { fails, ...out };
 }

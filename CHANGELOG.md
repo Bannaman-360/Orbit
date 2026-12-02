@@ -33,6 +33,11 @@
 **AI progress**
 - See what the AI tools are working on: while smooth slow motion or a sharper picture is being made, the status bar shows the clip and how far along it is. Show (or AI tools ▸ AI progress…) opens a list of every improved copy your edit wants: the one being made with its time left, the ones waiting their turn, and any that couldn't be made, with Try again. Smart reframe and AI model downloads show there too. If a copy stops moving, it says for how long.
 
+**AI on 360 videos**
+- Smooth slow motion and Sharper picture now work on 360 videos. They are made while exporting, from the view you framed, so the preview shows the clip without them (the Clip panel says so).
+- A 360 export with smooth slow motion no longer sits at 0%: it used to build an in-between copy of the whole sphere before starting, which could take hours. It now shows progress frame by frame.
+- Cancelling an export stops straight away, even in the middle of an AI picture.
+
 ## 0.1.0-beta.24
 
 **Jumps**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clipWithoutSmartReframe, isSmartReframed, reframeBefore, smartKeyCount, withoutSmartReframe, holdGaps, clampPath, courseBetween, courseToWorld, lazyFollow, pathAt, pathKeyframes, planPath, simplifyPath, smoothPath, unwrapDegrees } from './reframe';
+import { clipWithoutSmartReframe, isSmartReframed, shiftOf, shiftReframe, unshiftReframe, reframeBefore, smartKeyCount, withoutSmartReframe, holdGaps, clampPath, courseBetween, courseToWorld, lazyFollow, pathAt, pathKeyframes, planPath, simplifyPath, smoothPath, unwrapDegrees } from './reframe';
 import { lookAt, type Keyframe } from './keyframes';
 import { newClip, type TimelineClip } from './timeline';
 import { DEFAULT_LOOK } from './look';
@@ -153,5 +153,71 @@ describe('removing smart reframe', () => {
     const c = clip();
     expect(withoutSmartReframe(c)).toEqual({});
     expect(clipWithoutSmartReframe(c)).toBe(c);
+  });
+});
+
+describe('moving every smart reframe keyframe at once', () => {
+  const path = [{ t: 0, v: -0.5 }, { t: 3 * S, v: 0.5 }, { t: 5 * S, v: -0.3 }, { t: 9 * S, v: 0.2 }];
+  const spin = (): TimelineClip => {
+    const c: TimelineClip = { ...newClip('a.360', 10 * S, true), keyframes: [{ id: 'mine', t: 4 * S, look: { ...DEFAULT_LOOK, fov: 70 }, easing: 'smooth' }] };
+    const base = clipWithoutSmartReframe(c);
+    return { ...c, keyframes: pathKeyframes(base, path, (l, v) => ({ ...l, yaw: v * 340 })), smartReframed: true, reframeBefore: reframeBefore(base) };
+  };
+  const pans = (): TimelineClip => {
+    const c: TimelineClip = { ...newClip('a.mp4', 10 * S, false), fit: 'fill' };
+    return { ...c, keyframes: pathKeyframes(c, path, (l, v) => ({ ...l, pan: { x: v * 1.8, y: 0 } })), smartReframed: true, reframeBefore: reframeBefore(c) };
+  };
+  const apply = (c: TimelineClip, a: Parameters<typeof shiftReframe>[1], v: number): TimelineClip => ({ ...c, ...shiftReframe(c, a, v) });
+  const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
+
+  it('turns every keyframe by the same amount, so the move keeps its shape', () => {
+    const r = spin(), s = apply(r, 'yaw', 30);
+    expect(shiftOf(s, 'yaw')).toBe(30);
+    s.keyframes.forEach((k, i) => expect(wrap(k.look.yaw - r.keyframes[i]!.look.yaw)).toBeCloseTo(30, 6));
+    // Everywhere in between too (the view turns the short way round, like the keyframes).
+    for (const t of [0.5, 2, 4.5, 7, 9.5]) expect(wrap(lookAt(s.keyframes, s.look, t * S).yaw - lookAt(r.keyframes, r.look, t * S).yaw)).toBeCloseTo(30, 4);
+    // Nothing else on the keyframes changes.
+    expect(s.keyframes.find((k) => k.id === 'mine')!.look.fov).toBe(70);
+  });
+
+  it('dragging back and forth ends exactly where it started, even past the picture’s edges', () => {
+    const r = pans();
+    let s = r;
+    for (const v of [0.1, 0.3, 0.6, 0.9, 0.4, -0.7, -0.2, 0]) s = apply(s, 'x', v);
+    expect(s.reframeShift).toBeUndefined();
+    s.keyframes.forEach((k, i) => expect(k.look.pan!.x).toBeCloseTo(r.keyframes[i]!.look.pan!.x, 9));
+    // Moved: the part shown stops at the edges instead of showing past them.
+    const m = apply(r, 'x', 0.5);
+    expect(m.keyframes.every((k) => Math.abs(k.look.pan!.x) <= 1)).toBe(true);
+  });
+
+  it('turns and tilts separately, and puts the tilt back too', () => {
+    const r = spin();
+    const s = apply(apply(r, 'yaw', -45), 'pitch', 10);
+    expect(shiftOf(s, 'yaw')).toBe(-45);
+    expect(shiftOf(s, 'pitch')).toBe(10);
+    expect(s.keyframes.every((k) => k.look.pitch === 10)).toBe(true);
+    const back = { ...s, ...unshiftReframe(s) };
+    expect(back.reframeShift).toBeUndefined();
+    back.keyframes.forEach((k, i) => { expect(k.look.yaw).toBeCloseTo(r.keyframes[i]!.look.yaw, 9); expect(k.look.pitch).toBe(0); });
+  });
+
+  it('a keyframe changed after the move keeps that change when the move changes', () => {
+    const s = apply(spin(), 'yaw', 20);
+    const id = s.keyframes[1]!.id;
+    const edited = { ...s, keyframes: s.keyframes.map((k) => (k.id === id ? { ...k, look: { ...k.look, yaw: 100 } } : k)) };
+    const more = apply(edited, 'yaw', 50);
+    expect(more.keyframes.find((k) => k.id === id)!.look.yaw).toBeCloseTo(130, 6);
+    // And with the move taken off, it is where the rider put it, less the move it was set under.
+    expect(apply(more, 'yaw', 0).keyframes.find((k) => k.id === id)!.look.yaw).toBeCloseTo(80, 6);
+  });
+
+  it('removing smart reframe also takes off the move, and running it again starts afresh', () => {
+    const r = apply(apply(spin(), 'yaw', 40), 'pitch', -15);
+    const off = clipWithoutSmartReframe(r);
+    expect(off.reframeShift).toBeUndefined();
+    expect(off.keyframes.map((k) => [k.id, k.look.yaw, k.look.pitch])).toEqual([['mine', 0, 0]]);
+    expect(off.look.pitch).toBe(0);
+    expect(withoutSmartReframe(r).reframeShift).toBeUndefined();
   });
 });

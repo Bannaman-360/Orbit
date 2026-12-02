@@ -161,7 +161,22 @@ export interface TimelineClip {
   smartReframed?: boolean;
   /** How the clip was before smart reframe, so it can be taken off again (see `withoutSmartReframe`). */
   reframeBefore?: ReframeBefore;
+  /** Every keyframe's view moved together after smart reframe (see `shiftReframe`). */
+  reframeShift?: ReframeShift;
 }
+
+/** How far every keyframe of a reframed clip is moved, and where each was before (so moving back is exact). */
+export interface ReframeShift {
+  /** Turn and tilt (degrees): 360 clips, and regular clips seen through their lens. */
+  yaw?: number;
+  pitch?: number;
+  /** Part shown across and down (−1…1 of the spare picture): filled regular clips. */
+  x?: number;
+  y?: number;
+  /** Each keyframe's view before the shift, by id ('' is the clip's own look). */
+  base: Record<string, ShiftView>;
+}
+export interface ShiftView { yaw: number; pitch: number; x: number; y: number }
 
 /** What smart reframe changes on a clip, as it was before. */
 export interface ReframeBefore {

@@ -37,3 +37,15 @@ It then lives at https://bannaman-360.github.io/Orbit/ until a domain is added
 The photos in `src/img/` are placeholders for the demo, from Unsplash (free to use under the
 Unsplash licence). The gauges and the tracking box on them are drawn by the page (`.g-*` and
 `.track` in `styles.css`), not baked into the photos. Swap in real footage from the app before launch.
+
+## Editing the preview
+
+`node site/build.mjs --preview` also writes `dist-preview/content.html` (the page's content) and a
+`preview.html` that loads it, with a page editor (`site/editor/`). Published as the claude.ai
+preview artifact with the `artifact`, `assets` and `user` capabilities, anyone who can edit the
+artifact gets an **Edit page** button: change text and links, replace photos, drag gauges, move,
+copy or delete blocks, set the accent colour, then Save (it rewrites `content.html` there).
+
+To bring those edits into the real site, read `content.html` (and any uploaded photos, served at
+`/_blob/<id>`) from the artifact and copy them into `src/index.html` and `src/img/`, putting the
+`{{name}}`-style placeholders back.

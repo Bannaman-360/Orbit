@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+**AI tools**
+- Sharper picture is gone. It was too slow to be worth it. Projects that used it open as before, without it; smooth slow motion on those clips stays on. The Clip panel's section is now called Smooth slow motion, and the sharper picture AI model is deleted from your computer to free the space.
+
 ## 0.1.0-beta.25
 
 **Free plan and Pro**

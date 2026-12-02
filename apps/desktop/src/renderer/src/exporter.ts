@@ -324,20 +324,19 @@ export async function exportTimeline(tlIn: Timeline, opts: ExportOptions, onProg
 async function exportWith(tl: Timeline, opts: ExportOptions, comp: Compositor, o: { width: number; height: number; total: number; deepKind: 'hevc10' | 'prores' | null; codec: 'avc' | 'hevc'; layout: YuvLayout | null }, onProgress: (p: ExportProgress) => void, signal: AbortSignal): Promise<ExportResult> {
   const { width, height, total, deepKind, codec, layout } = o;
 
-  // Smooth slow motion and sharper pictures: made first where they aren't yet. (360 clips get
-  // theirs while the export draws them: their AI models are made ready here.)
+  // Smooth slow motion: made first where it isn't yet. (360 clips get theirs while the export
+  // draws them: the AI model is made ready here.)
   const improved = [...tl.clips, ...tl.connected].filter((c) => enhanceOn(c.enhance));
   const is360 = new Set<string>();
   for (const c of improved) if ((await getMedia(c.mediaPath)).is360) is360.add(c.id);
   const live = improved.filter((c) => is360.has(c.id));
   if (live.length) {
     onProgress({ fraction: 0, stage: 'Getting the AI models ready' });
-    await loadModels(live.some((c) => c.enhance?.smooth), live.some((c) => c.enhance?.upscale), signal);
+    await loadModels(signal);
   }
   const wanting = improved.filter((c) => !is360.has(c.id) && copyState(c).state !== 'ready');
   for (const [i, c] of wanting.entries()) {
-    const what = c.enhance?.smooth && c.enhance.upscale ? 'smooth slow motion and sharper pictures' : c.enhance?.smooth ? 'smooth slow motion' : 'sharper pictures';
-    await copyFor(c, (f) => onProgress({ fraction: 0, stage: `Making ${what} (${wanting.length > 1 ? `clip ${i + 1} of ${wanting.length}, ` : ''}${Math.round(f * 100)}%)` }), signal);
+    await copyFor(c, (f) => onProgress({ fraction: 0, stage: `Making smooth slow motion (${wanting.length > 1 ? `clip ${i + 1} of ${wanting.length}, ` : ''}${Math.round(f * 100)}%)` }), signal);
   }
 
   onProgress({ fraction: 0, stage: 'Analysing stabilization' });
@@ -546,7 +545,6 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
           applyMasks(r, v.clip, media, look, v.mediaUs, MASK_WIDTH);
           presentLook(r, look, { time: v.mediaUs, clip: v.clip });
         }
-        if (aiOn && v.clip.enhance?.upscale) { const a0 = performance.now(); picture = await ai.sharpen(v.clip.id, picture ?? (r.canvas as OffscreenCanvas)); aiMs += performance.now() - a0; }
         if (picture) pictures.set(v.clip.id, picture);
         aiHere ||= aiOn;
         looks.push({ clip: v.clip, look, track: v.track, role: v.role });

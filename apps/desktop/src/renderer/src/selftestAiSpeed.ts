@@ -1,12 +1,12 @@
-// How fast the AI tools export (smooth slow motion, sharper pictures), and where the time goes.
+// How fast smooth slow motion exports, and where the time goes.
 // Not a pass/fail check of the pictures' content (the `ai` mode does that): it times exports of a
-// real 360 ride and of a regular clip, and checks the models' pictures still match the ones kept
+// real 360 ride and of a regular clip, and checks the model's pictures still match the ones kept
 // from an earlier run (selftest-out/aispeed-ref-*.png, written the first time), so a faster way
 // of running them can be seen not to change what they make.
 
 import { addClip, emptyTimeline, newClip, type TimelineClip } from '@ace/project';
 import { ace } from './api';
-import { aiCost, between, copyFor, enhanceEp, enhanceHalf, forgetCopies, lastBuild, loadModels, modelsVariant, upscale4 } from './aiCopy';
+import { aiCost, between, copyFor, enhanceEp, forgetCopies, lastBuild, loadModels } from './aiCopy';
 import { exportAiStats, exportTimeline } from './exporter';
 import { getMedia } from './media';
 import { framesOf, subjectClip, type Pic } from './selftestAi';
@@ -64,34 +64,21 @@ export async function aiSpeedCheck() {
   const ride = all.find((f) => f.endsWith('max2/GS010004.360'));
 
   const tl0 = performance.now();
-  await loadModels(true, true);
+  await loadModels();
   out['models loaded (ms)'] = Math.round(performance.now() - tl0);
   out['models run on'] = enhanceEp;
 
-  // --- The models alone, on fixed pictures: full floats, then as exports run them (half floats
-  // where the graphics chip can), each against the pictures kept from the first run -------------
+  // --- The model alone, on fixed pictures, against the picture kept from the first run ------------
   {
     const path = await subjectClip();
     const fr = await framesOf(path, 1280, 720, 3 * S, 3.1 * S);
     const a = fr[0]!.pic, b = fr[1]!.pic;
-    const small = (await framesOf(path, 640, 360, 3 * S, 3.04 * S))[0]!.pic;
-    for (const how of ['full', 'export'] as const) {
-      await modelsVariant(how === 'full' ? { half: false } : {});
-      const tag = how === 'full' ? 'full floats' : enhanceHalf ? 'half floats' : 'full floats (no half floats here)';
-      await between(new Uint8ClampedArray(a.d), new Uint8ClampedArray(b.d), 1280, 720, [0.5]); // (warm up)
-      resetCost();
-      let t = performance.now();
-      const [mid] = await between(new Uint8ClampedArray(a.d), new Uint8ClampedArray(b.d), 1280, 720, [0.5]);
-      out[`RIFE 720p, one picture, ${tag} (ms)`] = { all: Math.round(performance.now() - t), model: Math.round(aiCost.run), prep: Math.round(aiCost.prep), post: Math.round(aiCost.post) };
-      await sameAsBefore(`rife720-${how}`, 'rife720', { w: 1280, h: 720, d: mid! }, out, ok);
-      await upscale4(new Uint8ClampedArray(small.d), 640, 360); // (warm up)
-      resetCost();
-      t = performance.now();
-      const up = await upscale4(new Uint8ClampedArray(small.d), 640, 360);
-      out[`Real-ESRGAN 640×360 → 2560×1440, ${tag} (ms)`] = { all: Math.round(performance.now() - t), model: Math.round(aiCost.run), prep: Math.round(aiCost.prep), post: Math.round(aiCost.post) };
-      await sameAsBefore(`esrgan360p-${how}`, 'esrgan360p', { w: up.w, h: up.h, d: up.img }, out, ok);
-    }
-    out['exports run in half floats'] = enhanceHalf;
+    await between(new Uint8ClampedArray(a.d), new Uint8ClampedArray(b.d), 1280, 720, [0.5]); // (warm up)
+    resetCost();
+    const t = performance.now();
+    const [mid] = await between(new Uint8ClampedArray(a.d), new Uint8ClampedArray(b.d), 1280, 720, [0.5]);
+    out['RIFE 720p, one picture (ms)'] = { all: Math.round(performance.now() - t), model: Math.round(aiCost.run), prep: Math.round(aiCost.prep), post: Math.round(aiCost.post) };
+    await sameAsBefore('rife720', 'rife720', { w: 1280, h: 720, d: mid! }, out, ok);
   }
 
   // --- 360 exports, as made from what the export draws ---------------------------------------------
@@ -111,10 +98,7 @@ export async function aiSpeedCheck() {
     try {
       // A plain 1080p export of the same part, for comparison (no AI).
       await run('360 plain 1080p', { ...base, outUs: 61.5 * S }, 1080);
-      await run('360 sharper 1080p', { ...base, outUs: 61.3 * S, enhance: { upscale: 2 } }, 1080);
       await run('360 smooth 1080p', { ...base, outUs: 61.25 * S, speed: 0.25, enhance: { smooth: true } }, 1080);
-      await run('360 smooth+sharper 1080p', { ...base, outUs: 61.1 * S, speed: 0.25, enhance: { smooth: true, upscale: 2 } }, 1080);
-      await run('360 sharper 4K', { ...base, outUs: 61.1 * S, enhance: { upscale: 2 } }, 2160);
     } catch (e) { ok('360 AI exports run', false, String(e)); }
   } else out['360'] = 'skipped (no GS010004.360)';
 
@@ -133,7 +117,6 @@ export async function aiSpeedCheck() {
     };
     try {
       await copy('720p clip smooth (¼ speed, 0.5 s)', { ...clip0, inUs: 2 * S, outUs: 2.5 * S, speed: 0.25, enhance: { smooth: true } });
-      await copy('720p clip sharper (2×, 0.2 s)', { ...clip0, inUs: 3 * S, outUs: 3.2 * S, enhance: { upscale: 2 } });
     } catch (e) { ok('regular AI copies are made', false, String(e)); }
   }
   return { fails, ...out };

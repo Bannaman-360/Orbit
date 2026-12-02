@@ -1,15 +1,15 @@
-// Improved copies of clips (AI): the part of a clip in use, made once with in-between frames
-// where it plays slowly (RIFE) and/or bigger and sharper (Real-ESRGAN), kept on this computer.
+// Smooth slow motion copies of clips (AI): the part of a clip in use, made once with in-between
+// frames where it plays slowly (RIFE), kept on this computer.
 // The copy has the recording's own timeline (the same media times, more of them where smoothed),
 // so the player and the export just read it instead of the original.
 // 360 videos are different: they are far too big to copy this way, so the export makes the
-// in-between frames and sharper pictures from what it draws (see exportAi.ts), and the preview
+// in-between frames from what it draws (see exportAi.ts), and the preview
 // shows the clip without them.
 
 import { CanvasSource, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_VERY_HIGH, StreamTarget, type StreamTargetChunk } from 'mediabunny';
 import { find360Pair, openMedia, TrackDecoder, type VideoTrackInfo } from '@ace/engine';
 import { equirectLayout, goproMaxLayout, ReframeRenderer, layoutForSize } from '@ace/media360';
-import { enhancedSize, enhanceKey, enhanceOn, framesPerGap, type TimelineClip } from '@ace/project';
+import { enhanceKey, enhanceOn, framesPerGap, type TimelineClip } from '@ace/project';
 import { ace, ipcReader } from './api';
 import { ensureModel, modelFile } from './aiModels';
 import { copyInput, specialColor } from './color';
@@ -18,7 +18,7 @@ import type { PreviewSource } from './proxy';
 import type { EnhanceIn, EnhanceOut, Variant } from './enhanceWorker';
 import { sleep } from './sleep';
 
-export const RIFE = 'rife-4.25-lite', ESRGAN = 'realesr-general-x4v3';
+export const RIFE = 'rife-4.25-lite';
 const KEYFRAME_S = 0.5;
 
 /** One copy per recording part and improvements (clips can share one). */
@@ -86,7 +86,7 @@ const cancelled = () => new DOMException('Cancelled', 'AbortError');
 function stopWorker() {
   worker?.terminate();
   worker = null;
-  loaded.rife = loaded.esrgan = false;
+  loaded = false;
   for (const w of waiting.values()) w.fail(cancelled());
   waiting.clear();
 }
@@ -119,31 +119,17 @@ function ask(m: EnhanceIn, transfer: Transferable[] = [], signal?: AbortSignal):
     worker!.postMessage(m, transfer);
   });
 }
-/** How the models run, for checking ('webgpu' on the graphics chip, 'wasm' if not), and whether in half floats. */
+/** How the model runs, for checking ('webgpu' on the graphics chip, 'wasm' if not). */
 export let enhanceEp = '';
-export let enhanceHalf = false;
-const loaded = { rife: false, esrgan: false };
-// Real-ESRGAN also comes in half floats, used where the graphics chip can: about a third quicker,
-// the same pictures. (RIFE in half floats measured no quicker on an M4, so it stays in full floats.)
-const FILES = { rife: ['rife_v425lite.onnx', null], esrgan: ['realesr-general-x4v3.onnx', 'realesr-general-x4v3_fp16.onnx'] } as const;
-const bytes = async (id: string, name: string) => (await modelFile(id, name)).slice().buffer;
-/** A model's files: full floats, and half floats where there are some. */
-const both = async (id: string, which: 'rife' | 'esrgan') => {
-  const [full, half] = FILES[which];
-  return { full: await bytes(id, full), half: half ? await bytes(id, half).catch(() => undefined) : undefined };
-};
-const ready = (r: EnhanceOut) => { if (r.kind === 'ready') { enhanceEp = r.ep; enhanceHalf = r.half; } };
-/** Makes sure the models are downloaded and loaded (a cancel stops waiting at once). */
-export async function loadModels(smooth: boolean, upscale: boolean, signal?: AbortSignal) {
-  if (smooth && !loaded.rife) { await untilAborted(ensureModel(RIFE), signal); const b = await both(RIFE, 'rife'); ready(await ask({ kind: 'load', id: nextId++, rife: b.full, rife16: b.half }, [], signal)); loaded.rife = true; }
-  if (upscale && !loaded.esrgan) { await untilAborted(ensureModel(ESRGAN), signal); const b = await both(ESRGAN, 'esrgan'); ready(await ask({ kind: 'load', id: nextId++, esrgan: b.full, esrgan16: b.half }, [], signal)); loaded.esrgan = true; }
-}
-/** For checking: loads both models another way (e.g. `{ half: false }`: full floats only). */
-export async function modelsVariant(variant: Variant) {
-  await ensureModel(RIFE); await ensureModel(ESRGAN);
-  const r = await both(RIFE, 'rife'), e = await both(ESRGAN, 'esrgan');
-  ready(await ask({ kind: 'load', id: nextId++, rife: r.full, rife16: r.half, esrgan: e.full, esrgan16: e.half, variant }));
-  loaded.rife = loaded.esrgan = true;
+let loaded = false;
+const rifeBytes = async () => (await modelFile(RIFE, 'rife_v425lite.onnx')).slice().buffer;
+const ready = (r: EnhanceOut) => { if (r.kind === 'ready') enhanceEp = r.ep; };
+/** Makes sure the model is downloaded and loaded (a cancel stops waiting at once). */
+export async function loadModels(signal?: AbortSignal) {
+  if (loaded) return;
+  await untilAborted(ensureModel(RIFE), signal);
+  ready(await ask({ kind: 'load', id: nextId++, rife: await rifeBytes() }, [], signal));
+  loaded = true;
 }
 /** Where the AI pictures' time went (ms, added up; for checking and tuning). `wait`: from asking
  *  to the answer, all in; prep/run/post: the worker's own parts (see enhanceWorker.ts). */
@@ -153,28 +139,21 @@ const timed = async (m: EnhanceIn, transfer: Transferable[], signal?: AbortSigna
   const r = await ask(m, transfer, signal);
   aiCost.calls++;
   aiCost.wait += performance.now() - t0;
-  if (r.kind === 'frames' || r.kind === 'image') { aiCost.prep += r.ms.prep; aiCost.run += r.ms.run; aiCost.post += r.ms.post; }
+  if (r.kind === 'frames') { aiCost.prep += r.ms.prep; aiCost.run += r.ms.run; aiCost.post += r.ms.post; }
   return r;
 };
 export const between = async (a: Uint8ClampedArray, b: Uint8ClampedArray, w: number, h: number, ts: number[], signal?: AbortSignal) => {
   // (The models may have been stopped by a cancel elsewhere: loaded again if so.)
-  await loadModels(true, false, signal);
+  await loadModels(signal);
   const r = await timed({ kind: 'between', id: nextId++, a, b, w, h, ts }, [], signal);
   return r.kind === 'frames' ? r.frames : [];
-};
-export const upscale4 = async (img: Uint8ClampedArray, w: number, h: number, signal?: AbortSignal) => {
-  await loadModels(false, true, signal);
-  const r = await timed({ kind: 'upscale', id: nextId++, img, w, h }, [img.buffer], signal);
-  if (r.kind !== 'image') throw new Error('Upscaling gave nothing back');
-  return r;
 };
 
 /** For checking: loads RIFE another way (layout, graph optimisation, CPU, full floats). */
 export async function rifeVariant(variant: Variant) {
   await ensureModel(RIFE);
-  const b = await both(RIFE, 'rife');
-  ready(await ask({ kind: 'load', id: nextId++, rife: b.full, rife16: b.half, variant }));
-  loaded.rife = true;
+  ready(await ask({ kind: 'load', id: nextId++, rife: await rifeBytes(), variant }));
+  loaded = true;
 }
 
 /** Stats of the last copy made, for checking. */
@@ -182,27 +161,24 @@ export const lastBuild = { frames: 0, made: 0, ms: 0, width: 0, height: 0 };
 
 /** Makes the copy of a clip into `file`. `onProgress`: 0–1. */
 async function build(c: TimelineClip, m: Media, file: string, onProgress: (f: number) => void, signal: AbortSignal) {
-  const e = c.enhance!;
-  if (m.is360) throw new Error('360 videos get smooth slow motion and sharper pictures in the export');
-  const smooth = !!e.smooth, up = !!e.upscale;
+  if (m.is360) throw new Error('360 videos get smooth slow motion in the export');
   onProgress(0);
-  await loadModels(smooth, up, signal);
+  await loadModels(signal);
   const t0 = performance.now();
   const times = sourceTimes(c, m);
-  const gaps = smooth ? framesPerGap(c, times) : times.slice(0, -1).map(() => 1);
+  const gaps = framesPerGap(c, times);
   const sw = m.tracks[0]!.width, sh = m.tracks[0]!.height;
-  const size = up ? enhancedSize(sw, sh, e) : { w: sw, h: sh, scale: 1 };
+  const size = { w: sw, h: sh };
   const codec = (await canEncodeVideo('avc', { width: size.w, height: size.h })) ? 'avc' : (await canEncodeVideo('hevc', { width: size.w, height: size.h })) ? 'hevc' : 'vp9';
   const part = `${file}.part`;
   await ace.createFile(part);
   const writable = new WritableStream<StreamTargetChunk>({ write: (chunk) => ace.writeAt(part, chunk.position, chunk.data) });
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: new StreamTarget(writable) });
-  // One picture per stream (two for a .360): read at its recorded size, written at the copy's.
+  // One picture per stream (two for a .360): read and written at its recorded size.
   const readers = m.tracks.map(() => new OffscreenCanvas(sw, sh));
   const rctx = readers.map((cv) => cv.getContext('2d', { willReadFrequently: true })!);
   const writers = m.tracks.map(() => new OffscreenCanvas(size.w, size.h));
-  const wctx = writers.map((cv) => { const x = cv.getContext('2d')!; x.imageSmoothingQuality = 'high'; return x; });
-  const big = up ? new OffscreenCanvas(sw * 4, sh * 4) : null, bctx = big?.getContext('2d') ?? null;
+  const wctx = writers.map((cv) => cv.getContext('2d')!);
   // Log, HLG and wide-colour files keep their recorded values (as preview copies do).
   const special = specialColor(m.color);
   const renderers = special ? await Promise.all(m.tracks.map(() => ReframeRenderer.create(new OffscreenCanvas(sw, sh)))) : null;
@@ -239,11 +215,7 @@ async function build(c: TimelineClip, m: Media, file: string, onProgress: (f: nu
   /** Writes one picture per stream at media time t, shown for `dur`. */
   const write = async (pics: Uint8ClampedArray[], t: number, dur: number) => {
     for (let k = 0; k < pics.length; k++) {
-      if (up) {
-        const r = await upscale4(new Uint8ClampedArray(pics[k]!), sw, sh, signal);
-        bctx!.putImageData(new ImageData(r.img as Uint8ClampedArray<ArrayBuffer>, r.w, r.h), 0, 0);
-        wctx[k]!.drawImage(big!, 0, 0, size.w, size.h);
-      } else wctx[k]!.putImageData(new ImageData(pics[k]! as Uint8ClampedArray<ArrayBuffer>, sw, sh), 0, 0);
+      wctx[k]!.putImageData(new ImageData(pics[k]! as Uint8ClampedArray<ArrayBuffer>, sw, sh), 0, 0);
       signal.throwIfAborted();
       await sources[k]!.add((t - base) / 1e6, dur / 1e6);
     }

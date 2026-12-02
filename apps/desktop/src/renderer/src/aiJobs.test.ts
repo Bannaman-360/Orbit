@@ -8,34 +8,33 @@ const name = (c: TimelineClip) => c.mediaPath.split('/').pop()!;
 
 describe('AI progress', () => {
   const slow = clip('/v/a.mp4', { smooth: true }, 0.25);
-  const sharp = clip('/v/b.mp4', { upscale: 2 });
-  const both = clip('/v/c.mp4', { smooth: true, upscale: 4 }, 0.5);
+  const half = clip('/v/b.mp4', { smooth: true }, 0.5);
+  const third = clip('/v/c.mp4', { smooth: true }, 0.3);
   const plain = clip('/v/d.mp4', undefined);
   const states: Record<string, CopyState> = { '/v/a.mp4': { state: 'waiting' }, '/v/b.mp4': { state: 'making', fraction: 0.42 }, '/v/c.mp4': { state: 'failed', error: 'Decoding stalled' } };
   const stateOf = (c: TimelineClip) => states[c.mediaPath] ?? { state: 'none' };
 
   it('lists the copies the clips want, the one being made first', () => {
-    const jobs = aiJobs([slow, sharp, both, plain], stateOf, keyOf);
+    const jobs = aiJobs([slow, half, third, plain], stateOf, keyOf);
     expect(jobs.map((j) => [name(j.clip), j.state, j.what])).toEqual([
-      ['b.mp4', 'making', 'Sharper picture (2×)'],
+      ['b.mp4', 'making', 'Smooth slow motion'],
       ['a.mp4', 'waiting', 'Smooth slow motion'],
-      ['c.mp4', 'failed', 'Smooth slow motion and sharper picture (4×)'],
+      ['c.mp4', 'failed', 'Smooth slow motion'],
     ]);
     expect(jobs[0]!.fraction).toBe(0.42);
     expect(jobs[2]!.error).toBe('Decoding stalled');
   });
 
-  it('shows a copy shared by two clips once, and 360 clips are never upscaled', () => {
+  it('shows a copy shared by two clips once', () => {
     const again = { ...slow, id: 'other' };
     const jobs = aiJobs([slow, again], stateOf, keyOf);
     expect(jobs).toHaveLength(1);
     expect(jobs[0]!.clips).toBe(2);
-    expect(aiJobs([both], stateOf, keyOf, () => true)[0]!.what).toBe('Smooth slow motion');
   });
 
   it('sums it up for the status bar', () => {
-    expect(jobsSummary(aiJobs([slow, sharp, both], stateOf, keyOf), name)).toBe('Sharper picture (2×): b.mp4 42% (1 waiting, 1 couldn’t be made)');
-    expect(jobsSummary(aiJobs([both], stateOf, keyOf), name)).toBe('AI: 1 copy couldn’t be made');
+    expect(jobsSummary(aiJobs([slow, half, third], stateOf, keyOf), name)).toBe('Smooth slow motion: b.mp4 42% (1 waiting, 1 couldn’t be made)');
+    expect(jobsSummary(aiJobs([third], stateOf, keyOf), name)).toBe('AI: 1 copy couldn’t be made');
     expect(jobsSummary(aiJobs([plain], stateOf, keyOf), name)).toBeNull();
     expect(jobsSummary(aiJobs([slow], () => ({ state: 'ready' }), keyOf), name)).toBeNull();
   });

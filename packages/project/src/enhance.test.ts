@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canUpscale, enhancedSize, enhanceKey, framesPerGap, smoothFactor } from './enhance';
-import { newClip } from './timeline';
+import { cleanEnhance, enhanceKey, enhanceOn, framesPerGap, smoothFactor } from './enhance';
+import { loadTimeline, newClip } from './timeline';
 
 const S = 1e6;
 const clip = (speed: number) => ({ ...newClip('a.mp4', 10 * S, false), speed });
@@ -24,12 +24,16 @@ describe('AI improvements', () => {
     expect(n.every((x) => x >= 1 && x <= 4)).toBe(true);
   });
 
-  it('upscaled sizes stay within 4K and even', () => {
-    expect(enhancedSize(1280, 720, { upscale: 2 })).toEqual({ w: 2560, h: 1440, scale: 2 });
-    expect(enhancedSize(1280, 720, { upscale: 4 })).toEqual({ w: 3840, h: 2160, scale: 3 });
-    expect(enhancedSize(1920, 1080, { upscale: 4 }).w).toBe(3840);
-    expect(canUpscale(3840, 2160)).toBe(false);
-    expect(canUpscale(1920, 1080)).toBe(true);
+  it('projects that asked for a sharper picture open without it, keeping smooth slow motion', () => {
+    expect(cleanEnhance({ upscale: 2 })).toBeUndefined();
+    expect(cleanEnhance({ smooth: true, upscale: 4 })).toEqual({ smooth: true });
+    expect(cleanEnhance(null)).toBeUndefined();
+    const saved = { clips: [{ ...clip(1), enhance: { upscale: 2 } }, { ...clip(0.5), enhance: { smooth: true, upscale: 4 } }], connected: [{ ...clip(1), trackId: 'v2', startUs: 0, enhance: { upscale: 2 } }], tracks: [{ id: 'v2' }] };
+    const tl = loadTimeline(JSON.parse(JSON.stringify(saved)));
+    expect('enhance' in tl.clips[0]!).toBe(false);
+    expect(tl.clips[1]!.enhance).toEqual({ smooth: true });
+    expect(enhanceOn(tl.clips[1]!.enhance)).toBe(true);
+    expect('enhance' in tl.connected[0]!).toBe(false);
   });
 
   it('a copy is made again only when what it depends on changes', () => {
@@ -37,6 +41,8 @@ describe('AI improvements', () => {
     expect(enhanceKey(a)).toBe(enhanceKey({ ...a, look: { ...a.look, yaw: 30 } }));
     expect(enhanceKey(a)).not.toBe(enhanceKey({ ...a, speed: 0.25 }));
     expect(enhanceKey(a)).not.toBe(enhanceKey({ ...a, outUs: 5 * S }));
-    expect(enhanceKey({ ...a, enhance: { upscale: 2 } })).toBe(enhanceKey({ ...a, speed: 0.3, enhance: { upscale: 2 } }));
+    expect(enhanceKey({ ...a, enhance: {} })).toBe(enhanceKey({ ...a, speed: 0.3, enhance: {} }));
+    // (The same names as before sharper pictures went, so copies already made are kept.)
+    expect(enhanceKey(a)).toMatch(/\|s1\|u1\|/);
   });
 });

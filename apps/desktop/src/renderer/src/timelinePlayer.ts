@@ -142,7 +142,7 @@ export class TimelinePlayer {
 
   private slotFor(clip: TimelineClip, media: Media, mediaUs: number): Slot {
     let s = this.slots.get(clip.id);
-    // The AI copy (smooth slow motion, sharper picture) when it's ready, else the preview source.
+    // The AI copy (smooth slow motion) when it's ready, else the preview source.
     const source = aiSource(clip) ?? previewSource(media);
     if (s && (s.media !== media || s.source !== source)) {
       this.drop(clip.id);

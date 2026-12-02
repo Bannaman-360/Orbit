@@ -1,8 +1,8 @@
-// Milestone 5, AI tools: smart reframe (and, as they land, auto subtitles, smooth slow motion and
-// sharper pictures). Runs hidden; generates its own footage where the right answer is known.
+// Milestone 5, AI tools: smart reframe, auto subtitles and smooth slow motion. (Sharper pictures
+// were taken out after beta 25.) Runs hidden; generates its own footage where the right answer is known.
 
 import { AudioBufferSource, BufferTarget, CanvasSource, canEncodeAudio, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny';
-import { addClip, emptyTimeline, fromSrt, lookAt, newClip, toSrt, withCaptions, type Timeline } from '@ace/project';
+import { addClip, emptyTimeline, fromSrt, loadTimeline, lookAt, newClip, toSrt, withCaptions, type Timeline } from '@ace/project';
 import { ace as aceApi } from './api';
 import { makeSubtitles } from './subtitles';
 import { ace } from './api';
@@ -321,10 +321,11 @@ export async function aiCheck(api: EditorApi) {
       const sx = (await createImageBitmap(new Blob([(await ace.readAll(shot)) as Uint8Array<ArrayBuffer>]))).width / window.innerWidth;
       const px = redAt(await readPicture(shot, { x: frameBox.left * sx, y: frameBox.top * sx, w: frameBox.width * sx, h: frameBox.height * sx }));
       document.querySelector<HTMLElement>('.dock-tab[data-panel="clip"]')?.click();
-      openSection('Smooth & sharp');
+      openSection('Smooth slow motion');
       await sleep(400);
-      const sect = document.querySelector('[data-section="Smooth & sharp"]')?.textContent ?? '';
-      ok('the Clip panel shows Smooth & sharp, ready', sect.includes('Smooth slow motion') && sect.includes('Ready'), sect.slice(0, 160));
+      const sect = document.querySelector('[data-section="Smooth slow motion"]')?.textContent ?? '';
+      ok('the Clip panel shows Smooth slow motion, ready', sect.includes('Smooth slow motion') && sect.includes('Ready'), sect.slice(0, 160));
+      ok('and has no sharper picture tool', !/sharper/i.test(document.querySelector('[data-panel-body="clip"]')?.textContent ?? sect), sect.slice(0, 160));
       await ace.capture('ai-smooth-section');
       ok('the preview shows the in-between frame half way between recorded ones', px !== null && Math.abs(px - subjectX(mid / S)) * 1280 < 3, px !== null && { got: +(px * 1280).toFixed(1), want: +(subjectX(mid / S) * 1280).toFixed(1) });
 
@@ -340,52 +341,38 @@ export async function aiCheck(api: EditorApi) {
     }
   }
 
-  // --- Sharper pictures ---------------------------------------------------------------------------
+  // --- AI progress ------------------------------------------------------------------------------
   {
-    const small = { ...clip0, inUs: 3 * S, outUs: 3.2 * S, enhance: { upscale: 2 as const } };
-    const t3 = performance.now();
-    let src: Awaited<ReturnType<typeof copyFor>> | null = null;
-    // While it's made, AI progress shows it: a line in the status bar, and the panel with a row for it.
-    api.setTimeline(addClip(emptyTimeline(), small));
-    const making = copyFor(small);
+    const other = { ...clip0, inUs: 3 * S, outUs: 3.5 * S, speed: 0.25, enhance: { smooth: true } };
+    // While a copy is made, AI progress shows it: a line in the status bar, and the panel with a row for it.
+    api.setTimeline(addClip(emptyTimeline(), other));
+    const making = copyFor(other);
     let line = '', row = '', finished = false;
     making.then(() => { finished = true; }, () => { finished = true; });
     for (let i = 0; i < 300 && !(line && row) && !finished; i++) {
       await sleep(100);
       const st = document.querySelector<HTMLElement>('.ai-status');
-      if (st?.textContent?.includes('Sharper picture')) {
+      if (st?.textContent?.includes('Smooth slow motion')) {
         line = st.textContent;
         if (!document.querySelector('.ai-progress')) [...st.querySelectorAll('button')].find((b) => b.textContent === 'Show')?.click();
       }
       row = document.querySelector('.ai-progress [data-ai-job="making"]')?.textContent ?? '';
     }
-    ok('AI progress: the status bar says a sharper picture is being made, with %', /Sharper picture \(2×\): .+ \d+%/.test(line), line);
-    ok('AI progress: the panel lists it as being made', row.includes('Making') && row.includes('Sharper picture'), row);
+    ok('AI progress: the status bar says smooth slow motion is being made, with %', /Smooth slow motion: .+ \d+%/.test(line), line);
+    ok('AI progress: the panel lists it as being made', row.includes('Making') && row.includes('Smooth slow motion'), row);
     if (row) await ace.capture('ai-progress-panel');
     document.querySelector<HTMLElement>('.ai-progress [aria-label="Close"]')?.click();
-    try { src = await making; } catch (e) { ok('sharper pictures are made', false, String(e)); }
-    if (src) {
-      const t = src.tracks[0]!;
-      out['upscaling took (s per picture)'] = +((performance.now() - t3) / 1000 / Math.max(1, lastBuild.made)).toFixed(2);
-      ok('the copy is twice the size', t.width === 2560 && t.height === 1440, [t.width, t.height]);
-      ok('one picture for each recorded one', lastBuild.made === lastBuild.frames, [lastBuild.frames, lastBuild.made]);
-      // Sharper than simply enlarging: more fine detail (edge strength) than a plain resize of the original.
-      const [orig] = await framesOf(path, 2560, 1440, 3.1 * S, 3.2 * S);
-      const dec = new TrackDecoder(src.reader, t);
-      const at = t.samples.map((x) => x.timestamp).sort((a, b) => a - b).find((x) => x >= orig!.t - 500)!;
-      dec.seek(at);
-      let f: VideoFrame | null = null;
-      for (let i = 0; i < 3000 && !f; i++) { void dec.pump(); f = dec.frameAt(at); if (!f) await sleep(2); }
-      const cv = new OffscreenCanvas(2560, 1440), x = cv.getContext('2d', { willReadFrequently: true })!;
-      x.drawImage(f!, 0, 0);
-      const up = { w: 2560, h: 1440, d: x.getImageData(0, 0, 2560, 1440).data };
-      dec.close();
-      const edges = (p: Pic) => { let s = 0; for (let y = 400; y < 1000; y += 2) for (let xx = 400; xx < 2100; xx += 2) { const i = (y * p.w + xx) * 4; s += Math.abs(p.d[i + 1]! - p.d[i + 5]!); } return s; };
-      const e0 = edges(orig!.pic), e1 = edges(up);
-      ok('the picture is sharper than plain enlarging', e1 > e0 * 1.15, { plain: e0, sharper: e1 });
-      const same = redAt({ w: 2560, h: 1440, d: up.d }), want = redAt(orig!.pic);
-      ok('and shows the same thing in the same place', same !== null && want !== null && Math.abs(same - want) < 0.005, [same, want]);
-    }
+    try { await making; } catch (e) { ok('the second smooth copy is made', false, String(e)); }
+  }
+
+  // --- A project saved with a sharper picture (the tool is gone) opens with smooth slow motion only
+  {
+    const saved = JSON.parse(JSON.stringify(addClip(emptyTimeline(), { ...clip0, inUs: 2 * S, outUs: 2.5 * S, speed: 0.25, enhance: { smooth: true } }))) as Timeline;
+    (saved.clips[0]!.enhance as Record<string, unknown>).upscale = 4;
+    const tl = loadTimeline(saved);
+    api.setTimeline(tl);
+    await settle(api, 2);
+    ok('an old project with a sharper picture opens, keeping smooth slow motion', JSON.stringify(tl.clips[0]!.enhance) === '{"smooth":true}' && copyState(tl.clips[0]!).state !== 'failed', tl.clips[0]!.enhance);
   }
 
   // --- Auto subtitles -----------------------------------------------------------------------------
@@ -460,7 +447,7 @@ export async function aiCheck(api: EditorApi) {
     ok('and turns calmly', ks.length >= 2 && fastest < 90, { keys: ks.length, fastest: +fastest.toFixed(1) });
   } else out['360 ride'] = 'skipped (no GS010004.360)';
 
-  // --- 360: smooth slow motion and sharper pictures, made in the export only ----------------------
+  // --- 360: smooth slow motion, made in the export only -------------------------------------------
   if (ride) {
     const rm = await getMedia(ride);
     const base = { ...newClip(ride, rm.durationUs, true), id: 'ai360', inUs: 61 * S };
@@ -497,16 +484,6 @@ export async function aiCheck(api: EditorApi) {
       out['360 cancel took (ms)'] = Math.round(performance.now() - tc);
       ok('cancelling a 360 AI export stops within a second', how === 'AbortError' && performance.now() - tc < 1000, how);
       await settled;
-    }
-    // Sharper picture: a few frames of 720p.
-    {
-      const sharp = { ...base, outUs: 61.2 * S, enhance: { upscale: 2 as const } };
-      const t1 = performance.now();
-      try {
-        await exportTimeline(addClip(emptyTimeline(), sharp), { path: await ace.selftestOut('ai-360-sharp.mp4'), resolution: 720, fps: 30, codec: 'avc', quality: 'high' }, () => {}, new AbortController().signal);
-        out['360 sharper: s per frame (720p)'] = +((performance.now() - t1) / 1000 / Math.max(1, exportAiStats.frames)).toFixed(2);
-        ok('360 sharper picture exports, every frame redrawn', exportAiStats.frames >= 5 && exportAiStats.made === exportAiStats.frames, [exportAiStats.frames, exportAiStats.made]);
-      } catch (e) { ok('360 sharper picture exports', false, String(e)); }
     }
   }
   return { fails, ...out };

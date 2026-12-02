@@ -30,16 +30,14 @@ export const MODELS: ModelInfo[] = [
     id: 'rife-4.25-lite', name: 'Smooth slow motion (RIFE 4.25 lite)', what: 'Smooth slow motion', licence: 'MIT (hzwer)',
     files: [{ name: 'rife_v425lite.onnx', size: 22677513, sha256: '702802d0862ab78f2d72133c6bc3768e7e89b81756f7cd51d1055a2fe3d06577', hf: hf('t9749/rife-4.25-lite-onnx', '8d1488a82e19fd2f2ca5b3ee1d1bfacd6787b9df', 'rife_v425lite.onnx') }],
   },
-  {
-    id: 'realesr-general-x4v3', name: 'Sharper pictures (Real-ESRGAN general v3)', what: 'Upscale', licence: 'BSD-3-Clause (Xintao Wang)',
-    files: [
-      { name: 'realesr-general-x4v3.onnx', size: 4866420, sha256: '7b10e80021ec3e0ff35017ae5022791879d93a799b2e201e1010a37510202266', hf: hf('vlad-grig/realesr-general-x4v3-onnx', '0e95d93e454cf6b5de9bdf5a1c9e7ec340d38231', 'onnx/model.onnx') },
-      // The same model in half floats (made with scripts/half-models.py): about a third quicker on the
-      // graphics chip, the same pictures. Only on our release.
-      { name: 'realesr-general-x4v3_fp16.onnx', size: 2445231, sha256: '44d859267e4b771ea9e5cd74afdca978f10cdc6092c2a3cbd45da4bcec7bdafd', hf: `${RELEASE}/realesr-general-x4v3--realesr-general-x4v3_fp16.onnx` },
-    ],
-  },
 ];
+
+/** Models the app no longer uses (Real-ESRGAN went with sharper pictures): deleted from this
+ *  computer when the app starts, since the AI models window doesn't list them any more. */
+const RETIRED = ['realesr-general-x4v3'];
+export async function removeRetiredModels() {
+  for (const id of RETIRED) await rm(path.join(modelsDir(), id), { recursive: true, force: true }).catch(() => {});
+}
 
 /** Where a model's files go. Release assets are one flat list, so each file is named `<model>--<file>` there. */
 export const modelsDir = () => path.join(app.getPath('userData'), 'models');

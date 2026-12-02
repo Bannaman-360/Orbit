@@ -1,5 +1,5 @@
 // What the AI improvements are working on: one row for each improved copy the edit wants (smooth
-// slow motion, sharper pictures), made one at a time in the background, with progress and time left.
+// slow motion), made one at a time in the background, with progress and time left.
 // Kept free of the app's other parts so it can be checked on its own.
 
 import { enhanceOn, type TimelineClip } from '@ace/project';
@@ -12,7 +12,7 @@ export interface AiJob {
   clip: TimelineClip;
   /** How many clips share it. */
   clips: number;
-  /** "Smooth slow motion", "Sharper picture (2×)" or both. */
+  /** "Smooth slow motion". */
   what: string;
   state: 'making' | 'waiting' | 'failed' | 'ready';
   fraction: number;
@@ -20,19 +20,14 @@ export interface AiJob {
 }
 
 /** What a clip's copy improves, in words. */
-export function jobWhat(c: TimelineClip, is360 = false): string {
-  const e = c.enhance ?? {};
-  const parts: string[] = [];
-  if (e.smooth) parts.push('Smooth slow motion');
-  if (e.upscale && !is360) parts.push(`Sharper picture (${e.upscale}×)`);
-  if (parts.length === 2) return `${parts[0]} and ${parts[1]!.toLowerCase()}`;
-  return parts[0] ?? 'Improved copy';
+export function jobWhat(c: TimelineClip): string {
+  return c.enhance?.smooth ? 'Smooth slow motion' : 'Improved copy';
 }
 
 const ORDER = { making: 0, waiting: 1, failed: 2, ready: 3 } as const;
 
 /** The copies the clips want, the one being made first, then waiting, failed and ready ones. */
-export function aiJobs(clips: TimelineClip[], stateOf: (c: TimelineClip) => CopyState, keyOf: (c: TimelineClip) => string, is360: (c: TimelineClip) => boolean = () => false): AiJob[] {
+export function aiJobs(clips: TimelineClip[], stateOf: (c: TimelineClip) => CopyState, keyOf: (c: TimelineClip) => string): AiJob[] {
   const byKey = new Map<string, AiJob>();
   for (const c of clips) {
     if (!enhanceOn(c.enhance) || c.mediaPath.startsWith('seq:')) continue;
@@ -41,7 +36,7 @@ export function aiJobs(clips: TimelineClip[], stateOf: (c: TimelineClip) => Copy
     if (had) { had.clips++; continue; }
     const s = stateOf(c);
     if (s.state === 'none') continue;
-    byKey.set(key, { key, clip: c, clips: 1, what: jobWhat(c, is360(c)), state: s.state, fraction: s.state === 'making' ? s.fraction : s.state === 'ready' ? 1 : 0, error: s.state === 'failed' ? s.error : undefined });
+    byKey.set(key, { key, clip: c, clips: 1, what: jobWhat(c), state: s.state, fraction: s.state === 'making' ? s.fraction : s.state === 'ready' ? 1 : 0, error: s.state === 'failed' ? s.error : undefined });
   }
   return [...byKey.values()].sort((a, b) => ORDER[a.state] - ORDER[b.state]);
 }

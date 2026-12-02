@@ -1,6 +1,7 @@
-// AI improvements to a clip's picture, made once into a copy of the part of the clip in use:
-// smooth slow motion (in-between frames where it plays slowly) and sharper pictures (upscaling).
-// The preview plays the copy when it is ready; the export always uses it.
+// AI smooth slow motion: in-between frames where a clip plays slowly, made once into a copy of
+// the part of the clip in use. The preview plays the copy when it is ready; the export always uses it.
+// (Older projects may also ask for a sharper picture, `upscale`: that tool is gone, and loading
+// a project drops it, see cleanEnhance.)
 
 import { speedAt, speedRange } from './speed';
 import type { TimelineClip } from './timeline';
@@ -8,18 +9,19 @@ import type { TimelineClip } from './timeline';
 export interface Enhance {
   /** Make in-between frames where the clip plays slower than recorded. */
   smooth?: boolean;
-  /** Make the picture this many times bigger and sharper. */
-  upscale?: 2 | 4;
 }
 
 /** Slower than this counts as slow motion. */
 export const SLOW = 0.95;
 /** At most this many pictures for each recorded one. */
 export const MAX_SMOOTH = 8;
-/** The biggest copy made (pixels across the longer side, and in all). */
-export const MAX_SIDE = 3840, MAX_PIXELS = 3840 * 2160;
 
-export const enhanceOn = (e: Enhance | undefined): e is Enhance => !!e && (!!e.smooth || !!e.upscale);
+export const enhanceOn = (e: Enhance | undefined): e is Enhance => !!e?.smooth;
+
+/** What a saved project asked for, keeping only what still exists (undefined: nothing). */
+export function cleanEnhance(raw: unknown): Enhance | undefined {
+  return raw && typeof raw === 'object' && (raw as Enhance).smooth ? { smooth: true } : undefined;
+}
 
 /** The slowest the clip plays (its speed, or its ramp's slowest point). */
 export const slowest = (c: Pick<TimelineClip, 'speed' | 'speedKeys' | 'inUs' | 'outUs'>): number => speedRange(c).min;
@@ -43,21 +45,10 @@ export function framesPerGap(c: TimelineClip, times: number[]): number[] {
   });
 }
 
-/** The copy's picture size for a recorded size (even numbers, never past MAX_SIDE / MAX_PIXELS). */
-export function enhancedSize(w: number, h: number, e: Enhance): { w: number; h: number; scale: number } {
-  let k = e.upscale ?? 1;
-  k = Math.min(k, MAX_SIDE / Math.max(w, h), Math.sqrt(MAX_PIXELS / (w * h)));
-  k = Math.max(1, k);
-  const even = (v: number) => Math.max(2, Math.round(v / 2) * 2);
-  return { w: even(w * k), h: even(h * k), scale: k };
-}
-
-/** Whether upscaling a picture of this size does anything (it is under the biggest size). */
-export const canUpscale = (w: number, h: number) => enhancedSize(w, h, { upscale: 2 }).scale > 1.2;
-
-/** What decides a copy: the clip's part, its speeds where smoothing, and the improvements. */
+/** What decides a copy: the clip's part and its speeds. (The `u1` part stays so copies already
+ *  made keep their names.) */
 export function enhanceKey(c: TimelineClip): string {
   const e = c.enhance ?? {};
   const speeds = e.smooth ? `${smoothFactor(c)}:${c.speed}:${(c.speedKeys ?? []).map((k) => `${k.t},${k.speed}`).join(';')}` : '';
-  return `${c.inUs}-${c.outUs}|s${e.smooth ? 1 : 0}|u${e.upscale ?? 1}|${speeds}`;
+  return `${c.inUs}-${c.outUs}|s${e.smooth ? 1 : 0}|u1|${speeds}`;
 }

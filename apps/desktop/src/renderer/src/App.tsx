@@ -301,7 +301,7 @@ export function App() {
   const slotClip = useRef<(string | null)[]>(Array.from({ length: MAX_LAYERS }, () => null));
   // (Playback sees compound clips as the clips they hold.)
   const player = useMemo(() => new TimelinePlayer(() => sourceRef.current?.tl ?? flattenTimeline(tlRef.current)), []);
-  // AI copies (smooth slow motion, sharper pictures): show each as soon as it's ready.
+  // AI copies (smooth slow motion): show each as soon as it's ready.
   useEffect(() => { const off = onCopyChange(() => { proxyTick((n) => n + 1); player.invalidate(); }); return () => { off(); }; }, [player]);
   const aiClips = useMemo(() => { const f = flattenTimeline(tl); return [...f.clips, ...f.connected]; }, [tl]);
   useEffect(() => { ensureCopies(aiClips); }, [aiClips]);
@@ -2356,7 +2356,7 @@ export function App() {
     customize: cmdItem('customize', 'Customize', 'customize', { on: !!customize }),
     export: cmdItem('export', 'Export', 'export', { primary: true, locked: noClips }),
     ai: {
-      label: 'AI tools', icon: 'sparkle', title: 'Smart reframe, auto subtitles, smooth slow motion and sharper pictures', locked: noClips ?? (reframeJob ? 'Smart reframe is running. Wait for it to finish, or press Stop.' : undefined),
+      label: 'AI tools', icon: 'sparkle', title: 'Smart reframe, auto subtitles and smooth slow motion', locked: noClips ?? (reframeJob ? 'Smart reframe is running. Wait for it to finish, or press Stop.' : undefined),
       menu: [
         { label: 'Smart reframe the whole edit:', disabled: true, onClick: () => {} },
         ...FRAMINGS.filter((f) => f.aspect < 1.5).map((f) => ({ label: `For ${f.label}${f.label === '9:16' ? ' (Reels, TikTok, Shorts)' : f.label === '4:5' ? ' (feed posts)' : ''}`, ...proHint(true), onClick: () => void runSmartReframe(allClipIds(), f.label) })),

@@ -38,7 +38,7 @@ export function MediaBin({ items, folders = [], onAdd, onConnect, onImport, onRe
   /** Look for missing files. */
   onRelink?: () => void;
   onProxiesCleared?: () => void;
-  /** Deletes the smooth slow motion and sharper pictures copies (and forgets them). */
+  /** Deletes the smooth slow motion copies (and forgets them). */
   onAiCopiesCleared?: () => Promise<void>;
   /** Export several videos at once (each on its own). */
   onBatchExport?: () => void;
@@ -170,7 +170,7 @@ export function MediaBin({ items, folders = [], onAdd, onConnect, onImport, onRe
           {onAiCopiesCleared && !!aiUsage?.files && (
             <>
               <div className="bin-menu-sep" />
-              <p className="muted small">Smooth slow motion and sharper pictures: {aiUsage.files} cop{aiUsage.files === 1 ? 'y' : 'ies'}, {fmtBytes(aiUsage.bytes)}. Clips on the timeline that use them get new ones.</p>
+              <p className="muted small">Smooth slow motion: {aiUsage.files} cop{aiUsage.files === 1 ? 'y' : 'ies'}, {fmtBytes(aiUsage.bytes)}. Clips on the timeline that use them get new ones.</p>
               <button className="danger" onClick={() => { void onAiCopiesCleared().then(() => ace.aiCopyUsage()).then(setAiUsage); }}>Delete these copies</button>
             </>
           )}

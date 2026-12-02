@@ -159,6 +159,17 @@ export interface TimelineClip {
   film?: FilmChoice;
   /** Smart reframe set this clip's view (a Pro feature; see pro.ts). */
   smartReframed?: boolean;
+  /** How the clip was before smart reframe, so it can be taken off again (see `withoutSmartReframe`). */
+  reframeBefore?: ReframeBefore;
+}
+
+/** What smart reframe changes on a clip, as it was before. */
+export interface ReframeBefore {
+  look: Pick<Look, 'yaw' | 'pan'>;
+  fit: 'fill' | 'fit';
+  stabilize: Pick<StabilizeSettings, 'smoothing' | 'horizon' | 'lock'>;
+  /** The view of the clip's own keyframes (by id), which smart reframe also sets. */
+  keys: Record<string, Pick<Look, 'yaw' | 'pan'>>;
 }
 
 export interface AudioClip {

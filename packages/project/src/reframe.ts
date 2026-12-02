@@ -6,6 +6,7 @@
 
 import { lookAt, sortKeys, type Keyframe } from './keyframes';
 import type { Look } from './look';
+import type { ReframeBefore, TimelineClip } from './timeline';
 
 /** A value at a media time (µs), with how sure the measurement is (0–1, missing = 1). */
 export interface PathPoint { t: number; v: number; w?: number }
@@ -143,7 +144,7 @@ export function pathKeyframes(clip: { look: Look; keyframes: Keyframe[] }, path:
   const kept = own.map((k) => ({ ...k, look: set(k.look, pathAt(path, k.t)) }));
   const added: Keyframe[] = path
     .filter((p) => !own.some((k) => Math.abs(k.t - p.t) < nearUs))
-    .map((p) => ({ id: keyId(), t: Math.round(p.t), look: set(lookAt(own, clip.look, p.t), p.v), easing: 'linear' }));
+    .map((p) => ({ id: keyId(), t: Math.round(p.t), look: set(lookAt(own, clip.look, p.t), p.v), easing: 'linear', smart: true }));
   return sortKeys([...kept, ...added]);
 }
 
@@ -166,4 +167,62 @@ export function planPath(raw: PathPoint[], o: { sigmaUs: number; dead: number; t
   const smooth = smoothPath(holdGaps(raw), o.sigmaUs, o.rest ?? 0);
   const calm = smoothPath(lazyFollow(clampPath(smooth, o.lo, o.hi), o.dead), o.sigmaUs / 2, o.rest ?? 0, 0);
   return simplifyPath(clampPath(calm, o.lo, o.hi), o.tol, o.minGapUs);
+}
+
+/** Keyframe ids smart reframe gave before its keyframes were marked (`k`, the time, `r`, a count). */
+const OLD_SMART_ID = /^k[0-9a-z]{8}r[0-9a-z]{1,3}$/;
+
+/** A keyframe smart reframe made (marked, or from a project saved before they were marked). */
+export const isSmartKey = (c: Pick<TimelineClip, 'smartReframed' | 'reframeBefore'>, k: Keyframe): boolean =>
+  !!k.smart || (!!c.smartReframed && !c.reframeBefore && OLD_SMART_ID.test(k.id));
+
+/** Smart reframe is on this clip, so it can be taken off. */
+export const isSmartReframed = (c: TimelineClip): boolean => !!c.smartReframed || !!c.reframeBefore || c.keyframes.some((k) => k.smart);
+
+/** How many of a clip's keyframes smart reframe made. */
+export const smartKeyCount = (c: TimelineClip): number => c.keyframes.filter((k) => isSmartKey(c, k)).length;
+
+/** What smart reframe will change on this clip, as it is now (kept so it can be taken off again). */
+export function reframeBefore(c: TimelineClip): ReframeBefore {
+  const view = (l: Look) => ({ yaw: l.yaw, ...(l.pan ? { pan: { ...l.pan } } : {}) });
+  return {
+    look: view(c.look),
+    fit: c.fit,
+    stabilize: { smoothing: c.stabilize.smoothing, horizon: c.stabilize.horizon, ...(c.stabilize.lock ? { lock: { ...c.stabilize.lock } } : {}) },
+    keys: Object.fromEntries(c.keyframes.map((k) => [k.id, view(k.look)])),
+  };
+}
+
+/**
+ * Takes smart reframe off a clip in one go: the keyframes it made are removed, and the view, fit
+ * and steadying it changed go back to how they were. The rider's own keyframes stay, everything
+ * else on them as it is now. (Projects reframed before this was kept lose the keyframes only.)
+ */
+export function withoutSmartReframe(c: TimelineClip): Partial<TimelineClip> {
+  if (!isSmartReframed(c)) return {};
+  const b = c.reframeBefore;
+  const back = (l: Look, v?: Pick<Look, 'yaw' | 'pan'>): Look => {
+    if (!v) return l;
+    const { pan: _p, ...rest } = l;
+    return { ...rest, yaw: v.yaw, ...(v.pan ? { pan: { ...v.pan } } : {}) };
+  };
+  const keyframes = c.keyframes.filter((k) => !isSmartKey(c, k)).map((k) => (b?.keys[k.id] ? { ...k, look: back(k.look, b.keys[k.id]) } : k));
+  const patch: Partial<TimelineClip> = { keyframes, smartReframed: undefined, reframeBefore: undefined };
+  if (b) {
+    patch.look = back(c.look, b.look);
+    patch.fit = b.fit;
+    const { lock: _l, ...stab } = c.stabilize;
+    patch.stabilize = { ...stab, smoothing: b.stabilize.smoothing, horizon: b.stabilize.horizon, ...(b.stabilize.lock ? { lock: { ...b.stabilize.lock } } : {}) };
+  }
+  return patch;
+}
+
+/** The clip with smart reframe taken off (see `withoutSmartReframe`). */
+export function clipWithoutSmartReframe<C extends TimelineClip>(c: C): C {
+  const patch = withoutSmartReframe(c);
+  if (!Object.keys(patch).length) return c;
+  const out = { ...c, ...patch } as C;
+  delete out.smartReframed;
+  delete out.reframeBefore;
+  return out;
 }

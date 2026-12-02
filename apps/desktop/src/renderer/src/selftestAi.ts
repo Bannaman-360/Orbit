@@ -213,6 +213,26 @@ export async function aiCheck(api: EditorApi) {
     ok(`at ${T}s the ball is in the frame, where the pan puts it (preview and export)`, exp !== null && prev !== null && Math.abs(exp - want) < 0.05 && Math.abs(prev - exp) < 0.03, { preview: prev?.toFixed(3), export: exp?.toFixed(3), want: want.toFixed(3) });
   }
 
+  // Removing smart reframe: one button takes off every keyframe it made, the rider's own stays.
+  {
+    const mine = { id: 'mine', t: 1 * S, look: { ...c.look, pan: { x: -0.4, y: 0 } }, easing: 'smooth' as const };
+    api.setTimeline({ ...tl, clips: [{ ...c, keyframes: [...c.keyframes, mine] }] });
+    await settle(api);
+    const findBtn = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent === label);
+    let remove: HTMLButtonElement | undefined;
+    for (let i = 0; i < 30 && !(remove = findBtn('Remove smart reframe')); i++) await sleep(100);
+    ok('the Reframe panel offers to remove smart reframe', !!remove);
+    remove?.click();
+    await sleep(200);
+    const off = api.getTimeline().clips[0]!;
+    ok('removing it takes off all its keyframes and keeps the rider’s own', off.keyframes.length === 1 && off.keyframes[0]!.id === 'mine' && off.keyframes[0]!.look.pan?.x === -0.4, off.keyframes.map((k) => k.id));
+    ok('and puts the clip back as it was (fit, not smart reframed)', off.fit === 'fit' && !off.smartReframed && !findBtn('Remove smart reframe'), { fit: off.fit, smart: off.smartReframed });
+    api.run?.('undo');
+    await sleep(200);
+    ok('undo brings smart reframe back in one step', api.getTimeline().clips[0]!.keyframes.length === c.keyframes.length + 1 && !!api.getTimeline().clips[0]!.smartReframed);
+    api.setTimeline(tl);
+  }
+
   // A clip that already has the frame's shape has nothing to pan across.
   const same = await smartReframe(clip0, m, 16 / 9, () => {}, new AbortController().signal);
   ok('a clip already the frame’s shape is left whole', same.how === 'whole' && !same.patch.keyframes, same.how);

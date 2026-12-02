@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { holdGaps, clampPath, courseBetween, courseToWorld, lazyFollow, pathAt, pathKeyframes, planPath, simplifyPath, smoothPath, unwrapDegrees } from './reframe';
-import { lookAt } from './keyframes';
+import { clipWithoutSmartReframe, isSmartReframed, reframeBefore, smartKeyCount, withoutSmartReframe, holdGaps, clampPath, courseBetween, courseToWorld, lazyFollow, pathAt, pathKeyframes, planPath, simplifyPath, smoothPath, unwrapDegrees } from './reframe';
+import { lookAt, type Keyframe } from './keyframes';
+import { newClip, type TimelineClip } from './timeline';
 import { DEFAULT_LOOK } from './look';
 
 const S = 1e6;
@@ -84,5 +85,73 @@ describe('smart reframe paths', () => {
     expect(keys.find((k) => k.id === 'a')!.look.grade.exposure).toBe(1);
     expect(lookAt(keys, base, 1.5 * S).pan!.x).toBeCloseTo(0.25, 1);
     expect(lookAt(keys, base, 0).pan!.x).toBeCloseTo(-0.5);
+  });
+});
+
+describe('removing smart reframe', () => {
+  // Smart reframe as the app runs it: from the clip without any earlier smart reframe, keeping how it was.
+  const reframe = (c: TimelineClip, path: { t: number; v: number }[], fit: 'fill' | 'fit' = 'fill'): TimelineClip => {
+    const base = clipWithoutSmartReframe(c);
+    const keyframes = pathKeyframes(base, path, (l, v) => ({ ...l, pan: { x: v, y: 0 } }));
+    return { ...c, ...withoutSmartReframe(c), fit, keyframes, smartReframed: true, reframeBefore: reframeBefore(base) };
+  };
+  const own = (id: string, t: number, x: number): Keyframe => ({ id, t, look: { ...DEFAULT_LOOK, pan: { x, y: 0.1 }, fov: 80 }, easing: 'smooth' });
+  const clip = (): TimelineClip => ({ ...newClip('a.mp4', 10 * S, false), fit: 'fit', keyframes: [own('mine1', 2 * S, -0.2), own('mine2', 8 * S, 0.4)] });
+  const path = [{ t: 0, v: -0.5 }, { t: 3 * S, v: 0.5 }, { t: 5 * S, v: -0.3 }, { t: 9 * S, v: 0.2 }];
+
+  it('marks the keyframes it makes', () => {
+    const r = reframe(clip(), path);
+    expect(r.keyframes.filter((k) => k.smart).length).toBe(4);
+    expect(smartKeyCount(r)).toBe(4);
+    expect(isSmartReframed(r)).toBe(true);
+  });
+
+  it('takes off its keyframes in one go and keeps the rider’s own, as they were', () => {
+    const before = clip(), r = reframe(before, path);
+    expect(r.keyframes.find((k) => k.id === 'mine1')!.look.pan!.x).not.toBe(-0.2);
+    // The rider changes something else on their keyframe afterwards: that stays.
+    const edited = { ...r, keyframes: r.keyframes.map((k) => (k.id === 'mine2' ? { ...k, look: { ...k.look, fov: 60 } } : k)) };
+    const off = clipWithoutSmartReframe(edited);
+    expect(off.keyframes.map((k) => k.id)).toEqual(['mine1', 'mine2']);
+    expect(off.keyframes[0]!.look.pan).toEqual({ x: -0.2, y: 0.1 });
+    expect(off.keyframes[1]!.look).toEqual({ ...before.keyframes[1]!.look, fov: 60 });
+    expect(off.fit).toBe('fit');
+    expect(off.smartReframed).toBeUndefined();
+    expect(off.reframeBefore).toBeUndefined();
+    expect(isSmartReframed(off)).toBe(false);
+  });
+
+  it('puts a 360 clip’s view and steadying back', () => {
+    const c: TimelineClip = { ...newClip('a.360', 10 * S, true), look: { ...DEFAULT_LOOK, yaw: 30 } };
+    const base = clipWithoutSmartReframe(c);
+    const r: TimelineClip = { ...c, stabilize: { ...c.stabilize, smoothing: 'locked', horizon: true }, keyframes: pathKeyframes(base, path, (l, v) => ({ ...l, yaw: v * 90 })), smartReframed: true, reframeBefore: reframeBefore(base) };
+    const off = clipWithoutSmartReframe(r);
+    expect(off.keyframes).toEqual([]);
+    expect(off.look.yaw).toBe(30);
+    expect(off.stabilize.smoothing).toBe(c.stabilize.smoothing);
+    expect(off.stabilize.horizon).toBe(c.stabilize.horizon);
+  });
+
+  it('running it again replaces the earlier run instead of piling up', () => {
+    const once = reframe(clip(), path);
+    const twice = reframe(once, [{ t: 1 * S, v: 0.1 }, { t: 6 * S, v: -0.1 }]);
+    expect(twice.keyframes.filter((k) => k.smart).length).toBe(2);
+    expect(twice.keyframes.filter((k) => !k.smart).map((k) => k.id)).toEqual(['mine1', 'mine2']);
+    // And taking it off still goes back to the very start.
+    const off = clipWithoutSmartReframe(twice);
+    expect(off.keyframes).toEqual(clip().keyframes);
+    expect(off.fit).toBe('fit');
+  });
+
+  it('works on projects reframed before its keyframes were marked', () => {
+    const old: TimelineClip = { ...clip(), smartReframed: true, keyframes: [...clip().keyframes, { id: 'kmio3x2abr1f', t: 4 * S, look: DEFAULT_LOOK, easing: 'linear' }] };
+    expect(smartKeyCount(old)).toBe(1);
+    expect(clipWithoutSmartReframe(old).keyframes.map((k) => k.id)).toEqual(['mine1', 'mine2']);
+  });
+
+  it('leaves a clip that was never reframed alone', () => {
+    const c = clip();
+    expect(withoutSmartReframe(c)).toEqual({});
+    expect(clipWithoutSmartReframe(c)).toBe(c);
   });
 });

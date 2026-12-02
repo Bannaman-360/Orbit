@@ -11,7 +11,7 @@ import {
   type OffKey, isCompound, CURVES, setEasing, titleTemplate, applyTitleTemplate, TEXT_PATHS, isNeutralSound,
   NEUTRAL_WINDOW, type WindowGrade,
 } from '@ace/project';
-import { clipTrack } from '@ace/project';
+import { clipTrack, isSmartReframed } from '@ace/project';
 import { airtimeStats, CUSTOM_SIGMA_RANGE, DEFAULT_AIRTIME, SMOOTHING_SIGMA_S } from '@ace/telemetry';
 import { baseName } from './api';
 import { autoInput, INPUT_NAMES, inputName, resolvedInput, wideColor } from './color';
@@ -136,6 +136,8 @@ export interface InspectorProps {
   /** Makes a failed AI copy (smooth slow motion, sharper picture) again. */
   onRetryCopy: () => void;
   onCancelSmartReframe: () => void;
+  /** Takes smart reframe off this clip: its keyframes go, the rider's own stay. */
+  onRemoveSmartReframe: () => void;
   onSplit: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -482,7 +484,10 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
                 ? 'Points the view where you’re riding, for a tall or square frame. It uses GPS when the clip has it, or else where the camera faces.'
                 : clip.track && clip.lensMode ? 'Fills the frame and keeps following the subject you tracked.'
                 : 'Fills the frame and pans to keep the action in view: what moves, or where you’re heading on a ride.')} The result is keyframes you can change.</p>
-              <div className="row-buttons"><button className="primary" onClick={p.onSmartReframe}>Smart reframe this clip</button></div>
+              <div className="row-buttons">
+                <button className="primary" onClick={p.onSmartReframe}>Smart reframe this clip</button>
+                {isSmartReframed(clip) && <button title="Takes off the keyframes smart reframe made and puts the view back. Keyframes you added stay." onClick={p.onRemoveSmartReframe}>Remove smart reframe</button>}
+              </div>
             </>
           )}
         </Section>

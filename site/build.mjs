@@ -64,17 +64,23 @@ if (missing.length) throw new Error(`Missing files: ${missing.join(', ')}`);
 console.log(`Built ${out} for ${cfg.name}. Downloads: ${Object.keys(picked).join(', ') || 'releases page'}. ${vars.dlVersion}`);
 
 if (process.argv.includes('--preview')) {
+  // The claude.ai preview: a fixed page (preview.html) that loads its content from
+  // content.html, plus the page editor (editor/), which saves content.html back.
   const pv = join(root, 'dist-preview');
   await rm(pv, { recursive: true, force: true });
   await mkdir(pv, { recursive: true });
   await cp(join(src, 'img'), join(pv, 'img'), { recursive: true });
   const css = await readFile(join(src, 'styles.css'), 'utf8');
-  const js = (await readFile(join(src, 'downloads.js'), 'utf8')).replace(/^export /gm, '') +
-    (await readFile(join(src, 'main.js'), 'utf8')).replace(/^import .*$/m, '');
+  const edCss = await readFile(join(root, 'editor', 'editor.css'), 'utf8');
+  const edJs = await readFile(join(root, 'editor', 'editor.js'), 'utf8');
+  const siteJs = (await readFile(join(src, 'downloads.js'), 'utf8')).replace(/^export /gm, '') +
+    'window.initSite = () => {\n' + (await readFile(join(src, 'main.js'), 'utf8')).replace(/^import .*$/m, '') + '};\n';
   const title = /<title>.*<\/title>/.exec(html)[0];
   const fonts = /<link rel="stylesheet" href="https:\/\/fonts[^>]+>/.exec(html)[0];
-  const body = /<body>([\s\S]*)<\/body>/.exec(html)[1].replace(/<script type="module"[^>]*><\/script>/, '');
+  const body = /<body>([\s\S]*)<\/body>/.exec(html)[1].replace(/<script type="module"[^>]*><\/script>/, '').trim();
+  await writeFile(join(pv, 'content.html'), body + '\n');
   await writeFile(join(pv, 'preview.html'),
-    `${title}\n<meta name="claude:viewport-fit-sides" content="cover">\n${fonts}\n<style>\n${css}</style>\n${body}\n<script>\n${js}</script>\n`);
-  console.log(`Preview: ${join(pv, 'preview.html')}`);
+    `${title}\n<meta name="claude:viewport-fit-sides" content="cover">\n${fonts}\n<style>\n${css}\n${edCss}</style>\n` +
+    `<div id="page" aria-busy="true"></div>\n<script>\n${siteJs}</script>\n<script>\n${edJs}</script>\n`);
+  console.log(`Preview: ${join(pv, 'preview.html')} (content in content.html)`);
 }

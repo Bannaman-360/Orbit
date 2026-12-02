@@ -8,6 +8,11 @@
 - Pro removes the mark and the limits, and unlocks 4K, 60 fps, HEVC, 10-bit and ProRes, layers, masks, multicam, compound clips, advanced colour, every title, transition, effect, film look and gauge, the sound tools, the AI tools, the export queue, batch export and saved export settings.
 - Menu ▸ Get Pro… shows your plan, takes a licence key and starts the trial.
 
+**Masks**
+- Colour masks now have their own effects: blur, sharpen, grain and glow, only inside the shape. They also gain highlights, shadows and tint.
+- A selected mask's controls come in labelled groups (What it does, Light, Colour, Effects, Shape, Movement), each with a line saying what it changes, and every slider explains itself when you point at it. Light, Colour and Effects each have their own Reset.
+- Show mask outlines (in the Masks section) hides the outlines of every mask on the preview, so you can judge the picture. The masks still work and can still be dragged. Outlines never show in exports.
+
 **Gauges**
 - The Carbon gauges are rebuilt from a photo of real carbon fibre weave, under a glossy clear coat, set in a brushed gunmetal rim with a fine line in the accent colour.
 - The Cockpit gauges get a brushed metal plate, proper screws, a lit face and round numbers on the scale. The Moto rev counter's scale uses round numbers too.

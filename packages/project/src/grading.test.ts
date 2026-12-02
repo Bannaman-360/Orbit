@@ -6,6 +6,8 @@ import {
 import { mixLook } from './keyframes';
 import { DEFAULT_LOOK, withOff } from './look';
 import { loadTimeline } from './timeline';
+import { fixMasks } from './masks';
+import { cleanWindowGrade, NEUTRAL_WINDOW, WINDOW_KEYS } from './grading';
 
 describe('colour wheels', () => {
   it('leave the picture alone when centred', () => {
@@ -115,5 +117,20 @@ describe('film looks and noise reduction', () => {
     expect(c.denoise).toEqual({ spatial: 0.4, temporal: 0 });
     expect(c.qualifier?.hue).toBe(20);
     expect(c.look.fx.vhs).toBe(0);
+  });
+});
+
+describe('colour masks', () => {
+  it('opens masks saved before the effects with every new control at 0', () => {
+    const m = fixMasks([{ shape: 'rect', effect: 'grade', grade: { exposure: 1, contrast: 0.2, saturation: 0.3, temperature: -0.4 } }])![0]!;
+    expect(m.grade).toEqual({ ...NEUTRAL_WINDOW, exposure: 1, contrast: 0.2, saturation: 0.3, temperature: -0.4 });
+  });
+  it('keeps the new controls in range', () => {
+    const g = cleanWindowGrade({ highlights: 5, shadows: -5, tint: 0.5, blur: 2, sharpen: -1, grain: 0.4, glow: 'x' });
+    expect(g).toMatchObject({ highlights: 1, shadows: -1, tint: 0.5, blur: 1, sharpen: 0, grain: 0.4, glow: 0 });
+  });
+  it('lists every control once, in groups', () => {
+    expect(new Set(WINDOW_KEYS).size).toBe(Object.keys(NEUTRAL_WINDOW).length);
+    expect(WINDOW_KEYS.slice(0, 4)).toEqual(['exposure', 'contrast', 'highlights', 'shadows']);
   });
 });

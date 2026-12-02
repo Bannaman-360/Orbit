@@ -92,15 +92,18 @@ export interface MaskSet {
   height: number;
   /** RGBA bytes, width × height. */
   coverage: Uint8Array;
-  /** Per mask: 0 none, 1 blur, 2 pixelate, 3 hide. */
+  /** Per mask: 0 none, 1 blur, 2 pixelate, 3 hide, 4 colour. */
   kinds: number[];
   amounts: number[];
   /** Hide colours, 0–1 RGB. */
   colors: [number, number, number][];
   /** Changes when the coverage does (so it is uploaded only then). */
   key: string;
-  /** Colour masks (power windows, kind 4): exposure, contrast, saturation, temperature. */
-  grades?: [number, number, number, number][];
+  /**
+   * Colour masks (power windows, kind 4), in this order: exposure, contrast, highlights, shadows,
+   * saturation, temperature, tint, blur, sharpen, grain, glow (WINDOW_KEYS in @ace/project).
+   */
+  grades?: number[][];
 }
 
 export interface Lut3D {
@@ -137,7 +140,7 @@ export function sharedDevice(): Promise<GPUDevice> {
 const REFRAME_UNIFORM_BYTES = 16 * 14 + 64 * 6 + 16 * 27 + 16 * 3 + 16 * 4 + 16 * SEAM_BINS;
 /** Rolling-shutter matrices per frame, top row to bottom. */
 export const SHUTTER_ROWS = 9;
-const FINISH_UNIFORM_BYTES = 16 * 32;
+const FINISH_UNIFORM_BYTES = 16 * 39;
 
 const mode0 = (i: PushInput) => i.mode === '360';
 
@@ -413,7 +416,9 @@ export class ReframeRenderer {
     const fx2 = !!x2 && [x2.bloom, x2.halation, x2.vhs, x2.shake, x2.rgbSplit].some((v) => (v ?? 0) > 0.001);
     const tFrames = nr ? Math.min(this.nrFrames, this.filled, this.layers) : 1;
     const nrOn = !!nr && (nr.spatial > 0.001 || tFrames > 1);
-    const win = (i: number) => this.masks?.grades?.[i] ?? [0, 0, 0, 0];
+    const win = (i: number) => this.masks?.grades?.[i] ?? [];
+    /** One value of every colour mask (WINDOW_KEYS order), one per mask. */
+    const wins = (...ks: number[]) => ks.flatMap((k) => [0, 1, 2, 3].map((i) => win(i)[k] ?? 0));
     const u32 = new Uint32Array(8);
     for (let s = 0; s < 8; s++) u32[s] = (this.next - 1 - s + this.layers * HISTORY_LAYERS) % this.layers;
     const g = input.grade;
@@ -436,7 +441,8 @@ export class ReframeRenderer {
       nr?.spatial ?? 0, nr?.temporal ?? 0, tFrames, this.filmSize,
       x2?.halation ?? 0, x2?.vhs ?? 0, x2?.shake ?? 0, x2?.rgbSplit ?? 0,
       x2?.bloom ?? 0, 0, 0, 0,
-      ...[0, 1, 2, 3].map((i) => win(i)[0]), ...[0, 1, 2, 3].map((i) => win(i)[1]), ...[0, 1, 2, 3].map((i) => win(i)[2]), ...[0, 1, 2, 3].map((i) => win(i)[3]),
+      // winE, winC, winS, winT, then winH, winSh, winTi, winBl, winSp, winGr, winGl.
+      ...wins(0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 10),
     ]);
     const buf = new ArrayBuffer(FINISH_UNIFORM_BYTES);
     new Uint32Array(buf, 0, 8).set(u32);

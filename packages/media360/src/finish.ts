@@ -1,4 +1,4 @@
-// Finishing pass: motion blur (frame blending), masks (blur, pixelate, hide), sharpen, colour
+// Finishing pass: motion blur (frame blending), masks (blur, pixelate, hide, colour), sharpen, colour
 // grade, LUT, vignette.
 // Reads the reframed history layers and writes the final image.
 
@@ -18,7 +18,7 @@ struct Finish {
   fx1 : vec4f,      // light leak, bars, time (s), log / HLG clip (values reach above white)
   lens : vec4f,     // sharpness front, back; clarity front, back (see lensMatch.ts)
   mark : vec4f,     // which lens to point out (1 front, 2 back); y: exporting, the display curve to undo (0 = none); z: one step of the output (dither)
-  maskKind : vec4f, // per mask (one per channel of maskTex): 0 none, 1 blur, 2 pixelate, 3 hide
+  maskKind : vec4f, // per mask (one per channel of maskTex): 0 none, 1 blur, 2 pixelate, 3 hide, 4 colour
   maskAmt : vec4f,  // strength of each, 0..1
   hide0 : vec4f,    // colour each mask hides with
   hide1 : vec4f,
@@ -40,6 +40,13 @@ struct Finish {
   winC : vec4f,     // contrast
   winS : vec4f,     // saturation
   winT : vec4f,     // temperature
+  winH : vec4f,     // highlights
+  winSh : vec4f,    // shadows
+  winTi : vec4f,    // tint
+  winBl : vec4f,    // colour masks' own effects: blur
+  winSp : vec4f,    // sharpen
+  winGr : vec4f,    // grain
+  winGl : vec4f,    // glow
 };
 
 @group(0) @binding(0) var samp : sampler;
@@ -133,6 +140,20 @@ fn maskPixelate(uv : vec2f, amt : f32) -> vec3f {
   let c = (floor(uv / cell) + 0.5) * cell;
   let q = cell * 0.25;
   return (blended(c) + blended(c + vec2f(q.x, q.y)) + blended(c + vec2f(-q.x, q.y)) + blended(c + vec2f(q.x, -q.y)) + blended(c + vec2f(-q.x, -q.y))) * 0.2;
+}
+
+// Glow: light bleeding out of bright areas, from a ring of samples around the pixel (0…~1).
+fn glowLight(uv : vec2f, aspect : f32) -> vec3f {
+  var bloom = vec3f(0.0);
+  let r = vec2f(0.012 / aspect, 0.012);
+  for (var i = 0; i < 12; i++) {
+    let a = f32(i) * 0.5235988;
+    for (var j = 1; j <= 2; j++) {
+      let s = min(blended(uv + vec2f(cos(a), sin(a)) * r * f32(j) * 1.6), vec3f(1.0));
+      bloom += max(s - vec3f(0.55), vec3f(0.0)) / (0.45 * f32(j));
+    }
+  }
+  return bloom / 18.0;
 }
 
 fn hideColor(i : u32) -> vec3f {
@@ -264,12 +285,16 @@ fn applyFilm(c : vec3f) -> vec3f {
 /*ENDPRO*/
 
 /*MASKS*/
-// A power window's grade (a colour mask): exposure, contrast, saturation, temperature.
+// A power window's grade (a colour mask): exposure, highlights and shadows, contrast,
+// temperature and tint, saturation.
 fn windowGrade(cIn : vec3f, i : u32) -> vec3f {
   var c = cIn * exp2(f.winE[i] / 2.2);
+  let l0 = luma(c);
+  c += vec3f(f.winSh[i] * 0.3 * (1.0 - smoothstep(0.0, 0.55, l0)) + f.winH[i] * 0.3 * smoothstep(0.45, 1.0, l0));
   c = (c - 0.5) * (1.0 + f.winC[i]) + 0.5;
   let t = f.winT[i];
-  c *= vec3f(1.0 + 0.2 * t, 1.0, 1.0 - 0.2 * t);
+  let ti = f.winTi[i];
+  c *= vec3f((1.0 + 0.2 * t) * (1.0 + 0.08 * ti), 1.0 - 0.18 * ti, (1.0 - 0.2 * t) * (1.0 + 0.08 * ti));
   let l = luma(c);
   return max(mix(vec3f(l), c, 1.0 + f.winS[i]), vec3f(0.0));
 }
@@ -422,8 +447,14 @@ fn applyLut(c : vec3f) -> vec3f {
     for (var i = 0u; i < 4u; i++) {
       let w = mk[i];
       let kind = f.maskKind[i];
-      if (w < 0.002 || kind < 0.5 || kind > 2.5) { continue; }
       let amt = f.maskAmt[i];
+      // A colour mask's own blur (softening): the grade still applies over it.
+      if (w > 0.002 && kind > 3.5 && f.winBl[i] > 0.001) {
+        let s = w * amt;
+        c = mix(c, maskBlur(uv, f.winBl[i], in.pos.xy), s);
+        keepDetail *= 1.0 - s;
+      }
+      if (w < 0.002 || kind < 0.5 || kind > 2.5) { continue; }
       if (kind < 1.5) { c = mix(c, maskBlur(uv, amt, in.pos.xy), w); }
       else { c = mix(c, maskPixelate(uv, amt), w); }
       keepDetail *= 1.0 - w;
@@ -462,6 +493,19 @@ fn applyLut(c : vec3f) -> vec3f {
     }
     c = clamp(c + detail * keepDetail, vec3f(0.0), vec3f(select(1.0, 8.0, f.fx1.w > 0.5)));
   }
+  /*MASKS*/
+  if (masked) {
+    // A colour mask's own sharpening, against the 4 neighbours.
+    for (var i = 0u; i < 4u; i++) {
+      let s = mk[i] * f.maskAmt[i];
+      if (s < 0.002 || f.maskKind[i] < 3.5 || f.winSp[i] < 0.001) { continue; }
+      let d = f.size.zw;
+      let nb = (blended(uv + vec2f(d.x, 0.0)) + blended(uv - vec2f(d.x, 0.0)) +
+                blended(uv + vec2f(0.0, d.y)) + blended(uv - vec2f(0.0, d.y))) * 0.25;
+      c = clamp(c + (c - nb) * f.winSp[i] * 2.0 * s, vec3f(0.0), vec3f(select(1.0, 8.0, f.fx1.w > 0.5)));
+    }
+  }
+  /*END*/
 
   c = grade(c);
   /*PRO*/
@@ -490,16 +534,7 @@ fn applyLut(c : vec3f) -> vec3f {
   // Glow: soft light bleeding out of bright areas (a ring of samples around the pixel).
   let glow = f.fx0.y;
   if (glow > 0.001) {
-    var bloom = vec3f(0.0);
-    let r = vec2f(0.012 / aspect, 0.012);
-    for (var i = 0; i < 12; i++) {
-      let a = f32(i) * 0.5235988;
-      for (var j = 1; j <= 2; j++) {
-        let s = min(blended(uv + vec2f(cos(a), sin(a)) * r * f32(j) * 1.6), vec3f(1.0));
-        bloom += max(s - vec3f(0.55), vec3f(0.0)) / (0.45 * f32(j));
-      }
-    }
-    c = 1.0 - (1.0 - c) * (1.0 - clamp(bloom / 18.0 * glow * 2.2, vec3f(0.0), vec3f(1.0)));
+    c = 1.0 - (1.0 - c) * (1.0 - clamp(glowLight(uv, aspect) * glow * 2.2, vec3f(0.0), vec3f(1.0)));
   }
 
   /*FX2*/
@@ -541,6 +576,21 @@ fn applyLut(c : vec3f) -> vec3f {
     let l = luma(c);
     c += vec3f(n * grain * 0.22 * (1.0 - abs(l - 0.5) * 1.2));
   }
+
+  /*MASKS*/
+  if (masked) {
+    // A colour mask's own glow and grain.
+    for (var i = 0u; i < 4u; i++) {
+      let s = mk[i] * f.maskAmt[i];
+      if (s < 0.002 || f.maskKind[i] < 3.5) { continue; }
+      if (f.winGl[i] > 0.001) { c = 1.0 - (1.0 - c) * (1.0 - clamp(glowLight(uv, aspect) * f.winGl[i] * 2.2 * s, vec3f(0.0), vec3f(1.0))); }
+      if (f.winGr[i] > 0.001) {
+        let n = hash(vec3f(in.uv * f.size.xy, f.fx1.z * 60.0 + 7.0)) - 0.5;
+        c += vec3f(n * f.winGr[i] * 0.22 * s * (1.0 - abs(luma(c) - 0.5) * 1.2));
+      }
+    }
+  }
+  /*END*/
 
   // Half a step of noise, so smooth skies stretched out of a log recording don't band.
   if (f.fx1.w > 0.5) { c += vec3f(hash(vec3f(in.pos.xy, f.fx1.z * 61.0)) + hash(vec3f(in.pos.yx + 31.0, f.fx1.z * 61.0 + 5.0)) - 1.0) * f.mark.z; }

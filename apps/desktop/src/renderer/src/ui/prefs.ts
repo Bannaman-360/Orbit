@@ -37,6 +37,8 @@ export interface Prefs {
   welcomed: boolean;
   /** The experience level last chosen (missing = never chosen: the full standard setup). */
   level?: Level;
+  /** Mask outlines are not drawn on the preview (the masks still work and can still be dragged). */
+  hideMaskOutlines?: boolean;
 }
 
 const INSPECTOR = ['reframe', 'stabilize', 'color', 'effects', 'clip', 'selection'];
@@ -166,6 +168,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     seen: d.seen,
     welcomed: r.welcomed === true,
     ...(r.level === 'beginner' || r.level === 'intermediate' || r.level === 'pro' ? { level: r.level } : {}),
+    ...(r.hideMaskOutlines === true ? { hideMaskOutlines: true } : {}),
     customPanels, sections: lists(r.sections), hiddenSections: unhideNew(strs(r.hiddenSections), strs(r.seen)), rows: lists(r.rows), hiddenRows: lists(r.hiddenRows), shortcuts,
   };
 }
@@ -214,6 +217,7 @@ function apply(next: Prefs) {
 }
 export const getPrefs = () => prefs;
 export const usePrefs = <T,>(pick: (p: Prefs) => T): T => useSyncExternalStore(subscribe, () => pick(prefs));
+export const setMaskOutlines = (show: boolean) => setPrefs({ hideMaskOutlines: !show }, 'mask-outlines');
 export const setTheme = (patch: Partial<Theme>, key = '') => setPrefs((p) => ({ theme: { ...p.theme, ...patch } }), key || `theme:${Object.keys(patch).join()}`);
 
 // --- Theme → page ------------------------------------------------------------------------------

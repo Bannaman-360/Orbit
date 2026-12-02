@@ -6,7 +6,7 @@
 
 import { lookAt, sortKeys, type Keyframe } from './keyframes';
 import type { Look } from './look';
-import type { ReframeBefore, TimelineClip } from './timeline';
+import type { ReframeBefore, ReframeShift, ShiftView, TimelineClip } from './timeline';
 
 /** A value at a media time (µs), with how sure the measurement is (0–1, missing = 1). */
 export interface PathPoint { t: number; v: number; w?: number }
@@ -198,8 +198,10 @@ export function reframeBefore(c: TimelineClip): ReframeBefore {
  * and steadying it changed go back to how they were. The rider's own keyframes stay, everything
  * else on them as it is now. (Projects reframed before this was kept lose the keyframes only.)
  */
-export function withoutSmartReframe(c: TimelineClip): Partial<TimelineClip> {
-  if (!isSmartReframed(c)) return {};
+export function withoutSmartReframe(c0: TimelineClip): Partial<TimelineClip> {
+  if (!isSmartReframed(c0)) return {};
+  // (Any move of every keyframe goes first, so the rider's own keyframes are as they were.)
+  const c = c0.reframeShift ? { ...c0, ...unshiftReframe(c0) } : c0;
   const b = c.reframeBefore;
   const back = (l: Look, v?: Pick<Look, 'yaw' | 'pan'>): Look => {
     if (!v) return l;
@@ -207,7 +209,8 @@ export function withoutSmartReframe(c: TimelineClip): Partial<TimelineClip> {
     return { ...rest, yaw: v.yaw, ...(v.pan ? { pan: { ...v.pan } } : {}) };
   };
   const keyframes = c.keyframes.filter((k) => !isSmartKey(c, k)).map((k) => (b?.keys[k.id] ? { ...k, look: back(k.look, b.keys[k.id]) } : k));
-  const patch: Partial<TimelineClip> = { keyframes, smartReframed: undefined, reframeBefore: undefined };
+  const patch: Partial<TimelineClip> = { keyframes, smartReframed: undefined, reframeBefore: undefined, reframeShift: undefined };
+  if (c !== c0) patch.look = c.look;
   if (b) {
     patch.look = back(c.look, b.look);
     patch.fit = b.fit;
@@ -224,5 +227,75 @@ export function clipWithoutSmartReframe<C extends TimelineClip>(c: C): C {
   const out = { ...c, ...patch } as C;
   delete out.smartReframed;
   delete out.reframeBefore;
+  delete out.reframeShift;
   return out;
+}
+
+// --- Moving every keyframe together ---
+// When smart reframe points the wrong way (say 30° off), one move fixes the whole clip: every
+// keyframe turns, tilts or pans by the same amount, so the move keeps its shape.
+
+export type ShiftAxis = 'yaw' | 'pitch' | 'x' | 'y';
+const AXES: ShiftAxis[] = ['yaw', 'pitch', 'x', 'y'];
+const wrapDeg = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
+const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/** How far every keyframe is moved along one axis (0 = not moved). */
+export const shiftOf = (c: Pick<TimelineClip, 'reframeShift'>, axis: ShiftAxis): number => c.reframeShift?.[axis] ?? 0;
+
+const viewOf = (l: Look): ShiftView => ({ yaw: l.yaw, pitch: l.pitch, x: l.pan?.x ?? 0, y: l.pan?.y ?? 0 });
+
+/** A view moved by s (turns wrap round; tilt and the part shown stop at their ends). */
+function moved(v: ShiftView, s: Partial<Record<ShiftAxis, number>>): ShiftView {
+  return {
+    yaw: s.yaw ? wrapDeg(v.yaw + s.yaw) : v.yaw,
+    pitch: s.pitch ? clamp(v.pitch + s.pitch, -90, 90) : v.pitch,
+    x: s.x ? clamp(v.x + s.x, -1, 1) : v.x,
+    y: s.y ? clamp(v.y + s.y, -1, 1) : v.y,
+  };
+}
+
+const sameView = (a: ShiftView, b: ShiftView) =>
+  Math.abs(wrapDeg(a.yaw - b.yaw)) < 1e-6 && Math.abs(a.pitch - b.pitch) < 1e-6 && Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
+
+/** The look with a view written in (the part shown only where the look has one, or it moves). */
+function withView(l: Look, v: ShiftView): Look {
+  const pan = l.pan || v.x || v.y ? { pan: { x: v.x, y: v.y } } : {};
+  return { ...l, yaw: v.yaw, pitch: v.pitch, ...pan };
+}
+
+/**
+ * Moves every keyframe of the clip (and its own look) together: `amount` is how far along `axis`
+ * from where they were before any move, so dragging back and forth never wears the path down
+ * at the picture's edges. A keyframe changed since the last move (or added) keeps that change,
+ * and moves from there.
+ */
+export function shiftReframe(c: TimelineClip, axis: ShiftAxis, amount: number): Partial<TimelineClip> {
+  const old = c.reframeShift;
+  const was: Record<ShiftAxis, number> = { yaw: old?.yaw ?? 0, pitch: old?.pitch ?? 0, x: old?.x ?? 0, y: old?.y ?? 0 };
+  const now: Record<ShiftAxis, number> = { ...was, [axis]: axis === 'yaw' ? wrapDeg(amount) : amount };
+  const baseOf = (id: string, l: Look): ShiftView => {
+    const cur = viewOf(l), b = old?.base[id];
+    if (b && sameView(moved(b, was), cur)) return b;
+    // Changed since (or new): where it would be without the move.
+    return { yaw: wrapDeg(cur.yaw - was.yaw), pitch: cur.pitch - was.pitch, x: cur.x - was.x, y: cur.y - was.y };
+  };
+  const base: Record<string, ShiftView> = {};
+  const move = (id: string, l: Look): Look => {
+    const b = (base[id] = baseOf(id, l));
+    return withView(l, moved(b, now));
+  };
+  const look = move('', c.look);
+  const keyframes = c.keyframes.map((k) => ({ ...k, look: move(k.id, k.look) }));
+  const any = AXES.some((a) => now[a] !== 0);
+  const reframeShift: ReframeShift | undefined = any ? { ...Object.fromEntries(AXES.filter((a) => now[a] !== 0).map((a) => [a, now[a]])), base } : undefined;
+  return { look, keyframes, reframeShift };
+}
+
+/** Takes every move off: each keyframe goes back to where it was (keeping changes made since). */
+export function unshiftReframe(c: TimelineClip): Partial<TimelineClip> {
+  if (!c.reframeShift) return {};
+  let out = c;
+  for (const a of AXES) if (shiftOf(out, a)) out = { ...out, ...shiftReframe(out, a, 0) };
+  return { look: out.look, keyframes: out.keyframes, reframeShift: undefined };
 }

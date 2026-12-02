@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.0-beta.25
 
 **Free plan and Pro**
 - The app now has a free plan and Pro. On the free plan, every tool can still be tried in the preview; Pro tools carry a small Pro badge. Exporting an edit that uses one shows what needs Pro, with a 7-day free trial.
@@ -9,6 +9,7 @@
 - Menu ▸ Get Pro… shows your plan, takes a licence key and starts the trial.
 
 **Colour**
+- Each colour wheel you've changed (Lift, Gamma, Gain, Offset) has an eye next to its name. Click it to hide just that wheel's change and compare; click again to bring it back. The setting is kept while hidden, in the preview and the export.
 - A clip can have up to four qualifiers, each picking its own colours with its own change, like the greenery and the dirt at once. In the Qualifier section, + Add starts another; each has its own tab, Remove and on/off switch, and Show what is picked shows the one you are on. Each picks from the picture before any of them changes it, so they don't change each other's pick. Projects with one qualifier open with it.
 
 **Masks**
@@ -16,15 +17,23 @@
 - A selected mask's controls come in labelled groups (What it does, Light, Colour, Effects, Shape, Movement), each with a line saying what it changes, and every slider explains itself when you point at it. Light, Colour and Effects each have their own Reset.
 - Show mask outlines (in the Masks section) hides the outlines of every mask on the preview, so you can judge the picture. The masks still work and can still be dragged. Outlines never show in exports.
 
+**Jumps**
+- Jumps no longer end too early. Reaching for the landing used to stop the airtime counter while you were still in the air; a jump now ends when the wheels touch down.
+
 **Gauges**
 - Gauges now count over their whole time on the timeline: distance, airtime, jump totals and the timer carry on across clips instead of starting again at each cut in the video. Cut the gauge itself (S) to start a new count. To get the old behaviour, turn on “Start again at each cut in the video”.
 - The Carbon gauges are rebuilt from a photo of real carbon fibre weave, under a glossy clear coat, set in a brushed gunmetal rim with a fine line in the accent colour.
 - The Cockpit gauges get a brushed metal plate, proper screws, a lit face and round numbers on the scale. The Moto rev counter's scale uses round numbers too.
 - Speedometers have a tapered needle with a metal centre cap; dials glow and show a dot at the reading; bars are filled in the accent colour with a gloss line; gauge names are quieter and spaced out; and the shadow behind numbers is stronger, so they read better on bright skies and snow.
+- The sound spectrum gauge is smooth in the preview: the bars no longer flicker, playback no longer hitches while a clip's sound is read, and bars show straight away when you start playing mid-clip. The sound level gauge stutters less too.
 - Retro LCD, Ring and Badge are gone. Gauges you made in them now use Sport (Retro LCD and Badge) or Arc (Ring), in the same place and size.
 
 **Beginner level**
 - The Beginner setup now has the frame shape picker (16:9, 9:16, 1:1 and the rest) in the window toolbar. If you already use Beginner, it's added once; take it off in Customize if you don't want it.
+
+**Projects**
+- The ⋯ button and right-click on a saved project now open their menu (Open, Rename, Duplicate, Show in Finder, Move to Trash). It used to open behind the Projects window.
+- Click a project's name once to rename it.
 
 **Smart reframe**
 - Remove smart reframe takes it off in one step: every keyframe it made goes, and the view, fit and steadying go back to how they were. Keyframes you added yourself stay. It's in the Reframe panel next to Smart reframe this clip, on the right-click menu of a smart keyframe, and in AI tools for the whole edit. Undo brings it back.

@@ -70,10 +70,11 @@ describe('airtime', () => {
     const j = findJumps(t, g);
     expect(j).toHaveLength(1);
     expect(Math.abs(j[0]!.airMs - 800)).toBeLessThan(45);
-    // Not joined: the first part never lands, so only the last part counts.
+    // The reading never gets back above 1 G in between, so it stays one jump even when parts
+    // aren't joined by time: the joining setting is for knocks above 1 G.
     const apart = findJumps(t, g, { joinMs: 80 });
     expect(apart).toHaveLength(1);
-    expect(Math.abs(apart[0]!.airMs - 300)).toBeLessThan(45);
+    expect(Math.abs(apart[0]!.airMs - 800)).toBeLessThan(45);
   });
   it('a short knock mid-air (a wheel clipping the next roller) doesn’t split a jump', () => {
     // As at 6:49 in GS010004: 0.3 s up, a 0.1 s knock of ~3.5 G, 0.26 s falling, 0.5 s up, landing.
@@ -99,11 +100,26 @@ describe('airtime', () => {
     // A hard landing straight from falling still ends where it did.
     const hard = ride(10, [{ at: 3, len: 0.6, g: 0.1 }, { at: 3.6, len: 0.15, g: 4 }]);
     expect(Math.abs(findJumps(hard.t, hard.g)[0]!.endUs - 3.6e6)).toBeLessThan(30_000);
+    // As at 1:11.9 in GS010004: 0.3 s falling, then a long reach for the landing, 0.4 s at
+    // 0.45–0.8 G, landing at 3.7 s. Ends only once the reading is above 1 G.
+    const reach = ride(10, [{ at: 3, len: 0.3, g: 0.15 }, { at: 3.3, len: 0.2, g: 0.45 }, { at: 3.5, len: 0.2, g: 0.7 }, { at: 3.7, len: 0.15, g: 4.2 }]);
+    const rj = findJumps(reach.t, reach.g);
+    expect(rj).toHaveLength(1);
+    expect(Math.abs(rj[0]!.endUs - 3.7e6)).toBeLessThan(40_000);
+    expect(Math.abs(rj[0]!.airMs - 700)).toBeLessThan(45);
     // Rolling down a steep landing (under 1 G for a long while) doesn't stretch the jump.
     const roll = ride(10, [{ at: 3, len: 0.6, g: 0.1 }, { at: 3.6, len: 0.1, g: 1.6 }, { at: 3.7, len: 1.5, g: 0.75 }]);
     const r = findJumps(roll.t, roll.g);
     expect(r).toHaveLength(1);
     expect(r[0]!.endUs).toBeLessThan(3.65e6);
+  });
+  it('the bike bouncing back after a hard landing isn’t another jump', () => {
+    // As at 0:23.8 in GS010118: a 6 G landing, then 0.3 s dipping to 0.25 G and 0.3 s drifting back
+    // up to 1 G with no hit after it.
+    const { t, g } = ride(10, [{ at: 3, len: 0.7, g: 0.15 }, { at: 3.7, len: 0.2, g: 6 }, { at: 3.9, len: 0.3, g: 0.25 }, { at: 4.2, len: 0.3, g: 0.7 }, { at: 4.5, len: 0.5, g: 1.15 }]);
+    const j = findJumps(t, g);
+    expect(j).toHaveLength(1);
+    expect(Math.abs(j[0]!.endUs - 3.7e6)).toBeLessThan(40_000);
   });
   it('no landing, no jump', () => {
     const { t, g } = ride(10, [{ at: 3, len: 0.5, g: 0.1 }, { at: 3.5, len: 2, g: 1 }]);

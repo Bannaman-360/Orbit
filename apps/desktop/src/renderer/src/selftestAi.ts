@@ -216,6 +216,29 @@ export async function aiCheck(api: EditorApi) {
     ok(`at ${T}s the ball is in the frame, where the pan puts it (preview and export)`, exp !== null && prev !== null && Math.abs(exp - want) < 0.05 && Math.abs(prev - exp) < 0.03, { preview: prev?.toFixed(3), export: exp?.toFixed(3), want: want.toFixed(3) });
   }
 
+  // Moving every keyframe at once: one slider shifts the whole move, and back again exactly.
+  {
+    const range = () => document.querySelector<HTMLInputElement>('input[type="range"][aria-label="Move all across"]');
+    for (let i = 0; i < 30 && !range(); i++) await sleep(100);
+    ok('the Reframe panel offers to move every keyframe at once', !!range());
+    const setRange = (v: number) => {
+      const el = range()!;
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, String(v));
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    if (range()) {
+      for (const v of [0.1, 0.2, 0.3]) { setRange(v); await sleep(60); }
+      const moved = api.getTimeline().clips[0]!;
+      const want = c.keyframes.map((k) => Math.min(1, (k.look.pan?.x ?? 0) + 0.3));
+      ok('every keyframe moves across by the same amount (stopping at the edge)', moved.keyframes.length === c.keyframes.length && moved.keyframes.every((k, i) => Math.abs((k.look.pan?.x ?? 0) - want[i]!) < 1e-6), moved.keyframes.map((k) => k.look.pan?.x.toFixed(2)));
+      for (const v of [0.6, -0.4, 0]) { setRange(v); await sleep(60); }
+      const back = api.getTimeline().clips[0]!;
+      ok('moving it back to 0 puts every keyframe exactly where it was', !back.reframeShift && back.keyframes.every((k, i) => Math.abs((k.look.pan?.x ?? 0) - (c.keyframes[i]!.look.pan?.x ?? 0)) < 1e-9), back.keyframes.map((k) => k.look.pan?.x.toFixed(3)));
+    }
+    api.setTimeline(tl);
+    await settle(api);
+  }
+
   // Removing smart reframe: one button takes off every keyframe it made, the rider's own stays.
   {
     const mine = { id: 'mine', t: 1 * S, look: { ...c.look, pan: { x: -0.4, y: 0 } }, easing: 'smooth' as const };

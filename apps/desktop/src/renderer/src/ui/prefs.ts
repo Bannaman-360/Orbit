@@ -88,7 +88,7 @@ export const LEVELS: { id: Level; name: string; note: string; prefs: () => Pick<
     prefs: () => ({
       layout: { root: split('col', [split('row', [group('media'), 0.18], [group('viewer'), 0.56], [group('reframe', 'stabilize', 'color', 'clip', 'selection'), 0.26]), 0.64], [group('timeline'), 0.36]), floats: [] },
       bars: {
-        main: { ...DEFAULT_BARS.main, items: without(DEFAULT_BARS.main.items, ['track', 'frame', 'grab', 'queue']) },
+        main: { ...DEFAULT_BARS.main, items: without(DEFAULT_BARS.main.items, ['track', 'grab', 'queue']) },
         transport: { ...DEFAULT_BARS.transport, items: without(DEFAULT_BARS.transport.items, ['compare', 'quality', 'fps']) },
         timeline: { ...DEFAULT_BARS.timeline, items: without(DEFAULT_BARS.timeline.items, ['detach', 'tool', 'speedline', 'jumps', 'snap', 'multicam']) },
       },
@@ -116,6 +116,19 @@ const NEW_ITEMS: { item: string; bar: BarId; before: string }[] = [{ item: 'proj
 /** Sections every level shows since a later version: unhidden once in saved settings, then left to the user. */
 const SHOWN_SECTIONS = ['Transform'];
 const unhideNew = (hidden: string[], seen: string[]) => hidden.filter((x) => !SHOWN_SECTIONS.includes(x) || seen.includes(`section:${x}`));
+/** Toolbar items a level gained in a later version: put into that level's saved toolbars once. */
+const LEVEL_ITEMS: { level: Level; item: string; bar: BarId; before: string }[] = [{ level: 'beginner', item: 'frame', bar: 'main', before: 'workspaces' }];
+function offerLevelItems(bars: Record<BarId, BarPrefs>, level: unknown, seen: string[]) {
+  for (const n of LEVEL_ITEMS) {
+    if (level !== n.level || seen.includes(`${n.level}:${n.item}`) || Object.values(bars).some((b) => b.items.includes(n.item))) continue;
+    const list = bars[n.bar].items;
+    let at = list.indexOf(n.before);
+    if (at < 0) at = list.length;
+    else if (at > 0 && isSpacer(list[at - 1]!)) at--; // Before the gap that sits ahead of it.
+    list.splice(at, 0, n.item);
+  }
+  return bars;
+}
 function offerNew(bars: Record<BarId, BarPrefs>, seen: string[]) {
   for (const n of NEW_ITEMS) {
     if (seen.includes(n.item) || Object.values(bars).some((b) => b.items.includes(n.item))) continue;
@@ -126,7 +139,7 @@ function offerNew(bars: Record<BarId, BarPrefs>, seen: string[]) {
 }
 
 const defaults = (): Prefs => ({
-  theme: DEFAULT_THEME, themes: {}, layout: LAYOUTS[0]![1](), workspaces: {}, bars: structuredClone(DEFAULT_BARS), customPanels: [], sections: {}, hiddenSections: [], rows: {}, hiddenRows: {}, shortcuts: {}, seen: [...NEW_ITEMS.map((n) => n.item), ...SHOWN_SECTIONS.map((x) => `section:${x}`)], welcomed: false,
+  theme: DEFAULT_THEME, themes: {}, layout: LAYOUTS[0]![1](), workspaces: {}, bars: structuredClone(DEFAULT_BARS), customPanels: [], sections: {}, hiddenSections: [], rows: {}, hiddenRows: {}, shortcuts: {}, seen: [...NEW_ITEMS.map((n) => n.item), ...SHOWN_SECTIONS.map((x) => `section:${x}`), ...LEVEL_ITEMS.map((n) => `${n.level}:${n.item}`)], welcomed: false,
 });
 export const defaultPrefs = defaults;
 
@@ -162,7 +175,7 @@ export function sanitizePrefs(raw: unknown): Prefs {
     themes: Object.fromEntries(Object.entries(rec(r.themes)).map(([k, t]) => [k, sanitizeTheme(t)])),
     layout: sanitize(r.layout, known) ?? d.layout,
     workspaces: Object.fromEntries(Object.entries(rec(r.workspaces)).flatMap(([k, w]) => { const l = sanitize(rec(w).layout, known); return l ? [[k, { layout: l, bars: sanitizeBars(rec(w).bars) }]] : []; })),
-    bars: r.bars ? offerNew(sanitizeBars(r.bars), strs(r.seen)) : d.bars,
+    bars: r.bars ? offerLevelItems(offerNew(sanitizeBars(r.bars), strs(r.seen)), r.level, strs(r.seen)) : d.bars,
     seen: d.seen,
     welcomed: r.welcomed === true,
     ...(r.level === 'beginner' || r.level === 'intermediate' || r.level === 'pro' ? { level: r.level } : {}),

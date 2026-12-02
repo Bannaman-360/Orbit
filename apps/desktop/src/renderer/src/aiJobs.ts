@@ -1,57 +1,5 @@
-// What the AI improvements are working on: one row for each improved copy the edit wants (smooth
-// slow motion), made one at a time in the background, with progress and time left.
+// Time left for long AI jobs (smart reframe), shown in the AI progress panel.
 // Kept free of the app's other parts so it can be checked on its own.
-
-import { enhanceOn, type TimelineClip } from '@ace/project';
-
-export type CopyState = { state: 'none' } | { state: 'ready' } | { state: 'making'; fraction: number } | { state: 'waiting' } | { state: 'failed'; error: string };
-
-export interface AiJob {
-  /** One copy can serve several clips (the same part with the same improvements). */
-  key: string;
-  clip: TimelineClip;
-  /** How many clips share it. */
-  clips: number;
-  /** "Smooth slow motion". */
-  what: string;
-  state: 'making' | 'waiting' | 'failed' | 'ready';
-  fraction: number;
-  error?: string;
-}
-
-/** What a clip's copy improves, in words. */
-export function jobWhat(c: TimelineClip): string {
-  return c.enhance?.smooth ? 'Smooth slow motion' : 'Improved copy';
-}
-
-const ORDER = { making: 0, waiting: 1, failed: 2, ready: 3 } as const;
-
-/** The copies the clips want, the one being made first, then waiting, failed and ready ones. */
-export function aiJobs(clips: TimelineClip[], stateOf: (c: TimelineClip) => CopyState, keyOf: (c: TimelineClip) => string): AiJob[] {
-  const byKey = new Map<string, AiJob>();
-  for (const c of clips) {
-    if (!enhanceOn(c.enhance) || c.mediaPath.startsWith('seq:')) continue;
-    const key = keyOf(c);
-    const had = byKey.get(key);
-    if (had) { had.clips++; continue; }
-    const s = stateOf(c);
-    if (s.state === 'none') continue;
-    byKey.set(key, { key, clip: c, clips: 1, what: jobWhat(c), state: s.state, fraction: s.state === 'making' ? s.fraction : s.state === 'ready' ? 1 : 0, error: s.state === 'failed' ? s.error : undefined });
-  }
-  return [...byKey.values()].sort((a, b) => ORDER[a.state] - ORDER[b.state]);
-}
-
-/** A short line for the status bar, or null when nothing is being made or has failed. */
-export function jobsSummary(jobs: AiJob[], name: (c: TimelineClip) => string): string | null {
-  const making = jobs.find((j) => j.state === 'making');
-  const waiting = jobs.filter((j) => j.state === 'waiting').length;
-  const failed = jobs.filter((j) => j.state === 'failed').length;
-  const more = [waiting ? `${waiting} waiting` : '', failed ? `${failed} couldn’t be made` : ''].filter(Boolean).join(', ');
-  if (making) return `${making.what}: ${name(making.clip)} ${Math.round(making.fraction * 100)}%${more ? ` (${more})` : ''}`;
-  if (waiting) return `AI: ${more}`;
-  if (failed) return `AI: ${failed} cop${failed === 1 ? 'y' : 'ies'} couldn’t be made`;
-  return null;
-}
 
 /** Time left for jobs in progress, from how fast each has moved since it was first seen, and
  *  how long since each last moved (a job stuck at the same point shows it). */

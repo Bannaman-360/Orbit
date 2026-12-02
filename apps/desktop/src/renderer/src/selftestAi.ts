@@ -11,7 +11,7 @@ import { grabFrame } from './exporter';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
 import { lastShifts, plannedAt, smartReframe } from './smartReframe';
-import { aiSource, between, copyState, enhanceEp, forgetCopies, rifeVariant } from './aiCopy';
+import { between, enhanceEp, rifeVariant } from './smoothMotion';
 import { exportAiStats, exportTimeline } from './exporter';
 import { openMedia, TrackDecoder } from '@ace/engine';
 import { ipcReader } from './api';
@@ -150,9 +150,6 @@ export async function aiCheck(api: EditorApi) {
   const out: Record<string, unknown> = {};
   const fails: string[] = [];
   const ok = (n: string, pass: boolean, info: unknown = undefined) => { out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; if (!pass) fails.push(n); };
-  // Copies left by an earlier run would be used as they are (nothing made, no progress shown).
-  await ace.aiCopyClear();
-  forgetCopies();
 
   // --- Smart reframe: a regular clip into 9:16 -------------------------------------------------
   const path = await subjectClip();
@@ -297,12 +294,10 @@ export async function aiCheck(api: EditorApi) {
   {
     // The ball moves steadily from 1 s to 5 s: in-between frames must put it where it really was.
     const slow = { ...clip0, inUs: 2 * S, outUs: 2.5 * S, speed: 0.25, enhance: { smooth: true } };
-    // No copy of the clip: the preview shows it as it is, the Clip panel says so.
+    // The Clip panel says it is made while exporting.
     api.setTimeline(addClip(emptyTimeline(), slow));
     api.player.seek(S);
     await settle(api, 4);
-    await sleep(500);
-    ok('no copy is made for smooth slow motion (the export makes it)', copyState(slow).state === 'none' && !aiSource(slow), copyState(slow).state);
     document.querySelector<HTMLElement>('.dock-tab[data-panel="clip"]')?.click();
     openSection('Smooth slow motion');
     await sleep(400);
@@ -330,7 +325,7 @@ export async function aiCheck(api: EditorApi) {
     out['smooth: s per in-between picture (720p)'] = +((exportAiStats.aiMs / 1000) / Math.max(1, exportAiStats.made)).toFixed(2);
     out['smooth stages'] = [...stages].join(' | ');
     ok('3 in-between pictures for each recorded one at ¼ speed', exportAiStats.made >= 42, [exportAiStats.frames, exportAiStats.made]);
-    ok('no copy is made first', ![...stages].some((x) => x.startsWith('Making')) && copyState(slow).state === 'none', [...stages]);
+    ok('no copy is made first', ![...stages].some((x) => x.startsWith('Making')), [...stages]);
     ok('the progress moves soon after the start', firstMove > 0 && (firstMove - t2) / 1000 < Math.max(20, took * 0.5), firstMove ? +((firstMove - t2) / 1000).toFixed(1) : 'never');
     const outFrames = await framesOf(outPath, 320, 180);
     const xs = outFrames.map((f) => redAt(f.pic)).filter((v): v is number => v !== null);
@@ -358,7 +353,7 @@ export async function aiCheck(api: EditorApi) {
     const tl = loadTimeline(saved);
     api.setTimeline(tl);
     await settle(api, 2);
-    ok('an old project with a sharper picture opens, keeping smooth slow motion', JSON.stringify(tl.clips[0]!.enhance) === '{"smooth":true}' && copyState(tl.clips[0]!).state !== 'failed', tl.clips[0]!.enhance);
+    ok('an old project with a sharper picture opens, keeping smooth slow motion', JSON.stringify(tl.clips[0]!.enhance) === '{"smooth":true}', tl.clips[0]!.enhance);
   }
 
   // --- Auto subtitles -----------------------------------------------------------------------------
@@ -438,7 +433,6 @@ export async function aiCheck(api: EditorApi) {
     const rm = await getMedia(ride);
     const base = { ...newClip(ride, rm.durationUs, true), id: 'ai360', inUs: 61 * S };
     const slow = { ...base, outUs: 61.5 * S, speed: 0.25, enhance: { smooth: true } };
-    ok('360: no copy for the preview (export only)', !aiSource(slow) && copyState(slow).state === 'none', copyState(slow).state);
     // Half a second at ¼ speed: 2 s of 720p.
     const t0 = performance.now();
     const stages = new Set<string>();

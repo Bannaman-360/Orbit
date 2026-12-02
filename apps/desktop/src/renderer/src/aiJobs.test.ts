@@ -1,44 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { enhanceKey, newClip, type TimelineClip } from '@ace/project';
-import { aiJobs, fmtLeft, jobsSummary, TimeLeft, type CopyState } from './aiJobs';
-
-const clip = (path: string, enhance: TimelineClip['enhance'], speed = 1): TimelineClip => ({ ...newClip(path, 10e6, false), enhance, speed });
-const keyOf = (c: TimelineClip) => `${c.mediaPath}|${enhanceKey(c)}`;
-const name = (c: TimelineClip) => c.mediaPath.split('/').pop()!;
+import { fmtLeft, TimeLeft } from './aiJobs';
 
 describe('AI progress', () => {
-  const slow = clip('/v/a.mp4', { smooth: true }, 0.25);
-  const half = clip('/v/b.mp4', { smooth: true }, 0.5);
-  const third = clip('/v/c.mp4', { smooth: true }, 0.3);
-  const plain = clip('/v/d.mp4', undefined);
-  const states: Record<string, CopyState> = { '/v/a.mp4': { state: 'waiting' }, '/v/b.mp4': { state: 'making', fraction: 0.42 }, '/v/c.mp4': { state: 'failed', error: 'Decoding stalled' } };
-  const stateOf = (c: TimelineClip) => states[c.mediaPath] ?? { state: 'none' };
-
-  it('lists the copies the clips want, the one being made first', () => {
-    const jobs = aiJobs([slow, half, third, plain], stateOf, keyOf);
-    expect(jobs.map((j) => [name(j.clip), j.state, j.what])).toEqual([
-      ['b.mp4', 'making', 'Smooth slow motion'],
-      ['a.mp4', 'waiting', 'Smooth slow motion'],
-      ['c.mp4', 'failed', 'Smooth slow motion'],
-    ]);
-    expect(jobs[0]!.fraction).toBe(0.42);
-    expect(jobs[2]!.error).toBe('Decoding stalled');
-  });
-
-  it('shows a copy shared by two clips once', () => {
-    const again = { ...slow, id: 'other' };
-    const jobs = aiJobs([slow, again], stateOf, keyOf);
-    expect(jobs).toHaveLength(1);
-    expect(jobs[0]!.clips).toBe(2);
-  });
-
-  it('sums it up for the status bar', () => {
-    expect(jobsSummary(aiJobs([slow, half, third], stateOf, keyOf), name)).toBe('Smooth slow motion: b.mp4 42% (1 waiting, 1 couldn’t be made)');
-    expect(jobsSummary(aiJobs([third], stateOf, keyOf), name)).toBe('AI: 1 copy couldn’t be made');
-    expect(jobsSummary(aiJobs([plain], stateOf, keyOf), name)).toBeNull();
-    expect(jobsSummary(aiJobs([slow], () => ({ state: 'ready' }), keyOf), name)).toBeNull();
-  });
-
   it('works out the time left, and how long a job has been stuck', () => {
     const t = new TimeLeft();
     expect(t.update([{ key: 'k', fraction: 0.1 }], 0).get('k')).toEqual({ left: null, still: 0 });

@@ -6,7 +6,7 @@
 
 import { addClip, emptyTimeline, newClip, type TimelineClip } from '@ace/project';
 import { ace } from './api';
-import { aiCost, between, copyFor, enhanceEp, forgetCopies, lastBuild, loadModels, upscale4 } from './aiCopy';
+import { aiCost, between, copyFor, enhanceEp, enhanceHalf, forgetCopies, lastBuild, loadModels, modelsVariant, upscale4 } from './aiCopy';
 import { exportAiStats, exportTimeline } from './exporter';
 import { getMedia } from './media';
 import { framesOf, subjectClip, type Pic } from './selftestAi';
@@ -46,9 +46,9 @@ function psnr(a: Pic, b: Pic): number {
   return se === 0 ? 99 : 10 * Math.log10((255 * 255) / (se / n));
 }
 /** Compares a model's picture with the one kept from the first run (written then). */
-async function sameAsBefore(name: string, p: Pic, out: Record<string, unknown>, ok: (k: string, c: boolean, d?: unknown) => void) {
+async function sameAsBefore(name: string, refName: string, p: Pic, out: Record<string, unknown>, ok: (k: string, c: boolean, d?: unknown) => void) {
   await png(await ace.selftestOut(`aispeed-new-${name}.png`), p);
-  const refPath = await ace.selftestOut(`aispeed-ref-${name}.png`);
+  const refPath = await ace.selftestOut(`aispeed-ref-${refName}.png`);
   const ref = await readPng(refPath);
   if (!ref) { await png(refPath, p); out[`${name}: reference`] = 'written now'; return; }
   const db = psnr(ref, p);
@@ -68,24 +68,30 @@ export async function aiSpeedCheck() {
   out['models loaded (ms)'] = Math.round(performance.now() - tl0);
   out['models run on'] = enhanceEp;
 
-  // --- The models alone, on fixed pictures (and the same answers as before) -----------------------
+  // --- The models alone, on fixed pictures: full floats, then as exports run them (half floats
+  // where the graphics chip can), each against the pictures kept from the first run -------------
   {
     const path = await subjectClip();
     const fr = await framesOf(path, 1280, 720, 3 * S, 3.1 * S);
     const a = fr[0]!.pic, b = fr[1]!.pic;
-    await between(new Uint8ClampedArray(a.d), new Uint8ClampedArray(b.d), 1280, 720, [0.5]); // (warm up)
-    resetCost();
-    let t = performance.now();
-    const [mid] = await between(new Uint8ClampedArray(a.d), new Uint8ClampedArray(b.d), 1280, 720, [0.5]);
-    out['RIFE 720p, one picture (ms)'] = { all: Math.round(performance.now() - t), model: Math.round(aiCost.run), prep: Math.round(aiCost.prep), post: Math.round(aiCost.post) };
-    await sameAsBefore('rife720', { w: 1280, h: 720, d: mid! }, out, ok);
     const small = (await framesOf(path, 640, 360, 3 * S, 3.04 * S))[0]!.pic;
-    await upscale4(new Uint8ClampedArray(small.d), 640, 360); // (warm up)
-    resetCost();
-    t = performance.now();
-    const up = await upscale4(new Uint8ClampedArray(small.d), 640, 360);
-    out['Real-ESRGAN 640×360 → 2560×1440 (ms)'] = { all: Math.round(performance.now() - t), model: Math.round(aiCost.run), prep: Math.round(aiCost.prep), post: Math.round(aiCost.post) };
-    await sameAsBefore('esrgan360p', { w: up.w, h: up.h, d: up.img }, out, ok);
+    for (const how of ['full', 'export'] as const) {
+      await modelsVariant(how === 'full' ? { half: false } : {});
+      const tag = how === 'full' ? 'full floats' : enhanceHalf ? 'half floats' : 'full floats (no half floats here)';
+      await between(new Uint8ClampedArray(a.d), new Uint8ClampedArray(b.d), 1280, 720, [0.5]); // (warm up)
+      resetCost();
+      let t = performance.now();
+      const [mid] = await between(new Uint8ClampedArray(a.d), new Uint8ClampedArray(b.d), 1280, 720, [0.5]);
+      out[`RIFE 720p, one picture, ${tag} (ms)`] = { all: Math.round(performance.now() - t), model: Math.round(aiCost.run), prep: Math.round(aiCost.prep), post: Math.round(aiCost.post) };
+      await sameAsBefore(`rife720-${how}`, 'rife720', { w: 1280, h: 720, d: mid! }, out, ok);
+      await upscale4(new Uint8ClampedArray(small.d), 640, 360); // (warm up)
+      resetCost();
+      t = performance.now();
+      const up = await upscale4(new Uint8ClampedArray(small.d), 640, 360);
+      out[`Real-ESRGAN 640×360 → 2560×1440, ${tag} (ms)`] = { all: Math.round(performance.now() - t), model: Math.round(aiCost.run), prep: Math.round(aiCost.prep), post: Math.round(aiCost.post) };
+      await sameAsBefore(`esrgan360p-${how}`, 'esrgan360p', { w: up.w, h: up.h, d: up.img }, out, ok);
+    }
+    out['exports run in half floats'] = enhanceHalf;
   }
 
   // --- 360 exports, as made from what the export draws ---------------------------------------------

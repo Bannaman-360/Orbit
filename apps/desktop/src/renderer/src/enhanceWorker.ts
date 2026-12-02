@@ -9,11 +9,14 @@ ort.env.wasm.wasmPaths = { wasm: wasmUrl };
 ort.env.wasm.numThreads = 1;
 
 export type EnhanceIn =
-  | { kind: 'load'; id: number; rife?: ArrayBuffer; esrgan?: ArrayBuffer; /** For checking: other ways to run it (replaces a loaded RIFE). */ variant?: { layout?: 'NCHW' | 'NHWC'; opt?: 'disabled' | 'basic' | 'extended' | 'all'; ep?: 'webgpu' | 'wasm' } }
+  | { kind: 'load'; id: number; rife?: ArrayBuffer; esrgan?: ArrayBuffer;
+      /** The same models in half floats: used instead where the graphics chip can (about twice as quick, the same pictures). */
+      rife16?: ArrayBuffer; esrgan16?: ArrayBuffer;
+      /** For checking: other ways to run it (replaces loaded models). */ variant?: Variant }
   | { kind: 'between'; id: number; a: Uint8ClampedArray; b: Uint8ClampedArray; w: number; h: number; ts: number[] }
   | { kind: 'upscale'; id: number; img: Uint8ClampedArray; w: number; h: number };
 export type EnhanceOut =
-  | { kind: 'ready'; id: number; ep: string }
+  | { kind: 'ready'; id: number; ep: string; half: boolean }
   | { kind: 'frames'; id: number; frames: Uint8ClampedArray[]; ms: Cost }
   | { kind: 'image'; id: number; img: Uint8ClampedArray; w: number; h: number; ms: Cost }
   | { kind: 'error'; id: number; message: string };
@@ -23,10 +26,30 @@ export interface Cost { prep: number; run: number; post: number }
 let cost: Cost = { prep: 0, run: 0, post: 0 };
 const now = () => performance.now();
 
-let rife: ort.InferenceSession | null = null, esrgan: ort.InferenceSession | null = null, ep = 'webgpu';
+export interface Variant { layout?: 'NCHW' | 'NHWC'; opt?: 'disabled' | 'basic' | 'extended' | 'all'; ep?: 'webgpu' | 'wasm'; /** false: full floats even where half would do. */ half?: boolean }
+let rife: ort.InferenceSession | null = null, esrgan: ort.InferenceSession | null = null, ep = 'webgpu', half = false;
+
+/** Whether the graphics chip can do sums in half floats (WebGPU's shader-f16). */
+let halfOk: Promise<boolean> | null = null;
+const canHalf = () => (halfOk ??= (async () => {
+  try { return !!(await navigator.gpu?.requestAdapter())?.features.has('shader-f16'); } catch { return false; }
+})());
+
+/** A model's session: the half-float version where it can run on the graphics chip, else full floats. */
+async function pick(full: ArrayBuffer, halfBytes: ArrayBuffer | undefined, v: Variant): Promise<ort.InferenceSession> {
+  if (halfBytes && v.half !== false && v.ep !== 'wasm' && (await canHalf())) {
+    try {
+      const s = await ort.InferenceSession.create(new Uint8Array(halfBytes), { executionProviders: [{ name: 'webgpu', preferredLayout: v.layout ?? 'NCHW' }], graphOptimizationLevel: v.opt ?? 'all' });
+      ep = 'webgpu'; half = true;
+      return s;
+    } catch { /* (falls back to full floats) */ }
+  }
+  half = false;
+  return session(full, v);
+}
 const post = (m: EnhanceOut, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
-async function session(bytes: ArrayBuffer, v: { layout?: 'NCHW' | 'NHWC'; opt?: 'disabled' | 'basic' | 'extended' | 'all'; ep?: 'webgpu' | 'wasm' } = {}): Promise<ort.InferenceSession> {
+async function session(bytes: ArrayBuffer, v: Variant = {}): Promise<ort.InferenceSession> {
   if (v.ep === 'wasm') { ep = 'wasm'; return ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ['wasm'] }); }
   try {
     const s = await ort.InferenceSession.create(new Uint8Array(bytes), { // (NCHW: with the default NHWC layout the graphics-chip version of RIFE's warping goes wrong,
@@ -53,12 +76,17 @@ function planar(rgba: Uint8ClampedArray, w: number, h: number, pw = w, ph = h): 
   }
   return out;
 }
+/** 0–1 → 0–255, rounded. */
+const byte = (v: number) => { const x = v * 255 + 0.5; return x <= 0 ? 0 : x >= 255 ? 255 : x | 0; };
+/** One RGBA pixel as a 32-bit word (opaque; little-endian, as every Mac and PC is). */
+const word = (r: number, g: number, b: number) => (byte(r) | (byte(g) << 8) | (byte(b) << 16) | 0xff000000) >>> 0;
+
 /** Planar RGB 0–1 (pw wide) → RGBA bytes w × h (the top-left part). */
 function rgbaOf(p: Float32Array, pw: number, ph: number, w: number, h: number): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(w * h * 4), plane = pw * ph;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const i = y * pw + x, o = (y * w + x) * 4;
-    out[o] = p[i]! * 255 + 0.5; out[o + 1] = p[i + plane]! * 255 + 0.5; out[o + 2] = p[i + 2 * plane]! * 255 + 0.5; out[o + 3] = 255;
+  const out = new Uint8ClampedArray(w * h * 4), o32 = new Uint32Array(out.buffer), plane = pw * ph;
+  for (let y = 0; y < h; y++) {
+    let i = y * pw, o = y * w;
+    for (let x = 0; x < w; x++, i++, o++) o32[o] = word(p[i]!, p[i + plane]!, p[i + 2 * plane]!);
   }
   return out;
 }
@@ -88,7 +116,7 @@ async function between(a: Uint8ClampedArray, b: Uint8ClampedArray, w: number, h:
 const TILE = 480, PAD = 12;
 async function upscale(img: Uint8ClampedArray, w: number, h: number): Promise<{ img: Uint8ClampedArray; w: number; h: number }> {
   const S = 4, W = w * S, H = h * S;
-  const out = new Uint8ClampedArray(W * H * 4);
+  const out = new Uint8ClampedArray(W * H * 4), o32 = new Uint32Array(out.buffer);
   const name = esrgan!.inputNames[0]!;
   for (let ty = 0; ty < h; ty += TILE) for (let tx = 0; tx < w; tx += TILE) {
     // The tile with a margin round it (cut off afterwards, so the seams don't show).
@@ -106,9 +134,9 @@ async function upscale(img: Uint8ClampedArray, w: number, h: number): Promise<{ 
     const c2 = now();
     cost.prep += c1 - c0; cost.run += c2 - c1;
     const cx0 = (tx - x0) * S, cy0 = (ty - y0) * S, cw = Math.min(TILE, w - tx) * S, ch = Math.min(TILE, h - ty) * S;
-    for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
-      const i = (cy0 + y) * OW + cx0 + x, q = ((ty * S + y) * W + tx * S + x) * 4;
-      out[q] = d[i]! * 255 + 0.5; out[q + 1] = d[i + OP]! * 255 + 0.5; out[q + 2] = d[i + 2 * OP]! * 255 + 0.5; out[q + 3] = 255;
+    for (let y = 0; y < ch; y++) {
+      let i = (cy0 + y) * OW + cx0, q = (ty * S + y) * W + tx * S;
+      for (let x = 0; x < cw; x++, i++, q++) o32[q] = word(d[i]!, d[i + OP]!, d[i + 2 * OP]!);
     }
     o.dispose();
     cost.post += now() - c2;
@@ -124,10 +152,10 @@ async function handle(m: EnhanceIn) {
   cost = { prep: 0, run: 0, post: 0 };
   try {
     if (m.kind === 'load') {
-      if (m.rife && (!rife || m.variant)) rife = await session(m.rife, m.variant);
+      if (m.rife && (!rife || m.variant)) { await rife?.release(); rife = await pick(m.rife, m.rife16, m.variant ?? {}); }
       // (Real-ESRGAN is right with the default layout, and faster with it.)
-      if (m.esrgan && !esrgan) esrgan = await session(m.esrgan, { layout: 'NHWC' });
-      post({ kind: 'ready', id: m.id, ep });
+      if (m.esrgan && (!esrgan || m.variant)) { await esrgan?.release(); esrgan = await pick(m.esrgan, m.esrgan16, { layout: 'NHWC', ...m.variant }); }
+      post({ kind: 'ready', id: m.id, ep, half });
     } else if (m.kind === 'between') {
       const frames = await between(m.a, m.b, m.w, m.h, m.ts);
       post({ kind: 'frames', id: m.id, frames, ms: cost }, frames.map((f) => f.buffer));

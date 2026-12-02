@@ -1185,8 +1185,8 @@ function OverlayPanel(p: InspectorProps & { overlay: Overlay }) {
               )}
               {(o.kind === 'airtime' || o.kind === 'jumpdist') && <Seg value={o.airShow ?? 'best'} options={[['best', o.kind === 'jumpdist' ? 'Longest' : 'Best'], ['last', 'Last'], ['total', 'Total'], ['running', 'Running total']]} onChange={(v) => p.onOverlay({ airShow: v }, 'ov-air')} />}
               {(o.kind === 'distance' || o.kind === 'airtime' || o.kind === 'jumpdist' || o.kind === 'timer') && <>
-                <label className="check" title="Off: the count starts again at every cut in the video under the gauge"><input type="checkbox" checked={!!o.keepCounting} onChange={(e) => p.onOverlay({ keepCounting: e.target.checked || undefined }, 'ov-keepcount')} /> Keep counting across cuts</label>
-                <p className="hint">Counts from where the gauge starts on the timeline{o.keepCounting ? ', over the footage shown' : ' and starts again at each cut'}. Cut the gauge (S) to start it again anywhere.</p>
+                <label className="check" title="On: the count starts again at every cut in the video under the gauge"><input type="checkbox" checked={!!o.restartAtCuts} onChange={(e) => p.onOverlay({ restartAtCuts: e.target.checked || undefined }, 'ov-restartcuts')} /> Start again at each cut in the video</label>
+                <p className="hint">Counts from where the gauge starts on the timeline{o.restartAtCuts ? ' and starts again at each cut in the video' : ', across every clip under it'}. Cut the gauge (S) to start it again anywhere.</p>
               </>}
               {hasUnits && <Seg value={o.units} options={[['metric', 'Metric'], ['imperial', 'Imperial']]} onChange={(v) => p.onOverlay({ units: v }, 'ov-units')} />}
               <div className="field-row">

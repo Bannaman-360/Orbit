@@ -61,8 +61,8 @@ export interface Overlay {
   /** Airtime gauge, between jumps: the longest jump so far, all time in the air so far, or the last jump. Missing = longest. */
   /** Between jumps: the best, last or total so far. 'running': only ever the total, growing through each jump. */
   airShow?: 'best' | 'total' | 'last' | 'running';
-  /** Gauges: keep counting (distance, jumps, timer) across cuts in the video. Missing = start again at each cut. */
-  keepCounting?: boolean;
+  /** Gauges: start the count (distance, jumps, timer) again at each cut in the video. Missing = count over the gauge's whole span, across clips; only cutting the gauge itself starts again. */
+  restartAtCuts?: boolean;
   /** Gauges: read the ride data of this clip on V2–V6. Missing = the main-row clip under the playhead. */
   sourceClipId?: string;
   /** Text: a motion title template (see TITLE_TEMPLATES); it brings its own movement in and out. */

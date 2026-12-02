@@ -9,6 +9,7 @@
 - Menu ▸ Get Pro… shows your plan, takes a licence key and starts the trial.
 
 **Gauges**
+- Gauges now count over their whole time on the timeline: distance, airtime, jump totals and the timer carry on across clips instead of starting again at each cut in the video. Cut the gauge itself (S) to start a new count. To get the old behaviour, turn on “Start again at each cut in the video”.
 - The Carbon gauges are rebuilt from a photo of real carbon fibre weave, under a glossy clear coat, set in a brushed gunmetal rim with a fine line in the accent colour.
 - The Cockpit gauges get a brushed metal plate, proper screws, a lit face and round numbers on the scale. The Moto rev counter's scale uses round numbers too.
 - Speedometers have a tapered needle with a metal centre cap; dials glow and show a dot at the reading; bars are filled in the accent colour with a gloss line; gauge names are quieter and spaced out; and the shadow behind numbers is stronger, so they read better on bright skies and snow.

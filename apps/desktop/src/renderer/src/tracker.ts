@@ -4,7 +4,7 @@
 // centre of a rectilinear patch, so 360 distortion and wrap-around never get in the way.
 
 import { TrackDecoder } from '@ace/engine';
-import { cameraRay, effectiveLens, lensForward, Mosse, mulVec, ReframeRenderer, viewRotation, type Vec3 } from '@ace/media360';
+import { cameraRay, effectiveLens, lensForward, Mosse, mulVec, ReframeRenderer, transpose, viewRotation, type Vec3 } from '@ace/media360';
 import { DEFAULT_LOOK, NEUTRAL_GRADE, NO_EFFECTS, type Look, type TimelineClip, type TrackPoint } from '@ace/project';
 import { clipViewToWorld, presentLook, pushClipFrame, pushWorldView, WORLD_STABILIZE, worldInPicture } from './frameRender';
 import { backgroundShift, STILL } from './background';
@@ -86,6 +86,16 @@ export const TRACKER = {
   scaleStepsFast: [0.72, 0.84, 0.92, 1.09, 1.19, 1.38],
   /** Zoomed-out views tried when the subject is lost (it may have come much closer). */
   rescueZoom: [1.5, 2.2, 3.2],
+  /**
+   * Passing right by the camera, a moving subject turns from front to side to back within a few
+   * frames and swings 100°+ around it: no picture of it stays the same long enough to follow.
+   * When it is lost like that, follow what moves instead (in a view `chaseFov` wide around where
+   * it was) until it is small again (`relockSize`°) for `relockSteps` steps, then learn its new look.
+   */
+  chase: true,
+  chaseFov: 320,
+  relockSize: 40,
+  relockSteps: 4,
   /** How much a match where nothing moves still counts (1 = motion doesn't veto at all). */
   priorFloor: 1,
   /**
@@ -160,6 +170,12 @@ export function directionAt(look: Look, aspect: number, nx: number, ny: number):
   return toYawPitch(mulVec(viewRotation(look.yaw * RAD, look.pitch * RAD, look.roll * RAD), ray));
 }
 
+const dirVec = (a: { yaw: number; pitch: number }): Vec3 => [Math.cos(a.pitch * RAD) * Math.sin(a.yaw * RAD), Math.sin(a.pitch * RAD), Math.cos(a.pitch * RAD) * Math.cos(a.yaw * RAD)];
+/** Angle between two directions (degrees). */
+const angleBetweenDirs = (a: { yaw: number; pitch: number }, b: { yaw: number; pitch: number }) => {
+  const u = dirVec(a), v = dirVec(b);
+  return Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]))) / RAD;
+};
 const toYawPitch = (d: Vec3) => ({ yaw: Math.atan2(d[0], d[2]) / RAD, pitch: Math.asin(Math.max(-1, Math.min(1, d[1]))) / RAD });
 
 /** Angle in degrees between two view points (for the size of the selection box). */
@@ -488,6 +504,65 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
     for (let i = 0; i < out.length; i++) out[i] = fl + (1 - fl) * Math.sqrt(out[i]! / omax);
     return out;
   };
+  // --- Chasing what moves (see TRACKER.chase).
+  type Chase = { yaw: number; pitch: number; prev: Prev | null; seen: number; last: { yaw: number; pitch: number } | null };
+  let chase: Chase | null = null;
+  /** Pixel of a direction in an n×n view (null = behind it). */
+  const pixelOf = (lk: Look, n: number, y: number, p: number): [number, number] | null => {
+    const l = effectiveLens({ fov: lk.fov, fisheye: lk.fisheye, autoLens: true });
+    const c = mulVec(transpose(viewRotation(lk.yaw * RAD, lk.pitch * RAD, 0)), [Math.cos(p * RAD) * Math.sin(y * RAD), Math.sin(p * RAD), Math.cos(p * RAD) * Math.cos(y * RAD)]);
+    const th = Math.acos(Math.max(-1, Math.min(1, c[2])));
+    if (th * 2 > (l.fov * RAD) * 0.999) return null;
+    const rr = lensForward(l.k, th) / lensForward(l.k, (l.fov * RAD) / 2), ph = Math.atan2(c[1], c[0]);
+    return [n / 2 + rr * Math.cos(ph) * (n / 2), n / 2 - rr * Math.sin(ph) * (n / 2)];
+  };
+  /**
+   * Looks for the moving subject in the wide chase view: the movement nearest to where it should
+   * be. Null when nothing clearly moves there, or when everything moves (the camera itself).
+   */
+  const chaseLook = async (c: Chase, t: number, frames: VideoFrame[], guess: { yaw: number; pitch: number }) => {
+    const f = TRACKER.chaseFov, lk = viewLook(c.yaw, c.pitch, f);
+    const chans = await renderView(r, canvas, read, N, t, frames, c.yaw, c.pitch, f, c.prev);
+    const had = c.prev;
+    c.prev = { gray: chans[0]!, yaw: c.yaw, pitch: c.pitch, fov: f, step, mask: null };
+    if (!had) return null;
+    const m = chans[chans.length - 1]!;
+    let max = 0;
+    for (let i = 0; i < m.length; i++) if (m[i]! > max) max = m[i]!;
+    if (max < 10) return null;
+    const at = pixelOf(lk, N, guess.yaw, guess.pitch) ?? [N / 2, N / 2];
+    const thr = max * 0.25;
+    // Centre of the movement near the guess, then again more tightly around that.
+    let cx = at[0], cy = at[1];
+    for (const sigma of [N / 4, N / 8]) {
+      let w = 0, sx = 0, sy = 0;
+      for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
+        const v = m[yy * N + xx]! - thr;
+        if (v <= 0) continue;
+        const g = v * Math.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * sigma * sigma));
+        w += g; sx += g * xx; sy += g * yy;
+      }
+      if (w <= 0) return null;
+      cx = sx / w; cy = sy / w;
+    }
+    // Its spread gives its size; movement must be concentrated there, not everywhere.
+    let w = 0, vx = 0, vy = 0, inS = 0, inC = 0, outS = 0, outC = 0;
+    for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
+      const v = m[yy * N + xx]! - thr;
+      if (v <= 0) continue;
+      const g = v * Math.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * (N / 8) ** 2));
+      w += g; vx += g * (xx - cx) ** 2; vy += g * (yy - cy) ** 2;
+    }
+    const spread = Math.sqrt((vx + vy) / 2 / Math.max(1e-9, w));
+    for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
+      const d = Math.hypot(xx - cx, yy - cy), v = m[yy * N + xx]!;
+      if (d <= 2 * spread + 2) { inS += v; inC++; } else { outS += v; outC++; }
+    }
+    if (inS / Math.max(1, inC) < 3 * Math.max(0.5, outS / Math.max(1, outC))) return null;
+    const d = directionAt(lk, 1, (cx - N / 2) / (N / 2), -(cy - N / 2) / (N / 2));
+    return d && { ...d, size: Math.max(3, Math.min(150, 4 * spread * (f / N))) };
+  };
+
   /** The previous step's final patch (brightness) and where it was aimed. */
   let prev: Prev | null = null;
   const remember = (patch: Float64Array[], y: number, p: number, f: number) => {
@@ -499,6 +574,26 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
     if (d) ({ yaw, pitch } = d);
   };
 
+  /** Found it again: replace the guessed stretch with a straight line between the last sure point and this one. */
+  const endCoast = (t: number) => {
+    if (!coastStart) return;
+    const a0 = points[coastStart.index - 1];
+    if (a0) {
+      for (let k = coastStart.index; k < points.length; k++) {
+        const f = (points[k]!.t - a0.t) / (t - a0.t);
+        points[k] = { t: points[k]!.t, yaw: a0.yaw + wrapDeg(yaw - a0.yaw) * f, pitch: a0.pitch + (pitch - a0.pitch) * f, size: (a0.size ?? sizeEst) * (sizeEst / (a0.size ?? sizeEst)) ** f };
+      }
+    }
+    coastStart = null;
+  };
+  /** Not seen for COAST_US: tracking ends where it was last seen. */
+  const lostResult = () => {
+    const cs = coastStart!;
+    const last = points[cs.index - 1] ?? points[0]!;
+    const spot = placeAt(last.t)?.(last.yaw, last.pitch);
+    const left = !!spot && (Math.abs(spot.x) > 0.85 || Math.abs(spot.y) > 0.85 || !recorded(cs.t, yaw, pitch));
+    return { left, points: points.slice(0, cs.index), lostAt: cs.t, confidence, blobs: blobLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog };
+  };
   let probeLog: number[] = [];
   const framesFor = async (t: number): Promise<VideoFrame[]> => {
     for (let tries = 0; ; tries++) {
@@ -539,7 +634,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       if (signal.aborted) return { points, cancelled: true };
       const t = times[i]!;
       const fast = Math.hypot(vel.yaw, vel.pitch) > fov * TRACKER.fastStep;
-      if (i > warmup && (i - warmup) % every !== 0 && !fast && !coastStart) continue;
+      if (i > warmup && (i - warmup) % every !== 0 && !fast && !coastStart && !chase) continue;
       step++;
       const fr = await framesFor(t);
       if (i < warmup) {
@@ -551,6 +646,46 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
         mosse.init(p0);
         remember(p0, yaw, pitch, fov);
         points.push({ t, yaw, pitch, size: sizeNow() });
+        continue;
+      }
+      if (chase) {
+        const c: Chase = chase;
+        const guess = { yaw: wrapDeg(yaw + vel.yaw), pitch: Math.max(-89, Math.min(89, pitch + vel.pitch)) };
+        const b = await chaseLook(c, t, fr, guess);
+        confidence.push(0);
+        if (!b) {
+          yaw = guess.yaw; pitch = guess.pitch;
+          vel = { yaw: vel.yaw * 0.9, pitch: vel.pitch * 0.9 };
+          coastStart ??= { index: points.length, t };
+          if (t - coastStart.t > COAST_US) return lostResult();
+          points.push({ t, yaw, pitch, size: sizeNow() });
+          continue;
+        }
+        // (The movement shows where it was and where it is: half a step behind.)
+        const now = c.last ? { yaw: wrapDeg(b.yaw - c.last.yaw), pitch: b.pitch - c.last.pitch } : vel;
+        c.last = { yaw: b.yaw, pitch: b.pitch };
+        vel = now;
+        yaw = wrapDeg(b.yaw + now.yaw * 0.5);
+        pitch = Math.max(-89, Math.min(89, b.pitch + now.pitch * 0.5));
+        sizeEst = b.size;
+        fov = Math.max(TRACKER.minFov, Math.min(widest, sizeEst * TRACKER.context));
+        endCoast(t);
+        points.push({ t, yaw, pitch, size: sizeEst });
+        c.seen++;
+        if (c.seen >= TRACKER.relockSteps && b.size <= TRACKER.relockSize) {
+          // Small again: learn how it looks now and follow that.
+          chase = null;
+          prev = null;
+          zoomRate = 0;
+          const p0 = await patchAt(t, fr, yaw, pitch, fov);
+          mosse.init(p0);
+          remember(p0, yaw, pitch, fov);
+        } else if (angleBetweenDirs(c, b) > TRACKER.chaseFov * 0.3) {
+          // Keep it well inside the chase view.
+          c.yaw = b.yaw; c.pitch = b.pitch; c.prev = null;
+          await chaseLook(c, t, fr, b);
+        }
+        if (i % 5 === 0) onProgress(i / times.length);
         continue;
       }
       // Coming closer or going away fast: keep zooming at that rate before looking.
@@ -661,29 +796,18 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
         pitch += vel.pitch * 0.9;
         vel = { yaw: vel.yaw * 0.9, pitch: vel.pitch * 0.9 };
         coastStart ??= { index: points.length, t };
-        if (t - coastStart.t > COAST_US) {
-          const last = points[coastStart.index - 1] ?? points[0]!;
-          const spot = placeAt(last.t)?.(last.yaw, last.pitch);
-          const left = !!spot && (Math.abs(spot.x) > 0.85 || Math.abs(spot.y) > 0.85 || !recorded(t, yaw, pitch));
-          return { left, points: points.slice(0, coastStart.index), lostAt: coastStart.t, confidence, blobs: blobLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog };
+        if (t - coastStart.t > COAST_US) return lostResult();
+        // A moving subject lost up close: follow what moves from the next frame on.
+        if (close && moving && TRACKER.chase && !chase) {
+          chase = { yaw: before.yaw, pitch: before.pitch, prev: null, seen: 0, last: null };
+          await chaseLook(chase, t, fr, before);
         }
         points.push({ t, yaw, pitch, size: sizeNow() });
         continue;
       }
-      if (coastStart) {
-        // Found it again: replace the guessed stretch with a straight line between the last
-        // sure point and this one.
-        const a0 = points[coastStart.index - 1];
-        if (a0) {
-          for (let k = coastStart.index; k < points.length; k++) {
-            const f = (points[k]!.t - a0.t) / (t - a0.t);
-            points[k] = { t: points[k]!.t, yaw: a0.yaw + wrapDeg(yaw - a0.yaw) * f, pitch: a0.pitch + (pitch - a0.pitch) * f, size: (a0.size ?? sizeEst) * (sizeEst / (a0.size ?? sizeEst)) ** f };
-          }
-        }
-        coastStart = null;
-      }
-      const prev = points[points.length - 1];
-      if (prev) vel = { yaw: wrapDeg(yaw - prev.yaw), pitch: pitch - prev.pitch };
+      endCoast(t);
+      const lastPt = points[points.length - 1];
+      if (lastPt) vel = { yaw: wrapDeg(yaw - lastPt.yaw), pitch: pitch - lastPt.pitch };
       // Every few steps, check whether the subject got bigger or smaller.
       // (Every step, with bigger steps, while it is changing size fast or the match is getting unsure.)
       const hurry = close && (Math.abs(zoomRate) > TRACKER.zoomFast || psr < 8);

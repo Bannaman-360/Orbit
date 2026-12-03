@@ -45,7 +45,7 @@ export async function closeTrackCheck() {
       path: every(8).map((p) => `${(p.t / S).toFixed(2)}:${p.yaw.toFixed(0)}/${p.pitch.toFixed(0)}/${(p.size ?? 0).toFixed(0)}`).join(' '),
       psr: res.confidence?.filter((_, i) => i % 4 === 0).join(' '),
       // Every step around the close pass: time:yaw/pitch/size/confidence.
-      pass: res.points.map((p, i) => [p, res.confidence?.[i - 1]] as const).filter(([p]) => p.t >= 89.4 * S && p.t <= 91.4 * S).map(([p, c]) => `${(p.t / S).toFixed(2)}:${p.yaw.toFixed(0)}/${p.pitch.toFixed(0)}/${(p.size ?? 0).toFixed(0)}/${c ?? '-'}`).join(' '),
+      pass: res.points.map((p, i) => [p, res.confidence?.[i - 1]] as const).filter(([p]) => p.t >= 90 * S && p.t <= 92.4 * S).map(([p, c]) => `${(p.t / S).toFixed(2)}:${p.yaw.toFixed(0)}/${p.pitch.toFixed(0)}/${(p.size ?? 0).toFixed(0)}/${c ?? '-'}`).join(' '),
       focus: res.motionFocus?.toFixed(2),
       speed: `${(((res.points.at(-1)?.t ?? t0) - t0) / 1e3 / ms).toFixed(2)}× realtime`,
     };

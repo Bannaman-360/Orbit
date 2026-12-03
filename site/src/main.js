@@ -38,8 +38,8 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
   requestAnimationFrame(tick);
 }
 
-// Scroll effects: the hero photo drifts and the words lift away, blocks rise in as they
-// come into view, and a thin bar under the top edge shows how far down the page you are.
+// Scroll effects: blocks rise in as they come into view; the hero drift and the progress
+// bar are pure CSS (see styles.css).
 // Scrolling itself is never slowed or taken over. Off for visitors who prefer less motion.
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
   const root = document.documentElement;
@@ -59,20 +59,10 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObse
     io.observe(el);
   }
 
+  // The hero drift and the progress bar run on the browser's own scroll timeline (styles.css),
+  // so nothing here runs while the page scrolls.
   const bar = document.createElement('div');
   bar.className = 'scroll-bar';
   bar.setAttribute('aria-hidden', 'true');
   document.body.append(bar);
-
-  const hero = document.querySelector('.hero');
-  let queued = false;
-  const update = () => {
-    queued = false;
-    const y = scrollY;
-    const max = root.scrollHeight - innerHeight;
-    bar.style.transform = `scaleX(${max > 0 ? Math.min(1, y / max) : 0})`;
-    if (hero && y < hero.offsetHeight + 200) root.style.setProperty('--hero', Math.min(1, y / hero.offsetHeight).toFixed(3));
-  };
-  addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
-  update();
 }

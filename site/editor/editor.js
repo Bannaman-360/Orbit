@@ -224,6 +224,7 @@
     for (const el of c.querySelectorAll('[class=""]')) el.removeAttribute('class');
     for (const el of c.querySelectorAll('[data-count]')) el.textContent = el.dataset.count = el.textContent.trim();
     for (const d of c.querySelectorAll('details[open]')) d.removeAttribute('open');
+    for (const el of c.querySelectorAll('[data-rv]')) el.removeAttribute('data-rv');
     return c.innerHTML.trim() + '\n';
   }
 

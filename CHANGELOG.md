@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+**Editing**
+- Copy and paste attributes. Right-click a clip and choose Copy attributes (⌥⌘C), then right-click another and choose Paste attributes… (⌥⌘V). A window lets you tick what to paste (color grade, color ranges, input color, view and lens, stabilization, effects, noise reduction, position and crop, masks, lens matching, volume and sound) and which clips get it, so one grade or view can go onto a whole ride at once. What the copied clip changed starts ticked. Settings that move with keyframes can come along too, timed from each clip's start. One undo takes the paste off. The Inspector has Copy and Paste buttons next to the clip's name as well.
+
 ## 0.1.0-beta.26
 
 **AI tools**

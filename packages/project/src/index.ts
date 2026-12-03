@@ -18,3 +18,4 @@ export * from './reframe';
 export * from './captions';
 export * from './enhance';
 export * from './pro';
+export * from './attributes';

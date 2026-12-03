@@ -94,7 +94,7 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
 
   const options = (path: string): Omit<ExportOptions, 'gate'> => {
     const mark = watermarkFor();
-    return { path, resolution: res, fps, codec, quality, loudness, ...(framing !== timeline.framing ? { framing, autoReframe } : {}), ...(customBitrate ? { bitrate: customBitrate } : preset?.bitrate ? { bitrate: preset.bitrate } : {}), ...(mark ? { watermark: mark, ...(usesHdExport(res) ? { claimHd: true } : {}) } : {}) };
+    return { path, resolution: res, fps, codec, quality, loudness, ...(framing !== timeline.framing ? { framing, autoReframe } : {}), ...(customBitrate ? { bitrate: customBitrate, exactBitrate: true } : preset?.bitrate ? { bitrate: preset.bitrate } : {}), ...(mark ? { watermark: mark, ...(usesHdExport(res) ? { claimHd: true } : {}) } : {}) };
   };
   /** Free plan: whether this export may go ahead (asks for Pro when the edit or settings need it). */
   const allowed = async () => {

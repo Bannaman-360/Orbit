@@ -10,6 +10,7 @@ import {
   type ClipTrack, type Easing, type GaugeDesign, type GaugeKind, type Grade, type Look, type Overlay, type Timeline, type TimelineClip, type Transition,
   TIMELINE_VERSION, toSrt, withCaptions, findClip, MAX_MASKS, frameToLayer, insidePolygon, layerToFrame, maskOutline, maskPoseAt, newMask, setMaskPose, type Mask, addTrack, applyLayout, cellTransform, LAYOUT_TEMPLATES, cleanXf, hitsLayer, stackAt, xfOf, layerLocated, moveConnected, newId, placeConnected, playLength, removeConnected, splitConnected, deleteSideConnected, trackFree, trackName, trimEmptyTracks, updateTrack, type Located, type ConnectedClip, type AudioClip, addMulticam, groupOf, switchAngle, flattenTimeline, storeSequence, sequenceTimeline, findSequence, sequenceIdOf, isCompound, makeCompound, breakApart, sourceDuration,
 } from '@ace/project';
+import { ATTR_GROUPS, copyAttributes, pasteAttributesOnto, type AttrGroup, type CopiedAttributes } from '@ace/project';
 import { clipTrack, clipWithoutSmartReframe, isProGauge, isProTitle, isSmartKey, isSmartReframed, reframeBefore, smartKeyCount, unwrapView, wrapView, withoutSmartReframe } from '@ace/project';
 import { askPro, hasPro, needPro, ProWindow, useLicence, watermarkFor } from './Pro';
 import { ace, baseName, type FoundMedia, type ProjectMeta, type UpdateState } from './api';
@@ -28,6 +29,7 @@ import { ScopesPanel } from './Scopes';
 import { forgetPictureMotion, stabiliseFromPicture } from './flowStab';
 import { reframeNote as noteOf, smartReframe } from './smartReframe';
 import { ModelsDialog, SubtitlesDialog } from './AiDialogs';
+import { PasteAttributesDialog, type PasteTarget } from './PasteAttributes';
 import { AiProgressPanel } from './AiProgress';
 import { adoptReframe, canReframe, lensLookOf, clipLens, clipLookAt, directionLock, flatDirection, flatShot, FOLLOW_ROOM, ownLookAt, roomFov, shareOf, shownFov, withoutEffects, presentLook, pushClipFrame, reframeSignature, shownXf } from './frameRender';
 import { angleBetween, directionAt, trackSubject } from './tracker';
@@ -1105,6 +1107,32 @@ export function App() {
   const [multicamOpen, setMulticamOpen] = useState(false);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
   const [modelsOpen, setModelsOpen] = useState(false);
+  // --- Copy and paste attributes (kept while the app is open, across projects) --------------------
+  const [copiedAttrs, setCopiedAttrs] = useState<{ copied: CopiedAttributes; id: string; name: string; is360: boolean } | null>(null);
+  /** The Paste attributes window is open, with these clips ticked to start with. */
+  const [pasteFor, setPasteFor] = useState<string[] | null>(null);
+  const copyAttrsOf = (c: TimelineClip | null | undefined, mediaUs: number) => {
+    if (!c || isCompound(c)) { setNotice(c ? 'A compound clip’s settings are in its own clips. Open it to copy them.' : 'Put a clip under the playhead (or select one) to copy its settings.'); return; }
+    setCopiedAttrs({ copied: copyAttributes(c, mediaUs), id: c.id, name: baseName(c.mediaPath), is360: !!mediaNow(c.mediaPath)?.is360 });
+    const k = combosOf('pasteAttrs', getPrefs().shortcuts)[0];
+    setNotice(`Copied the settings of ${baseName(c.mediaPath)}. Choose Paste attributes${k ? ` (${comboLabel(k)})` : ''} to put them on other clips.`);
+  };
+  const openPaste = (onto?: string) => {
+    if (!copiedAttrs) { setNotice('Copy a clip’s settings first: right-click it and choose Copy attributes.'); return; }
+    setPasteFor(onto && onto !== copiedAttrs.id ? [onto] : []);
+  };
+  const pasteTargets = (t: Timeline): PasteTarget[] =>
+    [...t.clips.map((c, i) => ({ c, where: `Clip ${i + 1}` })), ...t.connected.filter((c) => !t.tracks.find((x) => x.id === c.trackId)?.locked).map((c) => ({ c, where: trackName(t, c.trackId) }))]
+      .filter(({ c }) => !isCompound(c) && c.id !== copiedAttrs?.id)
+      .map(({ c, where }) => ({ id: c.id, where, name: baseName(c.mediaPath), is360: !!mediaNow(c.mediaPath)?.is360 }));
+  const pasteAttrs = (ids: string[], groups: AttrGroup[], moves: boolean) => {
+    if (!copiedAttrs || !ids.length || !groups.length) return;
+    commit(pasteAttributesOnto(tlRef.current, ids, copiedAttrs.copied, groups, moves));
+    setPasteFor(null);
+    const names = ATTR_GROUPS.filter((g) => groups.includes(g.id)).map((g) => g.label.toLowerCase());
+    const what = names.length <= 2 ? names.join(' and ') : `${names.length} kinds of settings`;
+    setNotice(`Pasted ${what} onto ${ids.length} clip${ids.length === 1 ? '' : 's'}.`);
+  };
   const [aiProgressOpen, setAiProgressOpen] = useState(false);
   const [multicamBusy, setMulticamBusy] = useState<string | null>(null);
   const makeMulticam = async (paths: string[], method: 'sound' | 'clock') => {
@@ -1930,6 +1958,7 @@ export function App() {
     play: togglePlay, prevFrame: () => step(-1), nextFrame: () => step(1), back10: () => step(-10), fwd10: () => step(10), start: () => seek(0), end: () => seek(timelineDuration(tlRef.current)), fullscreen: () => { if (tlRef.current.clips.length) toggleFullscreen(); },
     split: () => split(), delLeft: () => deleteSide('left'), delRight: () => deleteSide('right'), keyframe: () => { if (player.playing || shuttle.current.dir) { stopShuttle(); player.pause(); } else addKeyframe(); }, delKey: deleteKeyframe, prevKey: () => jumpKey(-1), nextKey: () => jumpKey(1), text: addText, titles: () => addTitle("lt-bar"), track: startTrackPick, detach: toggleDetach,
     duplicate: duplicateCurrent, delete: deleteCurrent, undo, redo, connect: connectToTrack,
+    copyAttrs: () => copyAttrsOf(clip, at?.mediaUs ?? 0), pasteAttrs: () => openPaste(clip?.id),
     import: () => void importDialog(), card: () => setCardOpen(true), music: () => void addMusic(), open: () => void openProject(), save: () => void saveProject(), saveAs: () => void saveProjectAs(), newProject: () => void newProject(), projects: () => { setWelcome(false); setProjectsOpen((v) => !v); }, export: () => {
       if (!tlRef.current.clips.length) return;
       const missing = [...new Set(filesOf(flattenTimeline(rootTimeline())).filter((p) => !mediaNow(p)).map(baseName))];
@@ -2192,6 +2221,7 @@ export function App() {
   // --- Toolbar items -------------------------------------------------------------------------------
   const [pps, setPps] = useState(60); // timeline zoom, pixels per second
   const key = (id: string) => { const c = combosOf(id, shortcuts); return c.length ? ` (${c.map(comboLabel).join(' or ')})` : ''; };
+  const keyHint = (id: string) => comboLabel(comboOf(id, shortcuts)) || undefined;
   const has = tl.clips.length > 0;
   const bars = usePrefs((p) => p.bars);
   const customPanels = usePrefs((p) => p.customPanels);
@@ -2368,6 +2398,8 @@ export function App() {
     detach: cmdItem('detach', clip?.audioDetached ? 'Reattach audio' : 'Detach audio', 'detach', { locked: noClips ?? (media && !media.info.audioTracks.length ? 'This clip has no sound to detach.' : undefined), on: !!clip?.audioDetached }),
     delete: cmdItem('delete', 'Delete', 'trash', { danger: true, disabled: !clip && !sel }),
     duplicate: cmdItem('duplicate', 'Duplicate', 'duplicate', { locked: noClips }),
+    copyAttrs: cmdItem('copyAttrs', 'Copy attributes', 'copyattr', { locked: noClips }),
+    pasteAttrs: cmdItem('pasteAttrs', 'Paste attributes', 'pasteattr', { locked: noClips, disabled: !copiedAttrs }),
     keyframe: cmdItem('keyframe', 'Keyframe', 'keyframe', { locked: noClips }),
     delKey: cmdItem('delKey', 'Delete keyframe', 'delKey', { locked: noClips ?? (clip && at && keyframeNear(clip.keyframes, at.mediaUs, snapUs) ? undefined : 'The playhead isn’t on a keyframe. Click a ◆ on the timeline first.') }),
     prevKey: cmdItem('prevKey', 'Previous keyframe', 'prev', { disabled: !clip?.keyframes.length }),
@@ -2495,6 +2527,8 @@ export function App() {
     onOverlay: editOverlay,
     compoundName: clip ? findSequence(tl, sequenceIdOf(clip))?.name : undefined,
     onOpenCompound: openCompound,
+    onCopyAttrs: () => copyAttrsOf(clip, at?.mediaUs ?? 0),
+    onPasteAttrs: copiedAttrs ? () => openPaste(clip?.id) : null,
     gaugeSources: tl.connected.map((c) => ({ id: c.id, label: `${trackName(tl, c.trackId)} · ${baseName(c.mediaPath)} (${fmtTime(c.startUs)})` })),
     onTransition: editTransition,
     onRemoveSelected: deleteCurrent,
@@ -2762,6 +2796,8 @@ export function App() {
                   })(),
                   { label: ctxClip.transitionIn ? 'Edit transition in' : 'Add transition in', disabled: ctxIndex === 0, onClick: () => openTransition(ctxClip.id) },
                   { label: 'Duplicate clip', onClick: () => commit(duplicateClip(tlRef.current, ctxClip.id)) },
+                  { label: 'Copy attributes', hint: keyHint('copyAttrs'), disabled: isCompound(ctxClip), onClick: () => copyAttrsOf(ctxClip, mediaAt(ctxClip, ctxMenu.T - clipStarts(tl)[ctxIndex]!)) },
+                  { label: 'Paste attributes…', hint: keyHint('pasteAttrs'), disabled: !copiedAttrs || isCompound(ctxClip), onClick: () => openPaste(ctxClip.id) },
                   'sep',
                   ...(isCompound(ctxClip)
                     ? [
@@ -2794,6 +2830,8 @@ export function App() {
                 { label: 'Solo sound', checked: !!ctxLayer.soloSound, disabled: !mediaNow(ctxLayer.mediaPath)?.info.audioTracks.length, onClick: () => commit(updateClip(tlRef.current, ctxLayer.id, { soloSound: !ctxLayer.soloSound || undefined })) },
                 { label: 'Track subject from here…', disabled: !mediaNow(ctxLayer.mediaPath), onClick: () => { selRef.current = { kind: 'layer', id: ctxLayer.id }; setSel(selRef.current); seek(ctxMenu.T); setTimeout(() => runRef.current.track?.(), 150); } },
                 { label: 'Duplicate clip', onClick: () => { setSel({ kind: 'layer', id: ctxLayer.id }); selRef.current = { kind: 'layer', id: ctxLayer.id }; duplicateCurrent(); } },
+                { label: 'Copy attributes', hint: keyHint('copyAttrs'), onClick: () => copyAttrsOf(ctxLayer, layerLocated(tl, ctxLayer, ctxMenu.T).mediaUs) },
+                { label: 'Paste attributes…', hint: keyHint('pasteAttrs'), disabled: !copiedAttrs, onClick: () => openPaste(ctxLayer.id) },
                 'sep',
                 ...LAYOUT_TEMPLATES.filter((l) => l.id.startsWith('pip')).map((l) => ({ label: l.label, onClick: () => commit(updateClip(tlRef.current, ctxLayer.id, { look: { ...ctxLayer.look, xf: cellTransform(l.cells[1]!, l.fill, xfOf(ctxLayer.look)) }, keyframes: ctxLayer.keyframes.map((k) => ({ ...k, look: { ...k.look, xf: cellTransform(l.cells[1]!, l.fill, xfOf(k.look)) } })) })) })),
                 { label: 'Full frame', onClick: () => commit(updateClip(tlRef.current, ctxLayer.id, { look: { ...ctxLayer.look, xf: undefined }, keyframes: ctxLayer.keyframes.map((k) => ({ ...k, look: { ...k.look, xf: undefined } })) })) },
@@ -2859,6 +2897,7 @@ export function App() {
       )}
       {arranging && <ArrangeBar items={items} drag={(e, id, label) => dragItem(e, id, label, null)} onCustomize={() => setCustomize('layout')} onDone={() => setArranging(false)} />}
       {customize && <Customize page={customize} onPage={setCustomize} onClose={() => setCustomize(null)} items={items} />}
+      {pasteFor && copiedAttrs && <PasteAttributesDialog copied={copiedAttrs.copied} copiedName={copiedAttrs.name} copied360={copiedAttrs.is360} targets={pasteTargets(tl)} picked={pasteFor} onPaste={pasteAttrs} onClose={() => setPasteFor(null)} />}
       {subtitlesOpen && <SubtitlesDialog timeline={tl} onCaptions={(caps) => commit(withCaptions(tlRef.current, caps), 'captions')} onSaveSrt={() => void saveSrt()} onClose={() => setSubtitlesOpen(false)} />}
       {modelsOpen && <ModelsDialog onClose={() => setModelsOpen(false)} />}
       {multicamOpen && <MulticamDialog files={bin.filter((b) => b.media).map((b) => b.path)} busy={multicamBusy} onMake={(ps, m) => void makeMulticam(ps, m)} onClose={() => setMulticamOpen(false)} />}

@@ -109,6 +109,9 @@ export interface InspectorProps {
   /** A compound clip being edited: its name, and how to open it. */
   compoundName?: string;
   onOpenCompound: (clipId: string) => void;
+  /** Copy this clip's settings, and paste copied ones onto clips (null = nothing copied yet). */
+  onCopyAttrs?: () => void;
+  onPasteAttrs?: (() => void) | null;
   /** Clips on V2–V6 a gauge can read its ride data from. */
   gaugeSources: { id: string; label: string }[];
   /** Gives every gauge this design. */
@@ -232,6 +235,8 @@ function ClipStrip({ p, clip }: { p: InspectorProps; clip: TimelineClip }) {
         <b>{p.media?.name ?? baseName(clip.mediaPath)}</b>
         <span className="muted">{p.layerTrack ? `${p.layerTrack} · ` : ''}Clip {p.clipIndex + 1}/{p.clipCount} · {fmtTime(p.mediaUs)}{p.media?.is360 ? ' · 360°' : ''}</span>
       </div>
+      {p.onCopyAttrs && <button className="ghost" title="Copy this clip’s attributes (color, view, effects…) to paste onto other clips" onClick={p.onCopyAttrs}><Icon name="copyattr" size={16} /></button>}
+      {p.onPasteAttrs !== undefined && <button className="ghost" title={p.onPasteAttrs ? 'Paste attributes onto clips…' : 'Copy a clip’s attributes first'} disabled={!p.onPasteAttrs} onClick={() => p.onPasteAttrs?.()}><Icon name="pasteattr" size={16} /></button>}
       <button className="ghost" title="Close all sections (or open them all)" onClick={toggleAllSections}><Icon name="collapse" size={16} /></button>
     </div>
   );

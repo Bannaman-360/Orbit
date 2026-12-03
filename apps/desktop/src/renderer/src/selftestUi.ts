@@ -468,6 +468,46 @@ export async function uiCheck(api: EditorApi) {
     ok('it goes away when there is room', !$('.bar-transport .bar-more'));
   }
 
+  // --- Copy attributes from one clip, paste some of them onto another (right-click menus and the window) ------
+  {
+    const t0 = api.getTimeline();
+    const [a, b] = t0.clips;
+    // (Earlier steps keyframed these clips; with keyframes the base look is not what shows, so start without.)
+    api.setTimeline({ ...t0, clips: [{ ...a!, keyframes: [], look: { ...a!.look, fov: 130, grade: { ...a!.look.grade, exposure: 0.7 }, fx: { ...a!.look.fx, grain: 0.5 } } }, { ...b!, keyframes: [] }] });
+    await sleep(400);
+    const item = (label: string) => $$('.menu button').find((x) => x.textContent?.startsWith(label));
+    const clips = () => $$('.clip:not(.vclip)');
+    await click(mid(clips()[0]), 'right');
+    ok('clip menu offers Copy attributes', !!item('Copy attributes'), $$('.menu button').map((x) => x.textContent));
+    if (item('Copy attributes')) await click(mid(item('Copy attributes')));
+    await click(mid(clips()[1]), 'right');
+    const paste = item('Paste attributes');
+    ok('and then Paste attributes', !!paste && !(paste as HTMLButtonElement).disabled);
+    if (paste) await click(mid(paste));
+    await sleep(300);
+    const dialog = $('.paste-attrs');
+    ok('paste window opens', !!dialog);
+    if (dialog) {
+      const row = (label: string) => $$('.paste-attrs .paste-row').find((r) => r.textContent?.startsWith(label))?.querySelector('input') as HTMLInputElement | undefined;
+      ok('changed settings start ticked', !!row('Color grade')?.checked && !!row('View and lens')?.checked && !!row('Effects')?.checked && !row('Masks')?.checked);
+      ok('the clip right-clicked starts ticked', !!row('Clip 2')?.checked);
+      if (row('Effects')?.checked) await click(mid(row('Effects')!));
+      await ace.capture('ui-paste-attributes');
+      const go = $$('.paste-attrs .modal-actions button').find((x) => x.textContent?.startsWith('Paste onto'));
+      if (go) await click(mid(go));
+      await sleep(300);
+      const pasted = api.getTimeline().clips[1]!;
+      ok('pastes the ticked settings', pasted.look.fov === 130 && pasted.look.grade.exposure === 0.7, { fov: pasted.look.fov, exposure: pasted.look.grade.exposure });
+      ok('and leaves the unticked ones', pasted.look.fx.grain === 0, pasted.look.fx.grain);
+      ok('window closes', !$('.paste-attrs'));
+      api.run?.('undo');
+      await sleep(200);
+      ok('one undo takes it off', api.getTimeline().clips[1]!.look.grade.exposure === 0);
+    }
+    api.setTimeline(t0);
+    await sleep(300);
+  }
+
   // --- Every theme, light and dark, in pictures, with no text cut off in the toolbars -----------------------
   await click(mid(tab('reframe')));
   const overflow: string[] = [];

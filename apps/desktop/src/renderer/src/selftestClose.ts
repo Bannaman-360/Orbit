@@ -30,7 +30,7 @@ export async function closeTrackCheck() {
   const runs: Record<string, { t: number; yaw: number; pitch: number; size?: number }[]> = {};
   const out: Record<string, unknown> = {};
   for (const variant of ['before', 'after'] as const) {
-    Object.assign(TRACKER, saved, variant === 'before' ? { maxFov: 80, bendFrom: 1000, bendFull: 1001 } : {});
+    Object.assign(TRACKER, saved, variant === 'before' ? { maxFov: 80, bendFrom: 1000, bendFull: 1001, closeRange: false } : {});
     const tA = performance.now();
     const res = await trackSubject({ clip: base, media, startUs: t0, yaw: CASE.yaw, pitch: CASE.pitch, sizeDeg: CASE.size, world: true }, () => {}, new AbortController().signal);
     const ms = performance.now() - tA;
@@ -44,6 +44,8 @@ export async function closeTrackCheck() {
       biggestStepDeg: +Math.max(0, ...steps).toFixed(1),
       path: every(8).map((p) => `${(p.t / S).toFixed(2)}:${p.yaw.toFixed(0)}/${p.pitch.toFixed(0)}/${(p.size ?? 0).toFixed(0)}`).join(' '),
       psr: res.confidence?.filter((_, i) => i % 4 === 0).join(' '),
+      // Every step around the close pass: time:yaw/pitch/size/confidence.
+      pass: res.points.map((p, i) => [p, res.confidence?.[i - 1]] as const).filter(([p]) => p.t >= 89.4 * S && p.t <= 91.4 * S).map(([p, c]) => `${(p.t / S).toFixed(2)}:${p.yaw.toFixed(0)}/${p.pitch.toFixed(0)}/${(p.size ?? 0).toFixed(0)}/${c ?? '-'}`).join(' '),
       focus: res.motionFocus?.toFixed(2),
       speed: `${(((res.points.at(-1)?.t ?? t0) - t0) / 1e3 / ms).toFixed(2)}× realtime`,
     };

@@ -74,6 +74,18 @@ export const TRACKER = {
   /** Zoom factors tried when checking the subject's size, and how much of a better one to adopt. */
   scaleSteps: [0.88, 0.94, 1.06, 1.13],
   scaleAdopt: 0.7,
+  /**
+   * Something racing up to the camera (or away) changes size fast: a rider passing a 360 camera
+   * at arm's length goes from 8° to 80° across in a third of a second. When the size changes by
+   * more than `zoomFast` (×e per second) or the match gets unsure, the size is checked every step
+   * with these bigger steps, and the view keeps zooming at the measured rate before looking.
+   */
+  zoomFast: 0.5,
+  /** The above (fast size changes, wider rescue views) on 360 clips; off = as before (for comparing). */
+  closeRange: true,
+  scaleStepsFast: [0.72, 0.84, 0.92, 1.09, 1.19, 1.38],
+  /** Zoomed-out views tried when the subject is lost (it may have come much closer). */
+  rescueZoom: [1.5, 2.2, 3.2],
   /** How much a match where nothing moves still counts (1 = motion doesn't veto at all). */
   priorFloor: 1,
   /**
@@ -217,6 +229,8 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
   const blind = !media.stabilizer.hasOrientation;
   const placeAt = (t: number) => (flat ? worldInPicture(media, clip, t) : null);
   const widest = flat ? TRACKER.maxFovFlat : TRACKER.maxFov;
+  /** Ready for subjects that race up to the camera (360 clips; see TRACKER.zoomFast). */
+  const close = !flat && TRACKER.closeRange;
   /** The tracking view aimed at (y, p), `f` degrees wide (bent towards fisheye when wide). */
   const viewLook = (y: number, p: number, f: number): Look => ({ ...DEFAULT_LOOK, yaw: y, pitch: p, roll: 0, fov: f, fisheye: flat ? 0 : trackBend(f) });
   /** Image radius of the view's edge for its lens (pixels per radian in the middle = (n/2) / this). */
@@ -330,6 +344,9 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
   let lastPsr = 99, wideUsed = 0, wideTaken = 0;
   const blobLog: number[] | undefined = debugPatches ? [] : undefined;
   let vel = { yaw: 0, pitch: 0 };
+  /** How fast the subject's size is changing (natural log per second), smoothed. */
+  let zoomRate = 0;
+  const setFov = (f: number) => { fov = Math.max(TRACKER.minFov, Math.min(widest, f)); sizeEst = (s.sizeDeg * fov) / fov0; };
   let coastStart: { index: number; t: number } | null = null;
 
   // A bare clip in the world-steady frame (head turns already removed using the camera's
@@ -536,6 +553,11 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
         points.push({ t, yaw, pitch, size: sizeNow() });
         continue;
       }
+      // Coming closer or going away fast: keep zooming at that rate before looking.
+      const lastT = points[points.length - 1]?.t ?? t;
+      const fovBefore = fov;
+      let rescued = false;
+      if (close && Math.abs(zoomRate) > TRACKER.zoomFast && !coastStart) setFov(fov * Math.exp(zoomRate * ((t - lastT) / S)));
       // Find the subject, re-aim, and look again until the correction is tiny. If the first
       // look is unsure (something passing in front), don't trust it: coast instead.
       let psr = 0;
@@ -591,6 +613,28 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
         // subject should be; snap back if one of them clearly finds it.
         const guess = { yaw: before.yaw + vel.yaw, pitch: before.pitch + vel.pitch };
         let found: { yaw: number; pitch: number; psr: number } | null = null;
+        // It may have come much closer (bigger than the view expects): look wider around the guess.
+        if (close) {
+          let wider: { yaw: number; pitch: number; psr: number; f: number } | null = null;
+          for (const k of TRACKER.rescueZoom) {
+            const f = Math.min(widest, fov * k);
+            if (f <= fov) break;
+            const pt = await patchAt(t, fr, guess.yaw, guess.pitch, f);
+            const res = mosse.find(pt);
+            if (res.psr > (wider?.psr ?? REACQUIRE_PSR)) {
+              const d = directionAt(viewLook(guess.yaw, guess.pitch, f), 1, res.dx / (N / 2), -res.dy / (N / 2));
+              if (d) wider = { ...d, psr: res.psr, f };
+            }
+          }
+          if (wider) {
+            rescued = true;
+            setFov(wider.f);
+            ({ yaw, pitch } = wider);
+            psr = wider.psr;
+            confidence[confidence.length - 1] = +psr.toFixed(1);
+          }
+        }
+        if (psr < LOST_PSR) {
         for (const oy of [-0.7, 0, 0.7]) for (const ox of [-0.7, 0, 0.7]) {
           const d = directionAt(viewLook(guess.yaw, guess.pitch, fov), 1, ox, oy);
           if (!d || !recorded(t, d.yaw, d.pitch)) continue;
@@ -606,6 +650,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
           ({ yaw, pitch } = found);
           psr = found.psr;
           confidence[confidence.length - 1] = +psr.toFixed(1);
+        }
         }
       }
       if (psr < LOST_PSR) {
@@ -640,17 +685,20 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       const prev = points[points.length - 1];
       if (prev) vel = { yaw: wrapDeg(yaw - prev.yaw), pitch: pitch - prev.pitch };
       // Every few steps, check whether the subject got bigger or smaller.
-      if (!motionSized && step % 2 === 0 && psr > 6) {
+      // (Every step, with bigger steps, while it is changing size fast or the match is getting unsure.)
+      const hurry = close && (Math.abs(zoomRate) > TRACKER.zoomFast || psr < 8);
+      if (!motionSized && (step % 2 === 0 || hurry) && psr > (hurry ? LOST_PSR : 6)) {
         let best = { f: fov, psr };
-        for (const k of TRACKER.scaleSteps) {
+        for (const k of hurry ? TRACKER.scaleStepsFast : TRACKER.scaleSteps) {
           const f = Math.max(TRACKER.minFov, Math.min(widest, fov * k));
           if (f === fov) continue;
           const p = mosse.find(await patchAt(t, fr, yaw, pitch, f)).psr;
           if (p > best.psr * 1.02) best = { f, psr: p };
         }
-        fov = fov + (best.f - fov) * TRACKER.scaleAdopt;
-        sizeEst = (s.sizeDeg * fov) / fov0;
+        setFov(fov + (best.f - fov) * TRACKER.scaleAdopt);
       }
+      // How fast the size is changing (only from sure steps, so a lost stretch doesn't count).
+      if (close && lastT < t && !rescued) zoomRate = zoomRate * 0.5 + Math.max(-4, Math.min(4, Math.log(fov / fovBefore) / ((t - lastT) / S))) * 0.5;
       // Learn the subject's new appearance (only when confident, so we don't learn background).
       {
         const patch = await patchAt(t, fr, yaw, pitch, fov);

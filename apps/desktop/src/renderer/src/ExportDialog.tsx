@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { FREE_MAX_FPS, FREE_MAX_RESOLUTION, proExportSettings, proUses, timelineDuration, usesHdExport, type Timeline } from '@ace/project';
 import { ace } from './api';
-import { outputSize, type ExportOptions, type Quality, type Resolution } from './exporter';
+import { MAX_CUSTOM_MBPS, outputSize, type ExportOptions, type Quality, type Resolution } from './exporter';
 import { mediaNow } from './media';
 import { EXPORT_PRESETS, LOUDNESS_CHOICES, presetSettings, saveUserPresets, userPresets, type Codec, type ExportPreset, type UserPreset } from './exportPresets';
 import { cancelJob, enqueue, onQueue, queueJobs } from './exportQueue';
@@ -36,6 +36,8 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
   const [deep, setDeep] = useState<{ hevc10?: string; prores?: string }>({});
   useEffect(() => { void ace.encoderAvailable().then(setDeep, () => {}); }, []);
   const [quality, setQuality] = useState<Quality>('high');
+  /** Your own bit rate in Mbit/s as typed (null: the quality picks it). Not for ProRes, which has its own. */
+  const [custom, setCustom] = useState<string | null>(null);
   const [loudness, setLoudness] = useState<number | null>(-14);
   /** In another shape: reframe each clip for it (on), or only change the frame's shape. */
   const [autoReframe, setAutoReframe] = useState(true);
@@ -62,17 +64,17 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
       if (s.bitrate) s.bitrate = Math.min(s.bitrate, 12e6);
     }
     const c = s.codec === 'prores' && !deep.prores ? 'avc' : s.codec;
-    setRes(s.resolution); setFps(s.fps); setCodec(c); setLoudness(s.loudness);
+    setRes(s.resolution); setFps(s.fps); setCodec(c); setLoudness(s.loudness); setCustom(null);
     setPreset({ id: p.id, name: p.name, note: p.note, maxSeconds: p.maxSeconds, framing: s.framing, bitrate: c === 'prores' || !s.bitrate ? undefined : s.bitrate });
   };
   const pickMine = (u: UserPreset) => {
-    setRes(u.resolution); setFps(u.fps); setCodec(u.codec === 'prores' && !deep.prores ? 'avc' : u.codec === 'hevc10' && !deep.hevc10 ? 'hevc' : u.codec); setQuality(u.quality); setLoudness(u.loudness);
+    setRes(u.resolution); setFps(u.fps); setCodec(u.codec === 'prores' && !deep.prores ? 'avc' : u.codec === 'hevc10' && !deep.hevc10 ? 'hevc' : u.codec); setQuality(u.quality); setLoudness(u.loudness); setCustom(u.bitrate ? String(u.bitrate / 1e6) : null);
     setPreset({ id: u.id, name: u.name, framing: u.framing ?? timeline.framing });
   };
   const saveMine = () => {
     const name = naming?.trim();
     if (!name) return;
-    const u: UserPreset = { id: `u${Date.now().toString(36)}`, name, resolution: res, fps, codec, quality, loudness, ...(preset && preset.framing !== timeline.framing ? { framing: preset.framing } : {}) };
+    const u: UserPreset = { id: `u${Date.now().toString(36)}`, name, resolution: res, fps, codec, quality, loudness, ...(customBitrate ? { bitrate: customBitrate } : {}), ...(preset && preset.framing !== timeline.framing ? { framing: preset.framing } : {}) };
     const next = [...mine.filter((m) => m.name !== name), u];
     saveUserPresets(next);
     setMine(next);
@@ -84,17 +86,21 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
   const framing = preset?.framing ?? timeline.framing;
   const size = outputSize(framing, res);
   const seconds = timelineDuration(timeline) / 1e6;
+  /** The typed bit rate (bits a second), kept between 1 and the most the box takes. */
+  const customBitrate = custom !== null && codec !== 'prores' ? Math.min(MAX_CUSTOM_MBPS, Math.max(1, +custom || 1)) * 1e6 : undefined;
+  /** What the chosen quality would use, roughly, as a starting point for the box. */
+  const suggestMbps = () => Math.max(1, Math.round((preset?.bitrate ?? size.width * size.height * fps * (quality === 'max' ? 0.2 : quality === 'high' ? 0.13 : 0.08)) / 1e6));
   const busy = !!job && (job.status === 'running' || job.status === 'waiting' || job.status === 'paused');
 
   const options = (path: string): Omit<ExportOptions, 'gate'> => {
     const mark = watermarkFor();
-    return { path, resolution: res, fps, codec, quality, loudness, ...(framing !== timeline.framing ? { framing, autoReframe } : {}), ...(preset?.bitrate ? { bitrate: preset.bitrate } : {}), ...(mark ? { watermark: mark, ...(usesHdExport(res) ? { claimHd: true } : {}) } : {}) };
+    return { path, resolution: res, fps, codec, quality, loudness, ...(framing !== timeline.framing ? { framing, autoReframe } : {}), ...(customBitrate ? { bitrate: customBitrate } : preset?.bitrate ? { bitrate: preset.bitrate } : {}), ...(mark ? { watermark: mark, ...(usesHdExport(res) ? { claimHd: true } : {}) } : {}) };
   };
   /** Free plan: whether this export may go ahead (asks for Pro when the edit or settings need it). */
   const allowed = async () => {
     const s = await refreshLicence();
     if (hasPro(s)) return true;
-    const uses = [...proUses(timeline, { pictureStab }), ...proExportSettings({ resolution: res, fps, codec, reframes: framing !== timeline.framing && autoReframe })];
+    const uses = [...proUses(timeline, { pictureStab }), ...proExportSettings({ resolution: res, fps, codec, reframes: framing !== timeline.framing && autoReframe, customBitrate: !!customBitrate })];
     if (uses.length) return askPro({ why: 'needs', uses });
     if (usesHdExport(res) && s.hdUsed >= s.hdLimit) return askPro({ why: 'hd', onSmaller: () => byHand(setRes)(720) });
     return true;
@@ -159,16 +165,27 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
             </select>
           </label>
           <label>Quality
-            <select value={quality} disabled={busy || codec === 'prores'} onChange={(e) => byHand(setQuality)(e.target.value as Quality)}>
+            <select value={customBitrate ? 'custom' : quality} disabled={busy || codec === 'prores'} onChange={(e) => {
+              if (e.target.value === 'custom') { byHand(setCustom)(String(suggestMbps())); return; }
+              setCustom(null); byHand(setQuality)(e.target.value as Quality);
+            }}>
               <option value="standard">Standard</option><option value="high">High</option><option value="max">Maximum</option>
+              <option value="custom">Your own bit rate{free ? ' (Pro)' : ''}</option>
             </select>
           </label>
+          {customBitrate && (
+            <label>Bit rate (Mbit/s)
+              <input type="number" min={1} max={MAX_CUSTOM_MBPS} step={1} value={custom ?? ''} disabled={busy} aria-label="Bit rate in megabits a second"
+                onChange={(e) => byHand(setCustom)(e.target.value)} onBlur={() => setCustom(String(customBitrate / 1e6))} />
+            </label>
+          )}
           <label>Sound level
             <select value={loudness ?? 'off'} disabled={busy} onChange={(e) => byHand(setLoudness)(e.target.value === 'off' ? null : +e.target.value)} title="How loud the exported sound is. Peaks are always kept under −1 dB (true peak).">
               {LOUDNESS_CHOICES.map(([v, label]) => <option key={String(v)} value={v ?? 'off'}>{label}</option>)}
             </select>
           </label>
         </div>
+        {customBitrate && <p className="hint">About {((customBitrate * 60) / 8 / 1e9).toFixed(1)} GB a minute. Up to {MAX_CUSTOM_MBPS} Mbit/s; above about 100 Mbit/s the picture barely improves, and some phones and TVs won’t play it smoothly.</p>}
         {codec === 'hevc10' && <p className="hint">Keeps 10 bits per colour, so skies and graded or log footage show no banding. Plays on recent phones, Macs, PCs and YouTube; older devices may not play it.</p>}
         {codec === 'prores' && <p className="hint">Very large files (about {((size.width * size.height * fps * 3.5 * 60) / 8 / 1e9).toFixed(1)} GB a minute) of the highest quality, for finishing in another editor such as Final Cut Pro or DaVinci Resolve.</p>}
         {framing !== timeline.framing && (

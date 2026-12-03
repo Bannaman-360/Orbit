@@ -66,7 +66,7 @@ describe('pro features in an edit', () => {
 
   it('checks export settings against the free limits', () => {
     expect(proExportSettings({ resolution: 1080, fps: 30, codec: 'avc' })).toEqual([]);
-    expect(proExportSettings({ resolution: 2160, fps: 60, codec: 'hevc', reframes: true }).map((u) => u.feature)).toEqual(['resolution', 'frameRate', 'codec', 'smartReframe']);
+    expect(proExportSettings({ resolution: 2160, fps: 60, codec: 'hevc', reframes: true, customBitrate: true }).map((u) => u.feature)).toEqual(['resolution', 'frameRate', 'codec', 'bitrate', 'smartReframe']);
     expect(usesHdExport(720)).toBe(false);
     expect(usesHdExport(1080)).toBe(true);
   });

@@ -371,3 +371,40 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   .vs th, .vs td { padding: 11px 10px; }
   .vs caption { padding: 14px 10px 4px; }
 }
+
+/* Everything Orbit does, and the apps it usually takes */
+.apps { padding-block: clamp(72px, 10vw, 128px) 0; }
+.apps .wrap { display: grid; gap: 14px; }
+.apps-wrap { margin-top: 18px; }
+.apps-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.apps-table th, .apps-table td { text-align: left; vertical-align: middle; padding: 14px 20px; border-top: 1px solid var(--line); }
+.apps-table thead th { border-top: 0; font: 600 12px/1.2 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.apps-table thead th:last-child { color: var(--accent); }
+.apps-table tbody th { font-weight: 600; width: 34%; }
+.apps-table td:last-child { width: 18%; white-space: nowrap; background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.app { display: inline-block; margin: 3px 6px 3px 0; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 13px; white-space: nowrap; }
+.app-none { border-style: dashed; background: transparent; white-space: normal; }
+.yes { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.yes::before {
+  content: ""; flex: none; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='%231a0b04' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 15px no-repeat;
+}
+.pro { font: 600 10px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent-hi); border: 1px solid currentColor; padding: 3px 5px; border-radius: 5px; vertical-align: 2px; }
+.apps-table tfoot th, .apps-table tfoot td { border-top: 2px solid var(--line); padding-block: 18px; }
+.apps-table tfoot th { font: 700 20px/1 var(--display); text-transform: uppercase; letter-spacing: .02em; }
+.apps-n { font: 800 44px/1 var(--display); color: var(--muted); }
+.apps-one { color: var(--accent); }
+@media (max-width: 640px) {
+  .apps-table thead { display: none; }
+  .apps-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 14px 12px; border-top: 1px solid var(--line); }
+  .apps-table tbody tr:first-child { border-top: 0; }
+  .apps-table th, .apps-table td { padding: 0; border: 0; width: auto; }
+  .apps-table td:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
+  .apps-table td:last-child { grid-column: 2; grid-row: 1; background: none; }
+  .apps-table tfoot tr { border-top: 2px solid var(--line); align-items: center; }
+  .apps-table tfoot td:nth-child(2) { grid-column: auto; grid-row: auto; }
+  .apps-table tfoot tr { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .apps-table tbody th, .apps-table tfoot th, .apps-table tfoot td { width: auto; border: 0; padding: 0; }
+  .apps-table tfoot td:last-child { grid-column: auto; grid-row: auto; }
+  .apps-table tfoot td:nth-child(2)::after { content: " vs"; font: 600 14px var(--body); color: var(--muted); }
+}

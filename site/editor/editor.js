@@ -5,7 +5,7 @@
 // colour and links. Save writes content.html back as a new version of the artifact.
 (() => {
   const page = document.getElementById('page');
-  const BLOCKS = '.feat, .tile, .faq details, .cam-list li, .plan, .dl-card, .pair figure, .ticks li, .compare tbody tr, main > section';
+  const BLOCKS = '.feat, .tile, .apps-table tbody tr, .app, .faq details, .cam-list li, .plan, .dl-card, .pair figure, .ticks li, .compare tbody tr, main > section';
   const TEXT = 'h1, h2, h3, p, li:not(:has(li, p)), summary, figcaption, th, td, caption, .btn, .nav-links a, .brand span, .hud-k, .hud-v, .hud-u, .dl-ver';
   const DRAG = '.g-pos, .track';
   let artifact = null, assets = null, editing = false, dirty = false, saving = false;

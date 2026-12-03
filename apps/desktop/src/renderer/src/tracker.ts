@@ -4,7 +4,7 @@
 // centre of a rectilinear patch, so 360 distortion and wrap-around never get in the way.
 
 import { TrackDecoder } from '@ace/engine';
-import { cameraRay, effectiveLens, Mosse, mulVec, ReframeRenderer, viewRotation, type Vec3 } from '@ace/media360';
+import { cameraRay, effectiveLens, lensForward, Mosse, mulVec, ReframeRenderer, viewRotation, type Vec3 } from '@ace/media360';
 import { DEFAULT_LOOK, NEUTRAL_GRADE, NO_EFFECTS, type Look, type TimelineClip, type TrackPoint } from '@ace/project';
 import { clipViewToWorld, presentLook, pushClipFrame, pushWorldView, WORLD_STABILIZE, worldInPicture } from './frameRender';
 import { backgroundShift, STILL } from './background';
@@ -27,8 +27,17 @@ export const TRACKER = {
   context: 3.5,
   /** Narrowest tracking view (degrees): small subjects still get some room to move. */
   minFov: 12,
-  /** Widest tracking view (degrees): big subjects keep enough detail to be precise. */
-  maxFov: 80,
+  /**
+   * Widest tracking view (degrees). Views wider than `bendFrom` bend towards an even-angle
+   * (fisheye) lens, so a subject right next to a 360 camera still gets a view `context` times
+   * its size with the same detail per degree everywhere (a flat lens can't go past ~120°).
+   */
+  maxFov: 330,
+  /** Regular clips: only part of the sphere was recorded, so the view stays flat and narrower. */
+  maxFovFlat: 80,
+  /** The tracking view starts bending towards fisheye above this (degrees) and is fully even-angle at `bendFull`. */
+  bendFrom: 80,
+  bendFull: 140,
   /** Aim where the subject is heading before looking (fraction of last step's motion). */
   predict: 0,
   /**
@@ -126,6 +135,12 @@ const COAST_US = 1_000_000;
 const wrapDeg = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
 
 /** View direction (yaw/pitch, degrees) of a point on a rendered view of `look`. */
+/** The tracking view's lens at a field of view: flat up to `bendFrom`, even-angle from `bendFull`. */
+export function trackBend(fov: number): number {
+  const u = Math.max(0, Math.min(1, (fov - TRACKER.bendFrom) / (TRACKER.bendFull - TRACKER.bendFrom)));
+  return (2 / 3) * u * u * (3 - 2 * u); // (fisheye ⅔ = even-angle lens)
+}
+
 export function directionAt(look: Look, aspect: number, nx: number, ny: number): { yaw: number; pitch: number } | null {
   const lens = effectiveLens({ fov: look.fov, fisheye: look.fisheye, autoLens: true });
   const ray = cameraRay(lens.k, lens.fov, aspect, nx, ny);
@@ -201,6 +216,11 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
   /** Nothing is known about how the camera moved. */
   const blind = !media.stabilizer.hasOrientation;
   const placeAt = (t: number) => (flat ? worldInPicture(media, clip, t) : null);
+  const widest = flat ? TRACKER.maxFovFlat : TRACKER.maxFov;
+  /** The tracking view aimed at (y, p), `f` degrees wide (bent towards fisheye when wide). */
+  const viewLook = (y: number, p: number, f: number): Look => ({ ...DEFAULT_LOOK, yaw: y, pitch: p, roll: 0, fov: f, fisheye: flat ? 0 : trackBend(f) });
+  /** Image radius of the view's edge for its lens (pixels per radian in the middle = (n/2) / this). */
+  const edgeR = (f: number) => { const l = effectiveLens({ fov: f, fisheye: flat ? 0 : trackBend(f), autoLens: true }); return lensForward(l.k, (l.fov * RAD) / 2); };
   /** Whether a direction is inside the recorded picture (always, for 360 clips). */
   const recorded = (t: number, y: number, p: number) => { const q = placeAt(t)?.(y, p); return !q || (q.inside && Math.abs(q.x) < 0.985 && Math.abs(q.y) < 0.985); };
   /** Pixels of an n×n view that show nothing recorded (null = every one does). */
@@ -209,7 +229,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
     if (!at) return null;
     const G = 32, cell = n / G, out = new Uint8Array(G * G);
     let any = false;
-    const look = { ...DEFAULT_LOOK, yaw: y, pitch: p, roll: 0, fov: f, fisheye: 0 };
+    const look = viewLook(y, p, f);
     const test = (gx: number, gy: number) => {
       const d = directionAt(look, 1, ((gx + 0.5) / G) * 2 - 1, 1 - ((gy + 0.5) / G) * 2);
       return !d || !at(d.yaw, d.pitch).inside;
@@ -235,7 +255,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
     return seen / Math.max(1, all);
   };
   let lastMask: Uint8Array | null = null;
-  let fov = Math.max(TRACKER.minFov, Math.min(TRACKER.maxFov, s.sizeDeg * TRACKER.context));
+  let fov = Math.max(TRACKER.minFov, Math.min(widest, s.sizeDeg * TRACKER.context));
   // The tracking view keeps the subject at a constant share of itself, so its width tells us
   // the subject's size: size = sizeDeg × fov / fov₀.
   const fov0 = fov;
@@ -290,7 +310,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
     // Smooth, and never jump more than 25% per step (one noisy frame can't yank the zoom).
     const ratio = Math.max(0.8, Math.min(1.25, measured / sizeEst));
     sizeEst *= ratio ** 0.35;
-    fov = Math.max(TRACKER.minFov, Math.min(TRACKER.maxFov, sizeEst * TRACKER.context));
+    fov = Math.max(TRACKER.minFov, Math.min(widest, sizeEst * TRACKER.context));
     return true;
   };
   // The subject fills about 1/context of the view; weight that part (see Mosse `target`).
@@ -324,7 +344,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
   ): Promise<Float64Array[]> => {
     rend.resetHistory();
     if (flat) pushWorldView(rend, clip, media, t, frames, { yaw: y, pitch: p, fov: f });
-    else pushClipFrame(rend, { ...bare, look: { ...DEFAULT_LOOK, yaw: y, pitch: p, roll: 0, fov: f, fisheye: 0, grade: NEUTRAL_GRADE, fx: NO_EFFECTS } }, media, t, frames);
+    else pushClipFrame(rend, { ...bare, look: { ...viewLook(y, p, f), grade: NEUTRAL_GRADE, fx: NO_EFFECTS } }, media, t, frames);
     presentLook(rend, { ...DEFAULT_LOOK, grade: NEUTRAL_GRADE, fx: NO_EFFECTS, motionBlur: 0 });
     const bmp = await createImageBitmap(cnv);
     rd.drawImage(bmp, 0, 0);
@@ -345,10 +365,11 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
     }
     const motion = new Float64Array(n * n);
     if (pv) {
-      const pxPerDeg = n / 2 / Math.tan((f * RAD) / 2) * RAD;
+      const pxPerDeg = (n / 2 / edgeR(f)) * RAD;
       const sx = Math.round(wrapDeg(y - pv.yaw) * Math.cos(p * RAD) * pxPerDeg);
       const sy = Math.round(-(p - pv.pitch) * pxPerDeg);
-      const scale = pv.fov / f;
+      // (Pixels per degree in the middle of the previous view ÷ this one's.)
+      const scale = edgeR(pv.fov) / edgeR(f);
       // No motion data: the camera's own movement shows as everything moving. Take it out.
       let bg = STILL;
       if (blind) {
@@ -412,7 +433,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
     for (const oy of [0, N / 2, N]) for (const ox of [0, N / 2, N]) {
       const res = mosse.find(chans.map((c) => crop(c, ox, oy)));
       const px = ox + N / 2 + res.dx, py = oy + N / 2 + res.dy;
-      const d = directionAt({ ...DEFAULT_LOOK, yaw: y, pitch: p, roll: 0, fov: fw, fisheye: 0 }, 1, (px - NW / 2) / (NW / 2), -(py - NW / 2) / (NW / 2));
+      const d = directionAt(viewLook(y, p, fw), 1, (px - NW / 2) / (NW / 2), -(py - NW / 2) / (NW / 2));
       if (d && (!best || res.psr > best.psr)) best = { ...d, psr: res.psr };
     }
     return best;
@@ -457,7 +478,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
   };
   /** Moves the aim to where (dx, dy) pixels of the current patch point. */
   const reaim = (dx: number, dy: number) => {
-    const d = directionAt({ ...DEFAULT_LOOK, yaw, pitch, roll: 0, fov, fisheye: 0 }, 1, dx / (N / 2), -dy / (N / 2));
+    const d = directionAt(viewLook(yaw, pitch, fov), 1, dx / (N / 2), -dy / (N / 2));
     if (d) ({ yaw, pitch } = d);
   };
 
@@ -571,7 +592,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
         const guess = { yaw: before.yaw + vel.yaw, pitch: before.pitch + vel.pitch };
         let found: { yaw: number; pitch: number; psr: number } | null = null;
         for (const oy of [-0.7, 0, 0.7]) for (const ox of [-0.7, 0, 0.7]) {
-          const d = directionAt({ ...DEFAULT_LOOK, yaw: guess.yaw, pitch: guess.pitch, roll: 0, fov, fisheye: 0 }, 1, ox, oy);
+          const d = directionAt(viewLook(guess.yaw, guess.pitch, fov), 1, ox, oy);
           if (!d || !recorded(t, d.yaw, d.pitch)) continue;
           const pt = await patchAt(t, fr, d.yaw, d.pitch, fov);
           const res = mosse.find(pt, motionPrior(pt) ?? undefined);
@@ -622,7 +643,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       if (!motionSized && step % 2 === 0 && psr > 6) {
         let best = { f: fov, psr };
         for (const k of TRACKER.scaleSteps) {
-          const f = Math.max(TRACKER.minFov, Math.min(TRACKER.maxFov, fov * k));
+          const f = Math.max(TRACKER.minFov, Math.min(widest, fov * k));
           if (f === fov) continue;
           const p = mosse.find(await patchAt(t, fr, yaw, pitch, f)).psr;
           if (p > best.psr * 1.02) best = { f, psr: p };

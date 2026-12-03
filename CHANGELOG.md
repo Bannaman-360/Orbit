@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.0-beta.27
 
 **Editing**
 - Copy and paste attributes. Right-click a clip and choose Copy attributes (⌥⌘C), then right-click another and choose Paste attributes… (⌥⌘V). A window lets you tick what to paste (color grade, color ranges, input color, view and lens, stabilization, effects, noise reduction, position and crop, masks, lens matching, volume and sound) and which clips get it, so one grade or view can go onto a whole ride at once. What the copied clip changed starts ticked. Settings that move with keyframes can come along too, timed from each clip's start. One undo takes the paste off. The Inspector has Copy and Paste buttons next to the clip's name as well.
@@ -10,6 +10,8 @@
 - Scrubbing at ½, ¼ and ⅛ preview: dragging backward now follows the pointer frame by frame (it used to show about one picture a second on GoPro clips, so it looked choppy).
 - Arrow keys no longer flash a frame a few before the one you stepped to before showing the right one. The picture stays put until the exact frame is ready.
 - Lens details explains that with the Original lens, Recorded width and Bend don't change how the picture looks (only how panning and stabilization move it), and that Custom under Lens is where they straighten it.
+
+Known limit: holding the left arrow key on very big 10-bit clips (4000×3000, like HERO 4:3) at full preview still pauses for about half a second now and then.
 
 ## 0.1.0-beta.26
 

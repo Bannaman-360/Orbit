@@ -304,3 +304,65 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 /* Gauges read larger on the smaller feature pictures; the hero is cropped to a video frame. */
 .feat-img .g-pos { font-size: clamp(7px, 2.1cqw, 15px); }
 .shot .frame img { aspect-ratio: 16 / 9; object-fit: cover; object-position: center 45%; }
+
+/* Only in the app: what other editors need several apps for */
+.only { padding-block: clamp(72px, 10vw, 128px) 0; }
+.only .wrap { display: grid; gap: 18px; }
+.only .sec-h { max-width: 18ch; }
+.only-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 22px; }
+.only-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 20px;
+  padding: 26px; display: grid; gap: 10px; align-content: start; min-width: 0;
+}
+.only-card p { color: var(--muted); font-size: 16px; }
+.only-lead {
+  grid-column: 1 / -1; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(24px, 4vw, 48px); align-items: center;
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 12%, var(--surface)), var(--surface) 55%);
+}
+.only-lead h3 { font: 700 clamp(30px, 3.6vw, 44px)/1.02 var(--display); text-transform: uppercase; }
+.only-text { display: grid; gap: 14px; min-width: 0; }
+@media (max-width: 960px) { .only-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .only-lead { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 580px) { .only-grid { grid-template-columns: minmax(0, 1fr); } .only-card { padding: 22px; } }
+
+/* Card import: files from three brands land on one timeline */
+.import { display: grid; gap: 14px; min-width: 0; font-family: var(--mono); }
+.import-files { display: grid; gap: 8px; }
+.chip {
+  display: flex; justify-content: space-between; gap: 12px; align-items: baseline;
+  padding: 10px 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line);
+  font-size: 13px; color: var(--muted); min-width: 0;
+}
+.chip b { color: var(--fg); font: 600 13px/1.2 var(--body); white-space: nowrap; }
+.chip .fn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-skip { opacity: .55; text-decoration: line-through; text-decoration-color: var(--muted); }
+.chip-skip b { color: var(--muted); }
+.import-arrow { height: 26px; position: relative; }
+.import-arrow::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 6px; width: 2px; background: var(--accent); }
+.import-arrow::after { content: ""; position: absolute; left: calc(50% - 6px); bottom: 2px; width: 10px; height: 10px; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: rotate(45deg); }
+.import-tl { display: flex; gap: 4px; align-items: stretch; padding: 10px; border-radius: 12px; background: #1c1c1e; border: 1px solid var(--line); }
+.tl-label { font-size: 11px; color: var(--muted); align-self: center; padding-right: 6px; }
+.tl-clip {
+  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  padding: 18px 8px 8px; border-radius: 6px; font-size: 11px; color: #fff;
+  background: linear-gradient(180deg, rgba(0,0,0,.1), rgba(0,0,0,.45)), linear-gradient(90deg, #4a5a6a, #7a6a52);
+  border: 2px solid transparent;
+}
+.tl-clip:first-of-type { border-color: #3b82f6; }
+
+.vs-wrap { margin-top: 24px; }
+.vs { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 15px; }
+.vs caption { text-align: left; padding: 18px 20px 6px; font: 600 13px/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.vs th, .vs td { text-align: left; vertical-align: top; padding: 13px 20px; border-top: 1px solid var(--line); }
+.vs thead th { border-top: 0; font: 700 14px/1 var(--body); color: var(--muted); }
+.vs thead th:last-child { color: var(--accent); }
+.vs tbody th { font-weight: 600; width: 34%; }
+.vs td { color: var(--muted); width: 36%; }
+.vs td:last-child { color: var(--fg); font-weight: 600; width: 30%; }
+@media (max-width: 600px) {
+  .vs { min-width: 0; font-size: 14px; }
+  .vs th, .vs td { padding: 11px 10px; }
+  .vs caption { padding: 14px 10px 4px; }
+}
+.import, .import-files { grid-template-columns: minmax(0, 1fr); }
+.import-tl, .chip { min-width: 0; }

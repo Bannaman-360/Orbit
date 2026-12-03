@@ -38,32 +38,5 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
   requestAnimationFrame(tick);
 }
 
-// Scroll effects: blocks rise in as they come into view; the hero drift and the progress
-// bar are pure CSS (see styles.css).
-// Scrolling itself is never slowed or taken over. Off for visitors who prefer less motion.
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
-  const root = document.documentElement;
-  root.classList.add('fx');
-
-  // A few big blocks, not every card, so they don't arrive in batches.
-  const REVEAL = '.sec-h, .sec-sub, .only-lead, .vs-wrap, .apps-wrap, .feat, .pair, .more, .plans, .dl-grid';
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (!e.isIntersecting) continue;
-      e.target.dataset.rv = 'in';
-      io.unobserve(e.target);
-    }
-  }, { rootMargin: '0px 0px 15% 0px' }); // start just before a block scrolls into view
-  for (const el of document.querySelectorAll(REVEAL)) {
-    if (el.getBoundingClientRect().top < innerHeight) continue; // already on screen: leave it be
-    el.dataset.rv = '';
-    io.observe(el);
-  }
-
-  // The hero drift and the progress bar run on the browser's own scroll timeline (styles.css),
-  // so nothing here runs while the page scrolls.
-  const bar = document.createElement('div');
-  bar.className = 'scroll-bar';
-  bar.setAttribute('aria-hidden', 'true');
-  document.body.append(bar);
-}
+// Scroll effects are CSS only (styles.css, 'Scroll effects'): they follow the scroll position
+// on the browser's own timeline, so no script runs while the page scrolls.

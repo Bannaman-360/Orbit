@@ -95,7 +95,8 @@
     const a = e.target.closest('a');
     if (a) e.preventDefault();
     if (e.target.closest('summary')) e.preventDefault();
-    const img = e.target.closest('img');
+    // The hero photo sits behind the words, so a click on the hero's empty space means it.
+    const img = e.target.closest('img') || (e.target.matches('.hero, .hero-in') ? page.querySelector('.hero-bg') : null);
     if (img && assets && !e.target.closest(DRAG)) {
       imgTarget = img;
       picker.value = '';

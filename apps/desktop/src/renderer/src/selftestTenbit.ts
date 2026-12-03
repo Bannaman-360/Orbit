@@ -64,7 +64,7 @@ export async function tenbitExport() {
     }
   }
   // Your own bit rate: 4K at 300 Mbit/s through each encoder, and what each really wrote.
-  // (Apple Silicon, 2026-12-03: H.264 and HEVC stop at about 240, 10-bit HEVC wrote about 160 on this clip.)
+  // (Apple Silicon, 2026-12-03: H.264 and HEVC stop at about 240, 10-bit HEVC wrote about 160 on this clip, 250 held to the rate; ffmpeg alone fills 300 on busy pictures.)
   // Held to the rate (as the box does), and 10-bit once without for comparison.
   for (const [codec, name, exactBitrate] of [['avc', 'tb-300-avc.mp4', true], ['hevc', 'tb-300-hevc.mp4', true], ['hevc10', 'tb-300-hevc10.mp4', true], ['hevc10', 'tb-300-hevc10-vbr.mp4', false]] as const) {
     if (codec === 'hevc10' && !(out.encoders as { hevc10?: string }).hevc10) continue;

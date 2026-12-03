@@ -185,7 +185,7 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
             </select>
           </label>
         </div>
-        {customBitrate && <p className="hint">About {((customBitrate * 60) / 8 / 1e9).toFixed(1)} GB a minute. Above about 100 Mbit/s the picture barely improves, and some phones and TVs won’t play it smoothly. Most computers’ encoders stop around 240 Mbit/s (10-bit HEVC on a Mac around 160), so a higher number gives the same file.</p>}
+        {customBitrate && <p className="hint">About {((customBitrate * 60) / 8 / 1e9).toFixed(1)} GB a minute. Above about 100 Mbit/s the picture barely improves, and some phones and TVs won’t play it smoothly. H.264 and HEVC stop around 240 Mbit/s on most computers; 10-bit HEVC goes higher.</p>}
         {codec === 'hevc10' && <p className="hint">Keeps 10 bits per colour, so skies and graded or log footage show no banding. Plays on recent phones, Macs, PCs and YouTube; older devices may not play it.</p>}
         {codec === 'prores' && <p className="hint">Very large files (about {((size.width * size.height * fps * 3.5 * 60) / 8 / 1e9).toFixed(1)} GB a minute) of the highest quality, for finishing in another editor such as Final Cut Pro or DaVinci Resolve.</p>}
         {framing !== timeline.framing && (

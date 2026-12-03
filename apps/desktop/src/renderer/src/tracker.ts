@@ -557,7 +557,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       const lastT = points[points.length - 1]?.t ?? t;
       const fovBefore = fov;
       let rescued = false;
-      if (close && Math.abs(zoomRate) > TRACKER.zoomFast && !coastStart) setFov(fov * Math.exp(zoomRate * ((t - lastT) / S)));
+      if (close && Math.abs(zoomRate) > TRACKER.zoomFast && !coastStart) setFov(fov * Math.exp(zoomRate * ((t - lastT) / 1e6)));
       // Find the subject, re-aim, and look again until the correction is tiny. If the first
       // look is unsure (something passing in front), don't trust it: coast instead.
       let psr = 0;
@@ -698,7 +698,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
         setFov(fov + (best.f - fov) * TRACKER.scaleAdopt);
       }
       // How fast the size is changing (only from sure steps, so a lost stretch doesn't count).
-      if (close && lastT < t && !rescued) zoomRate = zoomRate * 0.5 + Math.max(-4, Math.min(4, Math.log(fov / fovBefore) / ((t - lastT) / S))) * 0.5;
+      if (close && lastT < t && !rescued) zoomRate = zoomRate * 0.5 + Math.max(-4, Math.min(4, Math.log(fov / fovBefore) / ((t - lastT) / 1e6))) * 0.5;
       // Learn the subject's new appearance (only when confident, so we don't learn background).
       {
         const patch = await patchAt(t, fr, yaw, pitch, fov);

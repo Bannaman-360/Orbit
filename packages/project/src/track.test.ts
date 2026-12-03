@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LOOK } from './look';
-import { applyTrack, clipTrack, trackWeight, COMFORT_FOV, fitSubjectFrac, fracForFov, setTrackRange, smoothTrack, trackActive, trackAt, trackHeld, trackRange, type ClipTrack } from './track';
+import { applyTrack, clipTrack, trackWeight, COMFORT_FOV, COMFORT_FRAC_MAX, DEFAULT_TRACK_MAX_FOV, fitTrackMaxFov, MAX_ZOOM_FOV, fitSubjectFrac, fracForFov, setTrackRange, smoothTrack, trackActive, trackAt, trackHeld, trackRange, type ClipTrack } from './track';
 
 const S = 1_000_000;
 const path = (f: (s: number) => [number, number], from = 0, to = 4): ClipTrack => ({
@@ -84,10 +84,25 @@ describe('auto zoom', () => {
   });
   it('picks a subject size that the closest moment can hold with a normal lens', () => {
     const tr = growing();
-    const frac = fitSubjectFrac(tr, 0.05); // framed tiny at the start
-    expect(frac).toBeGreaterThan(0.2);
+    const frac = fitSubjectFrac(tr, 0.2); // framed small at the start
+    expect(frac).toBeGreaterThan(0.3);
+    expect(fitSubjectFrac(tr, 0.05)).toBeCloseTo(0.1); // tiny: at most twice as big as framed
     for (const s of [1, 2, 3, 3.8]) expect(applyTrack({ ...DEFAULT_LOOK, fov: 100 }, { ...tr, subjectFrac: frac }, s * S).fov).toBeLessThanOrEqual(COMFORT_FOV + 0.5);
     expect(fitSubjectFrac(tr, 0.6)).toBe(0.6); // already big enough: as framed
+  });
+  it('zooms out for a subject that comes right up to the camera instead of framing it huge all along', () => {
+    // 6° far away, 110° across at its closest (someone walking up to a 360 camera).
+    const tr: ClipTrack = { ...growing(), points: growing().points.map((p) => ({ ...p, size: 6 * (110 / 6) ** Math.sin((Math.PI * p.t) / (4 * S)) })) };
+    const frac = fitSubjectFrac(tr, 0.135);
+    expect(frac).toBeCloseTo(0.27); // twice as framed, not filling the frame
+    expect(frac).toBeLessThanOrEqual(COMFORT_FRAC_MAX);
+    const widest = fitTrackMaxFov(tr, frac);
+    expect(widest).toBe(MAX_ZOOM_FOV);
+    const at = (s: number) => applyTrack({ ...DEFAULT_LOOK, fov: 100 }, { ...tr, ease: 0, subjectFrac: frac, maxFov: widest }, s * S).fov;
+    expect(at(0.05)).toBeLessThan(75); // far: still close in on the subject
+    expect(at(2)).toBeCloseTo(MAX_ZOOM_FOV, 0); // closest: as wide as it goes
+    // Far subjects that never come close keep the default limit.
+    expect(fitTrackMaxFov({ ...tr, points: tr.points.map((p) => ({ ...p, size: 8 })) }, 0.135)).toBe(DEFAULT_TRACK_MAX_FOV);
   });
 });
 

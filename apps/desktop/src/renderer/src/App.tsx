@@ -6,7 +6,7 @@ import {
   removeClipRipple, withOff, removeKeyframe, removeOverlay, setEasing, CURVES, TITLE_CATEGORIES, TITLE_TEMPLATES, newTitleOverlay, setKeyframe, splitAt, timelineDuration, transitionLook, trimClip, updateAudio, type Transform,
   updateClip, updateOverlay, addMarker, updateMarker, removeMarker, markerNear, splitOverlay, trimOverlayAt, overlayState, rollCut, slipClip, slideClip, insertClipAt, overwriteClipAt,
   hasRamp, mediaAt, moveSpeedKey, rippleItems, DEFAULT_LENS_LOOK, fisheyeForLook, lookAt, removeSpeedKey, setClipSpeed, setSpeedEase, setSpeedKey, speedAt, speedKeyNear,
-  COMFORT_FOV, fitSubjectFrac, fracForFov, moveKeyframe, trackWeight, DEFAULT_TRACK_MAX_FOV, MAX_ZOOM_FOV, setTrackRange, trackExtent, trackHeld, trackRange,
+  COMFORT_FOV, fitSubjectFrac, fitTrackMaxFov, fracForFov, moveKeyframe, trackWeight, DEFAULT_TRACK_MAX_FOV, MAX_ZOOM_FOV, setTrackRange, trackExtent, trackHeld, trackRange,
   type ClipTrack, type Easing, type GaugeDesign, type GaugeKind, type Grade, type Look, type Overlay, type Timeline, type TimelineClip, type Transition,
   TIMELINE_VERSION, toSrt, withCaptions, findClip, MAX_MASKS, frameToLayer, insidePolygon, layerToFrame, maskOutline, maskPoseAt, newMask, setMaskPose, type Mask, addTrack, applyLayout, cellTransform, LAYOUT_TEMPLATES, cleanXf, hitsLayer, stackAt, xfOf, layerLocated, moveConnected, newId, placeConnected, playLength, removeConnected, splitConnected, deleteSideConnected, trackFree, trackName, trimEmptyTracks, updateTrack, type Located, type ConnectedClip, type AudioClip, addMulticam, groupOf, switchAngle, flattenTimeline, storeSequence, sequenceTimeline, findSequence, sequenceIdOf, isCompound, makeCompound, breakApart, sourceDuration,
 } from '@ace/project';
@@ -1472,6 +1472,11 @@ export function App() {
       // A regular clip showing its whole picture has nowhere to move: zoom in enough to follow.
       if (flat && !cur.track?.subjectFrac) framed = Math.max(framed, share(Math.max(3, size), FOLLOW_ROOM * roomFov(cur, l.media), bend));
       track.subjectFrac = fitSubjectFrac(track, cur.track?.subjectFrac ?? framed, bend, share, flat ? Math.min(COMFORT_FOV, 0.8 * roomFov(cur, l.media)) : undefined);
+      // 360: zoom out as far as the subject's closest moment needs (unless a limit was set by hand).
+      if (!flat && cur.track?.maxFov === undefined) {
+        const need = fitTrackMaxFov(track, track.subjectFrac, bend, share);
+        if (need > DEFAULT_TRACK_MAX_FOV) track.maxFov = need;
+      }
       commit(updateClip(t, c.id, { track, ...(cur === now ? {} : { lensMode: cur.lensMode, look: cur.look, keyframes: cur.keyframes }) }));
       openSection('Subject tracking');
       const end = out.points.at(-1)!.t;

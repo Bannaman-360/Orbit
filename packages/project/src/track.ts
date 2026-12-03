@@ -298,12 +298,39 @@ export const MAX_ZOOM_FOV = 170;
 export const COMFORT_FOV = 105;
 
 /**
- * The share of the frame the subject should fill: as framed when tracking started, but big
- * enough that its closest moment still fits a normal lens (holding a distant, tiny subject's
- * size through a close pass would need an absurdly wide, stretched view).
+ * Auto zoom's default target never frames the subject bigger than this share of the frame width
+ * to spare a wide view: a subject that comes closer still is shown by zooming out further.
  */
-export function fitSubjectFrac(tr: ClipTrack, framed: number, ownFisheye = 0, share: ShareOf = linearShare, comfort = COMFORT_FOV): number {
+export const COMFORT_FRAC_MAX = 0.4;
+
+/** The subject's biggest size along the track (degrees; 0 = unknown). */
+export function trackMaxSize(tr: ClipTrack): number {
   let max = 0;
   for (const p of smoothTrack(tr.points, 0.25)) if (p.size !== undefined && p.size > max) max = p.size;
-  return Math.max(0.03, Math.min(0.9, Math.max(framed, max ? share(max, comfort, trackFisheye(tr, comfort, ownFisheye)) : 0)));
+  return max;
+}
+
+/**
+ * The share of the frame the subject should fill: as framed when tracking started, but big
+ * enough that its closest moment still fits a normal lens (holding a distant, tiny subject's
+ * size through a close pass would need an absurdly wide, stretched view). Never more than
+ * COMFORT_FRAC_MAX or twice the framed size for that, though: someone walking right up to a 360
+ * camera would otherwise be framed huge the whole time; instead the view zooms out as they come
+ * close (see fitTrackMaxFov).
+ */
+export function fitSubjectFrac(tr: ClipTrack, framed: number, ownFisheye = 0, share: ShareOf = linearShare, comfort = COMFORT_FOV): number {
+  const max = trackMaxSize(tr);
+  // (At most twice as big as framed: closing in on a far subject much more than that only blows up its pixels.)
+  const needed = max ? Math.min(COMFORT_FRAC_MAX, 2 * framed, share(max, comfort, trackFisheye(tr, comfort, ownFisheye))) : 0;
+  return Math.max(0.03, Math.min(0.9, Math.max(framed, needed)));
+}
+
+/**
+ * The widest zoom a track needs so its subject keeps `frac` of the frame at its closest
+ * (at least the default; at most MAX_ZOOM_FOV).
+ */
+export function fitTrackMaxFov(tr: ClipTrack, frac: number, ownFisheye: OwnLens = 0, share: ShareOf = linearShare): number {
+  const max = trackMaxSize(tr);
+  if (!max) return DEFAULT_TRACK_MAX_FOV;
+  return Math.max(DEFAULT_TRACK_MAX_FOV, Math.min(MAX_ZOOM_FOV, Math.ceil(fovForShare({ ...tr, maxFov: MAX_ZOOM_FOV }, max, frac, ownFisheye, share))));
 }

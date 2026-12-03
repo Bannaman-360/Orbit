@@ -7,6 +7,8 @@
 
 **Fixes**
 - Lens details on regular clips: Bend now moves smoothly across its whole range. Above about 110% on Wide and SuperView clips it used to cut off or smear the corners, then snap back to how it started past 130%. Its tip had the directions the wrong way round: raise it if straight lines still bow outwards after straightening, lower it if they bow inwards. On a Linear clip the lower half of the slider now does something too.
+- Scrubbing at ½, ¼ and ⅛ preview: dragging backward now follows the pointer frame by frame (it used to show about one picture a second on GoPro clips, so it looked choppy).
+- Arrow keys no longer flash a frame a few before the one you stepped to before showing the right one. The picture stays put until the exact frame is ready.
 - Lens details explains that with the Original lens, Recorded width and Bend don't change how the picture looks (only how panning and stabilization move it), and that Custom under Lens is where they straighten it.
 
 ## 0.1.0-beta.26

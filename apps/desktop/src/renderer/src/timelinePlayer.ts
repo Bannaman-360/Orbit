@@ -287,8 +287,9 @@ export class TimelinePlayer {
       const frames = slot.decoders.map((d) => (this.playing ? d.frameAt(at) : d.frameAtOrBefore(at)));
       // Stepping: never a frame before the one asked for (it would show the picture jumping back a
       // few frames, then up again); the one that is up stays until the right one is decoded.
+      // (Ends within a millisecond of the playhead counts as before it: frames are found that way.)
       const frameUs = 1e6 / (media.fps || 30);
-      if (this.stepping && !this.playing && frames.some((f) => f && f.timestamp + (f.duration || frameUs) < v.mediaUs - 1000)) { holding = true; return null; }
+      if (this.stepping && !this.playing && frames.some((f) => f && f.timestamp + (f.duration || frameUs) <= v.mediaUs + 1000)) { holding = true; return null; }
       if (frames[0]) slot.shownTs = frames[0].timestamp;
       // Can't keep up? (Not counting the moment it takes to get going.)
       if (this.playing && speed > 1.2 && performance.now() - slot.since > 350) {

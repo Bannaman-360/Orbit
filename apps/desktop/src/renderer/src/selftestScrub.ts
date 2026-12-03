@@ -110,19 +110,26 @@ export async function scrubBackCheck(api: EditorApi) {
     ok(`${label}: shows the preview copy`, wrongLevel === 0, wrongLevel);
   }
   setPreviewLevel(1, []);
-  // Forward dragging and playback are as they were.
+  // Forward dragging (5 s in 2 s) still shows pictures, on 360 and regular clips.
+  for (const [name, from] of [['GX010133.MP4', 2], ['GX010149.MP4', 300], ['GS010083.360', 2]] as [string, number][]) {
+    const path = all.find((f) => f.endsWith(name));
+    if (!path) continue;
+    const fm = await getMedia(path);
+    api.setTimeline(addClip(emptyTimeline(), newClip(fm.path, fm.durationUs, fm.is360)));
+    api.player.seek(from * S);
+    await sleep(900);
+    const fw = new Set<number>();
+    let go = true, still = 0, changed = performance.now(), prev = shownAt();
+    void (async () => { while (go) { await Promise.race([api.nextRender(), sleep(100)]); const ts = shownAt(); if (ts >= 0 && ts !== prev) { still = Math.max(still, performance.now() - changed); changed = performance.now(); prev = ts; } fw.add(ts); } })();
+    const t1 = performance.now();
+    while (performance.now() - t1 < 2000) { api.player.seek((from + (5 * (performance.now() - t1)) / 2000) * S); await sleep(16); }
+    go = false;
+    still = Math.max(still, performance.now() - changed);
+    out[`${name} forward drag`] = { pictures: fw.size, stillMs: Math.round(still) };
+    ok(`${name}: forward drag still shows pictures`, fw.size > 15, { pictures: fw.size, stillMs: Math.round(still) });
+  }
   const m = await getMedia(all.find((f) => f.endsWith('GS010083.360'))!);
   api.setTimeline(addClip(emptyTimeline(), newClip(m.path, m.durationUs, true)));
-  api.player.seek(2 * S);
-  await sleep(900);
-  const fw = new Set<number>();
-  let go = true;
-  void (async () => { while (go) { await Promise.race([api.nextRender(), sleep(100)]); fw.add(shownAt()); } })();
-  const t1 = performance.now();
-  while (performance.now() - t1 < 2000) { api.player.seek((2 + (10 * (performance.now() - t1)) / 2000) * S); await sleep(16); }
-  go = false;
-  out['forward drag pictures'] = fw.size;
-  ok('forward drag still shows pictures', fw.size > 15, fw.size);
   api.player.seek(2 * S);
   await sleep(800);
   const s0 = api.player.stalls, p0 = api.player.time, w0 = performance.now();

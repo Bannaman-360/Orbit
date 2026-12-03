@@ -86,6 +86,8 @@ export class TimelinePlayer {
   private stallStart: number | null = null;
   private slots = new Map<string, Slot>();
   private lastSeekAt = 0;
+  /** Got here by the arrow keys (not a drag): only the exact frame is shown. */
+  private stepping = false;
   /** How long a screen refresh takes (ms). */
   private refreshMs = 1000 / 60;
   /** Called when playback starts, stops, seeks or crosses a cut (audio follows). */
@@ -100,6 +102,7 @@ export class TimelinePlayer {
   play() {
     if (this.time >= this.duration - 20_000) this.seek(0);
     this.playing = true;
+    this.stepping = false;
     this.lastTick = null;
     this.onTransport?.(true, this.time);
   }
@@ -111,6 +114,7 @@ export class TimelinePlayer {
 
   seek(T: number) {
     this.lastSeekAt = performance.now();
+    this.stepping = false;
     this.time = Math.max(0, Math.min(T, Math.max(0, this.duration - 1)));
     this.resync();
     this.onTransport?.(this.playing, this.time);
@@ -124,6 +128,7 @@ export class TimelinePlayer {
   step(frames: number, fps: number) {
     this.pause();
     this.lastSeekAt = 0;
+    this.stepping = true;
     this.time = Math.max(0, Math.min(this.time + (frames * 1e6) / fps, Math.max(0, this.duration - 1)));
     this.resync();
     this.onTransport?.(this.playing, this.time);
@@ -166,7 +171,9 @@ export class TimelinePlayer {
         const backward = Number.isFinite(s.lastTarget) && mediaUs < s.lastTarget - 1000;
         const keepBackward = s.refineTo !== undefined && mediaUs <= s.refineTo + 1000;
         s.lastTarget = mediaUs;
-        if (dragging && (backward || keepBackward)) {
+        // (A preview copy has a keyframe every quarter second and small pictures: going back to the
+        // exact frame is quick, so the picture follows the pointer frame by frame.)
+        if (dragging && (backward || keepBackward) && s.source.level === 1) {
           // Dragging backward: show the keyframe just before the pointer (one frame to
           // decode, and it moves the same way as the hand); fetch the exact frame later.
           const kt = s.decoders[0]!.keyframeTimeBefore(mediaUs);
@@ -278,6 +285,10 @@ export class TimelinePlayer {
         slot.reverse?.idle();
       }
       const frames = slot.decoders.map((d) => (this.playing ? d.frameAt(at) : d.frameAtOrBefore(at)));
+      // Stepping: never a frame before the one asked for (it would show the picture jumping back a
+      // few frames, then up again); the one that is up stays until the right one is decoded.
+      const frameUs = 1e6 / (media.fps || 30);
+      if (this.stepping && !this.playing && frames.some((f) => f && f.timestamp + (f.duration || frameUs) < v.mediaUs - 1000)) { holding = true; return null; }
       if (frames[0]) slot.shownTs = frames[0].timestamp;
       // Can't keep up? (Not counting the moment it takes to get going.)
       if (this.playing && speed > 1.2 && performance.now() - slot.since > 350) {

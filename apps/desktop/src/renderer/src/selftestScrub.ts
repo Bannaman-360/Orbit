@@ -3,7 +3,7 @@
 import { addClip, emptyTimeline, newClip } from '@ace/project';
 import { ace } from './api';
 import { getMedia } from './media';
-import { proxiesIdle, setPreviewLevel } from './proxy';
+import { ensureProxies, proxiesIdle, setPreviewLevel } from './proxy';
 import { TimelinePlayer } from './timelinePlayer';
 import type { EditorApi } from './selftest';
 import { sleep } from './sleep';
@@ -77,6 +77,7 @@ export async function scrubBackCheck(api: EditorApi) {
     const m = await getMedia(path);
     api.setTimeline(addClip(emptyTimeline(), newClip(m.path, m.durationUs, m.is360)));
     setPreviewLevel(8, [m]);
+    ensureProxies([m]);
     await proxiesIdle();
     const from = 11, to = 7, ms = 3000;
     api.player.seek(from * S);
@@ -106,6 +107,7 @@ export async function scrubBackCheck(api: EditorApi) {
     ok(`${label}: a picture for most screen refreshes`, shown.size >= 90, shown.size);
     ok(`${label}: never jumps forward`, forward === 0, forward);
     ok(`${label}: never stands still long`, still < 120, Math.round(still));
+    ok(`${label}: shows the preview copy`, wrongLevel === 0, wrongLevel);
   }
   setPreviewLevel(1, []);
   // Forward dragging and playback are as they were.

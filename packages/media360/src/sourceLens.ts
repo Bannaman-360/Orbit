@@ -265,6 +265,12 @@ function hfovFromDiagonal(l: Pick<SourceLens, 'kind' | 'coeffs' | 'aspect'>, dia
 
 /** GoPro's lens is close to equidistant with a little extra towards the edges. */
 const GOPRO_POLY = poly([1, 0.075, -0.085, 0.028, -0.0036]);
+/** tan θ (a straight lens), as a series. */
+const TAN_POLY = poly([1, 1 / 3, 2 / 15, 17 / 315, 62 / 2835]);
+/** 2·sin(θ/2): an equal-area fisheye, more bent than GoPro's Wide and still growing at 180°. */
+const EQUISOLID_POLY = poly([1, -1 / 24, 1 / 1920, -1 / 322560, 1 / 92897280]);
+/** As far past straight (a slight cushion) as GoPro's Wide is the other side of it. */
+const PINCUSHION_POLY = poly(TAN_POLY.map((c, i) => 2 * c - GOPRO_POLY[i]!));
 
 /** Best description of a clip's lens from what is known about it. */
 export function lensFor(facts: LensFacts, width: number, height: number): SourceLens {
@@ -339,14 +345,18 @@ export function adjustLens(l: SourceLens, o: { hfov?: number; bend?: number } | 
     return { ...l, gopro, hfov: goproWidth({ ...l, gopro }) };
   }
   if (bend === 1) return { ...l, hfov };
-  // Blend between a straight lens and the detected one by mixing their radius curves.
+  // Mix the detected lens's radius curve with a straighter one (below 1) or a more bent one
+  // (above 1). Both ends keep growing out to 120°, so every mix in between does too: going past
+  // either end (extrapolating) breaks the curve, which showed as black or smeared corners and
+  // the picture jumping back once the slider passed about 130%.
   const half = Math.min((hfov * RAD) / 2, 75 * RAD);
-  const tanPoly = poly([1, 1 / 3, 2 / 15, 17 / 315, 62 / 2835]);
-  const own = l.kind === 'linear' ? tanPoly : l.coeffs;
-  // A straight lens has nothing to exaggerate; going above 1 bends it towards a fisheye.
-  const away = l.kind === 'linear' ? GOPRO_POLY : tanPoly;
-  const f = l.kind === 'linear' ? Math.max(0, bend - 1) : 1 - bend;
-  const coeffs = own.map((c, i) => c + (away[i]! - c) * f) as SourceLens['coeffs'];
+  const own = l.kind === 'linear' ? TAN_POLY : l.coeffs;
+  // A straight lens bends towards GoPro's usual wide shape above 1, and the other way (cushion)
+  // below 1; a wide lens straightens towards a straight one below 1, and bends towards an
+  // equal-area fisheye above 1.
+  const toward = bend < 1 ? (l.kind === 'linear' ? PINCUSHION_POLY : TAN_POLY) : l.kind === 'linear' ? GOPRO_POLY : EQUISOLID_POLY;
+  const f = Math.min(1, Math.abs(bend - 1));
+  const coeffs = own.map((c, i) => c + (toward[i]! - c) * f) as SourceLens['coeffs'];
   const out: SourceLens = { ...l, kind: 'poly', coeffs, hfov };
   return srcThetaMax(out) > half * 0.98 ? out : { ...l, hfov };
 }

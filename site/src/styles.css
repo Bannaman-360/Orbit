@@ -409,46 +409,71 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   .apps-table tfoot td:nth-child(2)::after { content: " vs"; font: 600 14px var(--body); color: var(--muted); }
 }
 
-/* Scroll effects (main.js adds .fx; nothing moves without it or with reduced motion).
-   The hero drift and the progress bar use scroll-driven animations, which the browser runs
-   off the main thread; browsers without them just skip the drift. */
-.fx .hero-bg { animation: hero-in 1.6s cubic-bezier(.2,.7,.2,1) both; }
-.fx .hero-in > * { animation: rise .9s cubic-bezier(.2,.7,.2,1) both; }
-.fx .hero-in > :nth-child(2) { animation-delay: .08s; }
-.fx .hero-in > :nth-child(3) { animation-delay: .18s; }
-.fx .hero-in > :nth-child(4) { animation-delay: .26s; }
-.fx .hero-in > :nth-child(5) { animation-delay: .34s; }
-.fx .hero > .g-pos { animation: rise 1s .5s cubic-bezier(.2,.7,.2,1) both; }
+/* Scroll effects. Each block's fade and slide is tied to where it sits in the window, the way
+   Apple-style pages do it: it starts as the block comes up from the bottom edge and is complete
+   about a third of the way up, and it runs backwards if you scroll back. These are CSS
+   scroll-driven animations of opacity and transform only, which the browser runs on its
+   compositor, so no script runs while scrolling and nothing waits on a trigger.
+   Browsers without scroll timelines, and visitors who prefer less motion, get a still page. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-bg { animation: hero-in 1.6s cubic-bezier(.2,.7,.2,1) both; }
+  .hero-in > * { animation: rise .9s cubic-bezier(.2,.7,.2,1) both; }
+  .hero-in > :nth-child(2) { animation-delay: .08s; }
+  .hero-in > :nth-child(3) { animation-delay: .16s; }
+  .hero-in > :nth-child(4) { animation-delay: .24s; }
+  .hero-in > :nth-child(5) { animation-delay: .32s; }
+  .hero > .g-pos { animation: rise 1s .45s cubic-bezier(.2,.7,.2,1) both; }
+}
 @keyframes hero-in { from { opacity: 0; scale: 1.08; } }
 @keyframes rise { from { opacity: 0; transform: translateY(24px); } }
-.scroll-bar { display: none; }
 
 @supports (animation-timeline: view()) {
-  .fx .hero { view-timeline: --hero block; }
-  .fx .hero-bg {
-    animation: hero-in 1.6s cubic-bezier(.2,.7,.2,1) both, drift linear both;
-    animation-timeline: auto, --hero; animation-range: normal, exit;
+  @media (prefers-reduced-motion: no-preference) {
+    /* Hero: the photo sinks slower than the page, the words fade and lift, the gauges float off. */
+    .hero { view-timeline: --hero block; }
+    .hero-bg {
+      animation: hero-in 1.6s cubic-bezier(.2,.7,.2,1) both, drift linear both;
+      animation-timeline: auto, --hero; animation-range: normal, exit;
+    }
+    .hero-in { animation: lift linear both; animation-timeline: --hero; animation-range: exit 0% exit 70%; }
+    .hero > .g-pos {
+      animation: rise 1s .45s cubic-bezier(.2,.7,.2,1) both, float linear both;
+      animation-timeline: auto, --hero; animation-range: normal, exit;
+    }
+    .hud { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface); }
+
+    /* Blocks below the hero */
+    :where(.cam-list li, .sec-h, .sec-sub, .more-h, .only-lead, .vs-wrap, .apps-table tbody tr, .apps-table tfoot tr,
+           .feat-text, .pair figure, .tile, .plan, .dl-card, .faq details) {
+      animation: fade-up linear both; animation-timeline: view(); animation-range: cover 0% cover 30%;
+    }
+    .feat-img { animation: slide-l linear both; animation-timeline: view(); animation-range: cover 0% cover 35%; }
+    .feat.flip .feat-img { animation-name: slide-r; }
+    .apps-table tbody tr { animation-name: slide-row; }
+    .apps-table .yes::before, .apps-one { display: inline-block; animation: pop linear both; animation-timeline: view(); animation-range: cover 5% cover 25%; }
+
+    /* How far down the page you are */
+    body::after {
+      content: ""; position: fixed; left: 0; right: 0; top: env(safe-area-inset-top, 0px); height: 3px; z-index: 31;
+      background: var(--hot); transform-origin: 0 50%; pointer-events: none;
+      animation: grow linear both; animation-timeline: scroll(root);
+    }
   }
-  .fx .hero-in { animation: lift linear both; animation-timeline: --hero; animation-range: exit 0% exit 60%; }
-  .fx .hero > .g-pos {
-    animation: rise 1s .5s cubic-bezier(.2,.7,.2,1) both, float linear both;
-    animation-timeline: auto, --hero; animation-range: normal, exit;
-  }
-  .fx .hud { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--surface); }
-  .scroll-bar { display: block; animation: grow linear both; animation-timeline: scroll(root); }
 }
 @keyframes drift { to { transform: translateY(22%) scale(1.06); } }
-@keyframes lift { to { opacity: 0; transform: translateY(-70px); } }
+@keyframes lift { to { opacity: 0; transform: translateY(-80px); } }
 @keyframes float { to { translate: 0 -140px; } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(56px); } }
+@keyframes slide-l { from { opacity: 0; transform: translateX(64px) scale(.96); } }
+@keyframes slide-r { from { opacity: 0; transform: translateX(-64px) scale(.96); } }
+@keyframes slide-row { from { opacity: 0; transform: translateX(-40px); } }
+@keyframes pop { from { transform: scale(0); } 70% { transform: scale(1.15); } }
 @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
-.fx [data-rv] { transition: opacity .55s ease-out, transform .55s cubic-bezier(.2,.7,.2,1); }
-.fx [data-rv=""] { opacity: 0; transform: translateY(18px); }
-.fx .apps-wrap[data-rv="in"] .yes::before, .fx .apps-wrap[data-rv="in"] .apps-one { display: inline-block; animation: pop .45s .2s cubic-bezier(.3,1.6,.5,1) both; }
-@keyframes pop { from { transform: scale(0); } }
-
-.scroll-bar { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top, 0px); height: 3px; z-index: 31; background: var(--hot); transform-origin: 0 50%; transform: scaleX(0); pointer-events: none; }
+/* Blocks sliding in from the side must not widen the page, and the chart must not be its own
+   scroll box (that would trap the wheel and give its rows their own timeline). clip does neither. */
+main { overflow-x: clip; }
+.apps-wrap { overflow: clip; }
 
 /* While editing the preview, everything stays put and visible. */
-.ed-on [data-rv] { opacity: 1 !important; transform: none !important; }
-.ed-on .hero-in, .ed-on .hero-bg, .ed-on .hero > .g-pos { animation: none !important; }
+.ed-on #page, .ed-on #page *, .ed-on #page *::before { animation: none !important; }

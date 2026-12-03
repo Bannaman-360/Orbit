@@ -94,8 +94,10 @@ export const TRACKER = {
    */
   chase: true,
   chaseFov: 320,
-  relockSize: 40,
+  relockSize: 22,
   relockSteps: 4,
+  /** After that, a subject that stops showing any movement for this long (µs) has gone: chase again (and end if nothing moves). */
+  relockStill: 600_000,
   /** How much a match where nothing moves still counts (1 = motion doesn't veto at all). */
   priorFloor: 1,
   /**
@@ -507,6 +509,8 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
   // --- Chasing what moves (see TRACKER.chase).
   type Chase = { yaw: number; pitch: number; prev: Prev | null; seen: number; last: { yaw: number; pitch: number } | null };
   let chase: Chase | null = null;
+  /** Re-learned after a chase: since when nothing has moved where it is aimed (null = it moves). */
+  let relocked = false, stillSince: number | null = null;
   /** Pixel of a direction in an n×n view (null = behind it). */
   const pixelOf = (lk: Look, n: number, y: number, p: number): [number, number] | null => {
     const l = effectiveLens({ fov: lk.fov, fisheye: lk.fisheye, autoLens: true });
@@ -560,7 +564,9 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
     }
     if (inS / Math.max(1, inC) < 3 * Math.max(0.5, outS / Math.max(1, outC))) return null;
     const d = directionAt(lk, 1, (cx - N / 2) / (N / 2), -(cy - N / 2) / (N / 2));
-    return d && { ...d, size: Math.max(3, Math.min(150, 4 * spread * (f / N))) };
+    // (The movement covers where it was and where it is now: take the step out of its size.)
+    const smear = c.last && d ? angleBetweenDirs(c.last, d) : 0;
+    return d && { ...d, size: Math.max(3, Math.min(150, 4 * spread * (f / N) - smear)) };
   };
 
   /** The previous step's final patch (brightness) and where it was aimed. */
@@ -677,6 +683,8 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
           chase = null;
           prev = null;
           zoomRate = 0;
+          relocked = true;
+          stillSince = null;
           const p0 = await patchAt(t, fr, yaw, pitch, fov);
           mosse.init(p0);
           remember(p0, yaw, pitch, fov);
@@ -729,6 +737,21 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
         const rad = Math.max(4, Math.min(N * 0.4, (sizeEst / fov) * N * 0.75));
         let max = 0;
         for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (Math.hypot(x - N / 2, y - N / 2) <= rad) max = Math.max(max, m[y * N + x]!);
+        // Re-learned after passing the camera, and nothing moves there any more: it has gone
+        // (ridden off into the trees) and the filter is holding on to the background.
+        if (relocked) {
+          stillSince = max > 8 ? null : stillSince ?? t;
+          if (stillSince !== null && t - stillSince > TRACKER.relockStill) {
+            const from = points.findIndex((q) => q.t >= stillSince!);
+            coastStart = { index: from < 0 ? points.length : from, t: stillSince };
+            relocked = false;
+            chase = { yaw, pitch, prev: null, seen: 0, last: null };
+            await chaseLook(chase, t, fr, { yaw, pitch });
+            confidence.push(0);
+            points.push({ t, yaw, pitch, size: sizeNow() });
+            continue;
+          }
+        }
         if (max > 8) {
           let w = 0, sx = 0, sy = 0;
           for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {

@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 export type DeepKind = 'hevc10' | 'prores';
-interface StartOpts { path: string; width: number; height: number; fps: number; kind: DeepKind; bitrate: number; layout: 'p010le' | 'p210le'; audio?: Uint8Array }
+interface StartOpts { path: string; width: number; height: number; fps: number; kind: DeepKind; bitrate: number; /** Constant bit rate (your own bit rate), where the encoder can. */ exact?: boolean; layout: 'p010le' | 'p210le'; audio?: Uint8Array }
 interface Job { p: ChildProcessByStdio<Writable, null, Readable>; out: string; wav?: string; log: string[]; done: Promise<number> }
 
 const exe = process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg';
@@ -63,13 +63,15 @@ export function setupEncoder(o: { canWrite: (p: string) => boolean }) {
     if (!enc) throw new Error(s.kind === 'prores' ? 'ProRes export isn’t available on this computer' : '10-bit HEVC export isn’t available on this computer (it needs a graphics chip that can encode it)');
     let wav: string | undefined;
     if (s.audio?.length) { wav = path.join(os.tmpdir(), `ace-export-${process.pid}-${next}.wav`); await writeFile(wav, s.audio); }
+    // Apple's encoder writes fewer bits than asked on simple pictures; held to the rate it fills it (macOS 13+, Darwin 22).
+    const exact = s.exact && enc === 'hevc_videotoolbox' && Number(os.release().split('.')[0]) >= 22 ? ['-constant_bit_rate', '1'] : [];
     const tags = ['-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'];
     const args = [
       '-hide_banner', '-loglevel', 'error', '-y',
       '-f', 'rawvideo', '-pix_fmt', s.layout, '-s', `${s.width}x${s.height}`, '-r', String(s.fps), ...tags, '-i', 'pipe:0',
       ...(wav ? ['-i', wav] : []),
       '-map', '0:v', ...(wav ? ['-map', '1:a'] : []),
-      ...encArgs(enc, s.kind), ...(s.kind === 'hevc10' ? ['-b:v', String(Math.round(s.bitrate)), '-g', String(Math.round(s.fps * 2))] : []),
+      ...encArgs(enc, s.kind), ...(s.kind === 'hevc10' ? ['-b:v', String(Math.round(s.bitrate)), '-g', String(Math.round(s.fps * 2)), ...exact] : []),
       ...tags,
       ...(wav ? (s.kind === 'prores' ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'aac', '-b:a', '256k']) : []),
       '-movflags', '+faststart', s.path,

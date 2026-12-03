@@ -40,6 +40,8 @@ export interface ExportOptions {
   quality: Quality;
   /** Export presets: an exact video bit rate (bits a second) instead of the quality's. */
   bitrate?: number;
+  /** Your own bit rate: hold to it (constant bit rate) rather than use fewer bits where the picture is simple. */
+  exactBitrate?: boolean;
   /** Bring the sound to this loudness (LUFS); null or missing leaves its level. True peaks are always kept under −1 dBTP. */
   loudness?: number | null;
   /** Export presets: the output shape for this export only (the edit keeps its own). */
@@ -365,7 +367,7 @@ async function exportWith(tl: Timeline, opts: ExportOptions, comp: Compositor, o
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: new StreamTarget(writable) });
   const bitrate = opts.bitrate ?? (opts.quality === 'max' ? QUALITY_VERY_HIGH : opts.quality === 'high' ? QUALITY_HIGH : QUALITY_MEDIUM);
   // (Fed with the pictures' values and their label, so players that ignore colour labels show them right too.)
-  const video = new VideoSampleSource({ codec, bitrate, keyFrameInterval: 2 });
+  const video = new VideoSampleSource({ codec, bitrate, keyFrameInterval: 2, ...(opts.exactBitrate ? { bitrateMode: 'constant' as const } : {}) });
   const inFlight: (() => Promise<VideoSample>)[] = [];
   const handOver = async () => { const s0 = await inFlight.shift()!(); await video.add(s0); s0.close(); };
   output.addVideoTrack(video, { frameRate: opts.fps });
@@ -405,7 +407,7 @@ async function exportWith(tl: Timeline, opts: ExportOptions, comp: Compositor, o
 async function exportDeep(tl: Timeline, opts: ExportOptions, kind: 'hevc10' | 'prores', layout: YuvLayout, comp: Compositor, mix: AudioBuffer | null, width: number, height: number, total: number, onProgress: (p: ExportProgress) => void, signal: AbortSignal) {
   // About as many bits per picture element as the 8-bit HEVC export, a little more for 10 bits.
   const bpp = opts.quality === 'max' ? 0.2 : opts.quality === 'high' ? 0.13 : 0.08;
-  const id = await ace.encoderStart({ path: opts.path, width, height, fps: opts.fps, kind, layout, bitrate: opts.bitrate ?? width * height * opts.fps * bpp, audio: mix ? wavOf(mix) : undefined });
+  const id = await ace.encoderStart({ path: opts.path, width, height, fps: opts.fps, kind, layout, bitrate: opts.bitrate ?? width * height * opts.fps * bpp, exact: !!opts.exactBitrate, audio: mix ? wavOf(mix) : undefined });
   const inFlight: Promise<Uint8Array>[] = [];
   const handOver = async () => { const px = await inFlight.shift()!; await ace.encoderFrame(id, px); };
   try {

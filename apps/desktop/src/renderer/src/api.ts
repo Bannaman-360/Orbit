@@ -50,7 +50,7 @@ export interface AceApi {
   licenceSpendHd(claim: string): Promise<void>;
   licenceBuy(): Promise<void>;
   licenceSelftestReset(): Promise<void>;
-  encoderStart(o: { path: string; width: number; height: number; fps: number; kind: 'hevc10' | 'prores'; bitrate: number; layout: 'p010le' | 'p210le'; audio?: Uint8Array }): Promise<number>;
+  encoderStart(o: { path: string; width: number; height: number; fps: number; kind: 'hevc10' | 'prores'; bitrate: number; exact?: boolean; layout: 'p010le' | 'p210le'; audio?: Uint8Array }): Promise<number>;
   encoderFrame(id: number, data: Uint8Array): Promise<void>;
   encoderFinish(id: number): Promise<void>;
   encoderCancel(id: number): Promise<void>;

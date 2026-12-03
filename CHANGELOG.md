@@ -3,7 +3,7 @@
 ## Unreleased
 
 **Export**
-- Your own bit rate (Pro). In Export, set Quality to Your own bit rate and type the Mbit/s you want, from 1 to 400, for H.264, HEVC and 10-bit HEVC (ProRes keeps its own). It's saved with your own export settings. Computers' encoders stop at about 240 Mbit/s for 4K (10-bit HEVC on a Mac at about 160), so a higher number gives the same file.
+- Your own bit rate (Pro). In Export, set Quality to Your own bit rate and type the Mbit/s you want, from 1 to 400, for H.264, HEVC and 10-bit HEVC (ProRes keeps its own). It's saved with your own export settings. The export holds to that rate rather than saving bits on simple shots. On a Mac, H.264 and HEVC stop at about 240 Mbit/s; 10-bit HEVC reaches 300 on busy footage (about 250 on a smooth sky).
 
 ## 0.1.0-beta.27
 

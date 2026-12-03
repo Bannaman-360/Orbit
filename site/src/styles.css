@@ -408,3 +408,32 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
   .apps-table tfoot td:last-child { grid-column: auto; grid-row: auto; }
   .apps-table tfoot td:nth-child(2)::after { content: " vs"; font: 600 14px var(--body); color: var(--muted); }
 }
+
+/* Scroll effects (main.js adds .fx; nothing moves without it or with reduced motion) */
+.fx .hero-bg { transform: translateY(calc(var(--hero, 0) * 22%)) scale(calc(1.04 + var(--hero, 0) * .06)); will-change: transform; animation: hero-in 1.6s cubic-bezier(.2,.7,.2,1) both; }
+.fx .hero-in { opacity: calc(1 - var(--hero, 0) * 1.5); transform: translateY(calc(var(--hero, 0) * -70px)); }
+.fx .hero > .g-pos { translate: 0 calc(var(--hero, 0) * -140px); }
+.fx .hero-in > * { animation: rise .9s cubic-bezier(.2,.7,.2,1) both; }
+.fx .hero-in > :nth-child(2) { animation-delay: .08s; }
+.fx .hero-in > :nth-child(3) { animation-delay: .18s; }
+.fx .hero-in > :nth-child(4) { animation-delay: .26s; }
+.fx .hero-in > :nth-child(5) { animation-delay: .34s; }
+.fx .hero > .g-pos { animation: rise 1s .5s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes hero-in { from { opacity: 0; scale: 1.08; } }
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } }
+
+.fx [data-rv] { transition: opacity .8s cubic-bezier(.2,.7,.2,1), transform .8s cubic-bezier(.2,.7,.2,1); }
+.fx [data-rv=""] { opacity: 0; transform: translateY(32px); }
+.fx .feat-img[data-rv=""] { transform: translateY(40px) scale(.94); }
+.fx .apps-table tbody tr[data-rv=""] { transform: translateX(-24px); }
+.fx .tile:nth-child(3n+2), .fx .pair figure:nth-child(2), .fx .plan + .plan, .fx .dl-card + .dl-card, .fx .feat-img { transition-delay: .1s; }
+.fx .tile:nth-child(3n), .fx .pair figure:nth-child(3) { transition-delay: .2s; }
+.fx .apps-table tr[data-rv="in"] .yes::before { animation: pop .5s .25s cubic-bezier(.3,1.6,.5,1) both; }
+.fx .apps-table tfoot tr[data-rv="in"] .apps-one { display: inline-block; animation: pop .6s .3s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes pop { from { transform: scale(0); } }
+
+.scroll-bar { position: fixed; left: 0; right: 0; top: env(safe-area-inset-top, 0px); height: 3px; z-index: 31; background: var(--hot); transform-origin: 0 50%; transform: scaleX(0); pointer-events: none; }
+
+/* While editing the preview, everything stays put and visible. */
+.ed-on [data-rv] { opacity: 1 !important; transform: none !important; }
+.ed-on .hero-in { opacity: 1; transform: none; }

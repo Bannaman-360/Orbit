@@ -37,3 +37,42 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
   };
   requestAnimationFrame(tick);
 }
+
+// Scroll effects: the hero photo drifts and the words lift away, blocks rise in as they
+// come into view, and a thin bar under the top edge shows how far down the page you are.
+// Scrolling itself is never slowed or taken over. Off for visitors who prefer less motion.
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window) {
+  const root = document.documentElement;
+  root.classList.add('fx');
+
+  const REVEAL = '.sec-h, .sec-sub, .only-lead, .vs-wrap, .apps-table tbody tr, .apps-table tfoot tr, .feat-text, .feat-img, .pair figure, .more-h, .tile, .plan, .dl-card, .faq details';
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      e.target.dataset.rv = 'in';
+      io.unobserve(e.target);
+    }
+  }, { rootMargin: '0px 0px -8% 0px' });
+  for (const el of document.querySelectorAll(REVEAL)) {
+    if (el.getBoundingClientRect().top < innerHeight) continue; // already on screen: leave it be
+    el.dataset.rv = '';
+    io.observe(el);
+  }
+
+  const bar = document.createElement('div');
+  bar.className = 'scroll-bar';
+  bar.setAttribute('aria-hidden', 'true');
+  document.body.append(bar);
+
+  const hero = document.querySelector('.hero');
+  let queued = false;
+  const update = () => {
+    queued = false;
+    const y = scrollY;
+    const max = root.scrollHeight - innerHeight;
+    bar.style.transform = `scaleX(${max > 0 ? Math.min(1, y / max) : 0})`;
+    if (hero && y < hero.offsetHeight + 200) root.style.setProperty('--hero', Math.min(1, y / hero.offsetHeight).toFixed(3));
+  };
+  addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(update); } }, { passive: true });
+  update();
+}

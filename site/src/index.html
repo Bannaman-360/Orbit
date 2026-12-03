@@ -25,6 +25,7 @@
   <div class="wrap nav-in">
     <a class="brand" href="#top" aria-label="{{name}} home"><img src="img/logo.svg" alt="" width="28" height="28"><span>{{name}}</span></a>
     <nav class="nav-links" aria-label="Sections">
+      <a href="#only">Why {{name}}</a>
       <a href="#features">Features</a>
       <a href="#cameras">Cameras</a>
       <a href="#pricing">Pricing</a>
@@ -77,6 +78,73 @@
       <li><b>Phones</b> and any regular MP4 or MOV</li>
     </ul>
     <p class="cam-note">360 files are stitched as you watch, using the calibration each camera keeps in its own files. GPS, speed and motion data are read wherever the camera records them.</p>
+  </div>
+</section>
+
+<section class="only" id="only" aria-labelledby="only-h">
+  <div class="wrap">
+    <p class="eyebrow">Only in {{name}}</p>
+    <h2 id="only-h" class="sec-h">The jobs other editors make you do in three apps</h2>
+
+    <div class="only-grid">
+      <article class="only-card only-lead">
+        <div class="only-text">
+          <h3>Every 360 camera, one timeline</h3>
+          <p>Plug in the card and import. GoPro .360, Insta360 .insv and DJI .OSV files open side by side, stitched as you watch. Each camera brand's own app opens only its own files, and you have to export from it before a regular editor can touch the footage. Here you skip that step.</p>
+          <ul class="ticks">
+            <li>Long rides split into chapters come in as one clip</li>
+            <li>Low-resolution preview copies are left out for you</li>
+            <li>Insta360's two lens files are paired into one clip</li>
+          </ul>
+        </div>
+        <div class="import" aria-hidden="true">
+          <div class="import-files">
+            <span class="chip"><b>GoPro MAX</b><span class="fn">GS010004.360</span></span>
+            <span class="chip"><b>Insta360 X5</b><span class="fn">VID_20261114_00_008.insv</span></span>
+            <span class="chip"><b>DJI Osmo 360</b><span class="fn">CAM_20261114_0021.OSV</span></span>
+            <span class="chip chip-skip"><b>Skipped</b><span class="fn">GL010004.LRV</span></span>
+          </div>
+          <div class="import-arrow"></div>
+          <div class="import-tl">
+            <span class="tl-label">V1</span>
+            <span class="tl-clip" style="flex:5">360 · GS010004</span>
+            <span class="tl-clip" style="flex:3">360 · VID_00_008</span>
+            <span class="tl-clip" style="flex:4">360 · CAM_0021</span>
+          </div>
+        </div>
+      </article>
+
+      <article class="only-card">
+        <h3>Gauges with no extra app</h3>
+        <p>Speed, altitude and G-force come straight from the file. You don't export GPS data, line it up in a separate overlay app and render twice.</p>
+      </article>
+      <article class="only-card">
+        <h3>Jumps marked before you look</h3>
+        <p>Airtime and jump distance are measured from the camera's motion sensor and pinned to the timeline. No scrubbing a whole ride to find them.</p>
+      </article>
+      <article class="only-card">
+        <h3>Steady and level on every brand</h3>
+        <p>The camera's own motion data smooths the shot and keeps the horizon flat, for GoPro, Insta360 and DJI alike.</p>
+      </article>
+      <article class="only-card">
+        <h3>A view that follows the rider</h3>
+        <p>Draw a box around a rider in a 360 clip and the view tracks them through the shot. Choose where it starts and stops.</p>
+      </article>
+    </div>
+
+    <div class="table-scroll vs-wrap">
+      <table class="vs">
+        <caption>The usual way, and the {{name}} way</caption>
+        <thead><tr><th scope="col">To do this</th><th scope="col">Usually</th><th scope="col">In {{name}}</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Edit a GoPro and an Insta360 360 clip together</th><td>Export each from its brand's app, then import both into an editor</td><td>Drop both on the timeline</td></tr>
+          <tr><th scope="row">Add a speed gauge</th><td>Pull out the GPS, sync it in an overlay app, render, import the result</td><td>Pick Speed from the gauge menu</td></tr>
+          <tr><th scope="row">Find your jumps</th><td>Scrub through the ride</td><td>Already marked, with airtime</td></tr>
+          <tr><th scope="row">Join a ride the camera split into parts</th><td>Line the parts up by hand</td><td>Comes in as one clip</td></tr>
+          <tr><th scope="row">Pay for it</th><td>A monthly subscription</td><td>Free, or Pro for one payment</td></tr>
+        </tbody>
+      </table>
+    </div>
   </div>
 </section>
 

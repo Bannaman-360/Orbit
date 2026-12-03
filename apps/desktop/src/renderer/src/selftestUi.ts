@@ -472,7 +472,8 @@ export async function uiCheck(api: EditorApi) {
   {
     const t0 = api.getTimeline();
     const [a, b] = t0.clips;
-    api.setTimeline({ ...t0, clips: [{ ...a!, look: { ...a!.look, fov: 130, grade: { ...a!.look.grade, exposure: 0.7 }, fx: { ...a!.look.fx, grain: 0.5 } } }, b!] });
+    // (Earlier steps keyframed these clips; with keyframes the base look is not what shows, so start without.)
+    api.setTimeline({ ...t0, clips: [{ ...a!, keyframes: [], look: { ...a!.look, fov: 130, grade: { ...a!.look.grade, exposure: 0.7 }, fx: { ...a!.look.fx, grain: 0.5 } } }, { ...b!, keyframes: [] }] });
     await sleep(400);
     const item = (label: string) => $$('.menu button').find((x) => x.textContent?.startsWith(label));
     const clips = () => $$('.clip:not(.vclip)');

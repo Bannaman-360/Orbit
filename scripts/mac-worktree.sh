@@ -17,11 +17,13 @@ eval "$(fnm env 2>/dev/null)" >/dev/null 2>&1 || true
 cd "$ROOT"
 
 git fetch -q origin "$BR"
+# (FETCH_HEAD is per worktree: name the fetched commit, so reusing a worktree works too.)
+REV="$(git rev-parse FETCH_HEAD)"
 if [ -d "$WT/.git" ] || [ -f "$WT/.git" ]; then
   [ -z "$(git -C "$WT" status --porcelain --untracked-files=no)" ] || { echo "$WT has uncommitted changes; commit or stash them first"; exit 1; }
-  git -C "$WT" checkout -q -B "$BR" FETCH_HEAD
+  git -C "$WT" checkout -q -B "$BR" "$REV"
 else
-  git worktree add -q -B "$BR" "$WT" FETCH_HEAD
+  git worktree add -q -B "$BR" "$WT" "$REV"
 fi
 
 [ -d "$WT/fixtures/max2" ] || { rm -rf "$WT/fixtures"; cp -Rc "$ROOT/fixtures" "$WT/fixtures"; }

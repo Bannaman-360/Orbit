@@ -45,14 +45,15 @@ if (!matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObse
   const root = document.documentElement;
   root.classList.add('fx');
 
-  const REVEAL = '.sec-h, .sec-sub, .only-lead, .vs-wrap, .apps-table tbody tr, .apps-table tfoot tr, .feat-text, .feat-img, .pair figure, .more-h, .tile, .plan, .dl-card, .faq details';
+  // A few big blocks, not every card, so they don't arrive in batches.
+  const REVEAL = '.sec-h, .sec-sub, .only-lead, .vs-wrap, .apps-wrap, .feat, .pair, .more, .plans, .dl-grid';
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
       if (!e.isIntersecting) continue;
       e.target.dataset.rv = 'in';
       io.unobserve(e.target);
     }
-  }, { rootMargin: '0px 0px -8% 0px' });
+  }, { rootMargin: '0px 0px 15% 0px' }); // start just before a block scrolls into view
   for (const el of document.querySelectorAll(REVEAL)) {
     if (el.getBoundingClientRect().top < innerHeight) continue; // already on screen: leave it be
     el.dataset.rv = '';

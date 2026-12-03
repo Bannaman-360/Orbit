@@ -58,6 +58,7 @@ export const PRO_FEATURES = {
   resolution: 'Exports bigger than 1080p',
   frameRate: 'Exports over 30 fps',
   codec: 'HEVC, 10-bit and ProRes',
+  bitrate: 'Your own bit rate',
   queue: 'Export queue and batch export',
   presets: 'Your own export presets',
   beats: 'Beat detection and snapping',
@@ -136,11 +137,12 @@ function overlayWhere(o: Overlay): string {
 }
 
 /** Export settings a free user can't use. `reframes`: the export changes the edit's shape and reframes each clip for it. */
-export function proExportSettings(o: { resolution: number; fps: number; codec: string; reframes?: boolean }): ProUse[] {
+export function proExportSettings(o: { resolution: number; fps: number; codec: string; reframes?: boolean; customBitrate?: boolean }): ProUse[] {
   const out: ProUse[] = [];
   if (o.resolution > FREE_MAX_RESOLUTION) out.push({ feature: 'resolution', where: 'Export settings' });
   if (o.fps > FREE_MAX_FPS) out.push({ feature: 'frameRate', where: 'Export settings' });
   if (o.codec !== 'avc') out.push({ feature: 'codec', where: 'Export settings' });
+  if (o.customBitrate) out.push({ feature: 'bitrate', where: 'Export settings' });
   if (o.reframes) out.push({ feature: 'smartReframe', where: 'Export settings' });
   return out;
 }

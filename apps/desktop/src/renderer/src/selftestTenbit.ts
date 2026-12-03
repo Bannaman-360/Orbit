@@ -63,5 +63,20 @@ export async function tenbitExport() {
       fails.push(name);
     }
   }
+  // Your own bit rate: 4K at 300 Mbit/s through each encoder, and what each really wrote.
+  // (Apple Silicon, 2026-12-03: H.264 and HEVC stop at about 240, 10-bit HEVC wrote about 160 on this clip.)
+  for (const [codec, name] of [['avc', 'tb-300-avc.mp4'], ['hevc', 'tb-300-hevc.mp4'], ['hevc10', 'tb-300-hevc10.mp4']] as const) {
+    if (codec === 'hevc10' && !(out.encoders as { hevc10?: string }).hevc10) continue;
+    const path = await ace.selftestOut(name);
+    try {
+      await exportTimeline(tl, { path, resolution: 2160, fps: 30, codec, quality: 'high', bitrate: 300e6 }, () => {}, new AbortController().signal);
+      const mbps = ((await ace.stat(path)).size * 8) / 3 / 1e6;
+      out[name] = { mbps: +mbps.toFixed(1) };
+      if (mbps < 100) fails.push(`${name}: asked for 300 Mbit/s, wrote ${mbps.toFixed(0)}`);
+    } catch (e) {
+      out[name] = String(e);
+      fails.push(`${name}: ${String(e).slice(0, 160)}`);
+    }
+  }
   return { fails, ...out };
 }

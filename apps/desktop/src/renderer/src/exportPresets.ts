@@ -54,7 +54,7 @@ export function presetSettings(p: ExportPreset, sourceFps: number, sourceHeight:
 }
 
 /** Export settings the user saved under a name. */
-export interface UserPreset { id: string; name: string; resolution: Resolution; fps: number; codec: Codec; quality: Quality; loudness: number | null; framing?: string }
+export interface UserPreset { id: string; name: string; resolution: Resolution; fps: number; codec: Codec; quality: Quality; loudness: number | null; framing?: string; /** Your own bit rate (bits a second) instead of the quality's. */ bitrate?: number }
 const KEY = 'ace.exportPresets.v1';
 export function userPresets(): UserPreset[] {
   try {

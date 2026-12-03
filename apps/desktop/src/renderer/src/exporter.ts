@@ -65,6 +65,9 @@ export interface ExportProgress {
   fps?: number;
 }
 
+/** Highest bit rate typed in the export box (Mbit/s): the most HEVC and H.264 allow (level 6.2) is 800, and Apple's encoders stop well short of that. */
+export const MAX_CUSTOM_MBPS = 400;
+
 /** Output pixel size for a framing and resolution (the short side = resolution). */
 export function outputSize(framing: string, res: Resolution): { width: number; height: number } {
   const a = framingAspect(framing);

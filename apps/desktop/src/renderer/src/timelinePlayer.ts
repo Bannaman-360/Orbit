@@ -86,6 +86,9 @@ export class TimelinePlayer {
   private stallStart: number | null = null;
   private slots = new Map<string, Slot>();
   private lastSeekAt = 0;
+  /** When the last step back was, and the gap before it (ms; to tell a held key from taps). */
+  private lastStepAt = 0;
+  private lastStepGap = Infinity;
   /** Got here by the arrow keys (not a drag): only the exact frame is shown. */
   private stepping = false;
   /** How long a screen refresh takes (ms). */
@@ -127,6 +130,18 @@ export class TimelinePlayer {
    */
   step(frames: number, fps: number) {
     this.pause();
+    // Holding the key back (repeats come about every 33 ms) on a clip with very big pictures
+    // (4000×3000 10-bit, say): each step back is a new run from the keyframe, which takes longer than
+    // a repeat, so the picture would stand still. Then it goes like a drag back instead: the small
+    // pictures kept for that, and the exact frame once the key is let go.
+    const now = performance.now();
+    const held = frames < 0 && now - this.lastStepAt < 70 && this.lastStepGap < 70;
+    this.lastStepGap = frames < 0 ? now - this.lastStepAt : Infinity;
+    this.lastStepAt = frames < 0 ? now : 0;
+    if (held && [...this.slots.values()].some((s) => s.source.level === 1 && s.source.tracks[0]!.width * s.source.tracks[0]!.height > 9e6)) {
+      this.seek(this.time + (frames * 1e6) / fps);
+      return;
+    }
     this.lastSeekAt = 0;
     this.stepping = true;
     this.time = Math.max(0, Math.min(this.time + (frames * 1e6) / fps, Math.max(0, this.duration - 1)));

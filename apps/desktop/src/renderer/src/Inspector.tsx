@@ -557,8 +557,9 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
     'Lens details': knownLens && (
         <Section title="Lens details" badge={flat.name}>
           <p className="hint">{media!.camera.model ? `${media!.camera.model} · ` : ''}{flat.name}{flat.from === 'file' ? ' (read from the file)' : flat.from === 'table' ? ' (typical for this camera)' : ' (not known: adjust below if straight lines look bent)'}</p>
+          {!customLens && <p className="hint">The original lens keeps the picture as it was filmed, so these don’t change how it looks: they only fine-tune how panning and stabilization move it. To straighten the picture, choose Custom under Lens, then use these if straight lines still look bent.</p>}
           <Slider label="Recorded width" value={flat.hfov} min={20} max={160} step={0.5} reset={media!.lens!.hfov} units={DEG} format={deg} hint="How wide the camera's view really was. It changes how pan, lens and stabilization behave, not the picture itself." onChange={(v) => fixLens({ hfov: v })} />
-          <Slider label="Bend" locked={!!flat.gopro && 'The exact shape of this lens is stored in the file, so there is nothing to correct.'} value={clip.lensFix?.bend ?? 1} min={0} max={2} step={0.01} reset={1} units={PCT} format={pct} hint="How curved the lens is: lower if a Linear view bends outwards, higher if it bends inwards." onChange={(v) => fixLens({ bend: v })} />
+          <Slider label="Bend" locked={!!flat.gopro && 'The exact shape of this lens is stored in the file, so there is nothing to correct.'} value={clip.lensFix?.bend ?? 1} min={0} max={2} step={0.01} reset={1} units={PCT} format={pct} hint="How curved the lens is: higher if straight lines still bow outwards after straightening, lower if they bow inwards." onChange={(v) => fixLens({ bend: v })} />
           {clip.lensFix && <div className="row-buttons"><button onClick={() => p.onClip({ lensFix: undefined, look: { ...clip.look, fov: (clip.look.fov * media!.lens!.hfov) / flat.hfov } }, 'lensfix-reset')}>Back to detected</button></div>}
         </Section>
     ),

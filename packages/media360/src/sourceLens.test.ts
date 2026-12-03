@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IDENTITY, viewRotation } from './math';
-import { adjustLens, dirToPicture, flatRay, insideFov, lensFor, LINEAR, pictureToDir, planeScale, reachX, stretchX, unstretchX, viewInside, type SourceLens } from './sourceLens';
+import { adjustLens, dirToPicture, flatRay, insideFov, lensFor, LINEAR, pictureToDir, planeScale, reachX, srcThetaMax, stretchX, unstretchX, viewInside, type SourceLens } from './sourceLens';
 
 const R = Math.PI / 180;
 const wide = lensFor({ model: 'HERO12 Black', fovMode: 'W' }, 3840, 2160);
@@ -47,6 +47,21 @@ describe('source lenses', () => {
     const straight = adjustLens({ ...wide, hfov: 80 }, { bend: 0 });
     const y = [-0.6, 0, 0.6].map((x) => dirToPicture(straight, [x, 0.3, 1]).y);
     expect(Math.abs(y[0]! - y[1]!)).toBeLessThan(0.004);
+  });
+  it('bend moves smoothly over its whole range, with nothing cut off at the corners', () => {
+    for (const fovMode of ['L', 'W', 'S']) {
+      const base = lensFor({ model: 'HERO9', fovMode }, 3840, 2160);
+      let last = -Infinity;
+      for (let i = 0; i <= 40; i++) {
+        const l = adjustLens(base, { bend: i / 20 });
+        // Where a point 40° to the side lands: further out the more bent the lens is, never jumping back.
+        const x = dirToPicture(l, [Math.sin(40 * R), 0, Math.cos(40 * R)]).x;
+        expect(x, `${fovMode} bend ${i / 20}`).toBeGreaterThanOrEqual(last - 1e-9);
+        last = x;
+        const corner = Math.acos(pictureToDir(l, 1, 1)[2]);
+        expect(srcThetaMax(l), `${fovMode} bend ${i / 20}`).toBeGreaterThan(corner + 2 * R);
+      }
+    }
   });
 });
 

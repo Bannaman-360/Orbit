@@ -847,6 +847,8 @@ async function perfCheck(api: EditorApi) {
 }
 
 export async function runSelftest(api: EditorApi) {
+  // (Printed lines end up in a timed-out run's report, so it says how far it got.)
+  console.log(`[selftest] ${api.mode} started`);
   if (api.mode === 'tutshots' || api.mode?.startsWith('tut-')) {
     try { await ace.selftestDone(await tutorialShots(api)); }
     catch (e) { await ace.selftestDone({ error: String((e as Error).stack ?? e) }); }
@@ -918,6 +920,7 @@ export async function runSelftest(api: EditorApi) {
         const res: Record<string, unknown> = {};
         let tot = 0, n = 0;
         for (const [t, size, off] of starts) {
+          console.log(`[rider] ${t}s box ${size}${off ? ' off' : ''}`);
           const a = await riderCheck(media, `${name}-${t}-${size}`, size, t, off);
           const [o, m] = a.score.onRider.split('/').map(Number);
           tot += o!; n += m!;

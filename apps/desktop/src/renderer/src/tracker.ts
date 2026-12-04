@@ -103,6 +103,12 @@ export const TRACKER = {
   relockSteps: 4,
   /** After that, a subject that stops showing any movement for this long (µs) has gone: chase again (and end if nothing moves). */
   relockStill: 600_000,
+  /**
+   * While following what moves past the camera: aim at most this far below the top of the
+   * movement (degrees), so a subject taller than the view keeps its head in it (0 = the middle of
+   * the movement). The followed view at its widest (170°, 16:9) reaches about 48° above and below.
+   */
+  headRoom: 30,
   /** How much a match where nothing moves still counts (1 = motion doesn't veto at all). */
   priorFloor: 1,
   /**
@@ -184,6 +190,14 @@ const angleBetweenDirs = (a: { yaw: number; pitch: number }, b: { yaw: number; p
   return Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]))) / RAD;
 };
 const toYawPitch = (d: Vec3) => ({ yaw: Math.atan2(d[0], d[2]) / RAD, pitch: Math.asin(Math.max(-1, Math.min(1, d[1]))) / RAD });
+/** The direction a share `u` of the way from a to b along the great circle between them. */
+const slerpDir = (a: { yaw: number; pitch: number }, b: { yaw: number; pitch: number }, u: number) => {
+  const p = dirVec(a), q = dirVec(b);
+  const om = Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
+  if (om < 1e-6) return { ...a };
+  const ka = Math.sin((1 - u) * om) / Math.sin(om), kb = Math.sin(u * om) / Math.sin(om);
+  return toYawPitch([ka * p[0] + kb * q[0], ka * p[1] + kb * q[1], ka * p[2] + kb * q[2]]);
+};
 
 /** Angle in degrees between two view points (for the size of the selection box). */
 export function angleBetween(look: Look, aspect: number, a: [number, number], b: [number, number]): number {
@@ -570,9 +584,32 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       if (d <= 2 * spread + 2) { inS += v; inC++; } else { outS += v; outC++; }
     }
     if (inS / Math.max(1, inC) < 3 * Math.max(0.5, outS / Math.max(1, outC))) return null;
-    const d = directionAt(lk, 1, (cx - N / 2) / (N / 2), -(cy - N / 2) / (N / 2));
+    let d = directionAt(lk, 1, (cx - N / 2) / (N / 2), -(cy - N / 2) / (N / 2));
     // (The movement covers where it was and where it is now: take the step out of its size.)
     const smear = c.last && d ? angleBetweenDirs(c.last, d) : 0;
+    // Right by the camera the subject is taller than any view, and the middle of the movement is
+    // the legs and bike (they move most): aim no further than `headRoom` below its top instead,
+    // so the head and body stay in the picture and only the lowest part is left out.
+    if (d && TRACKER.headRoom > 0) {
+      const band = 2 * spread + 2;
+      let total = 0;
+      const rows = new Float64Array(N), rowX = new Float64Array(N);
+      for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
+        const v = m[yy * N + xx]! - thr;
+        if (v <= 0 || Math.abs(xx - cx) > band || Math.abs(yy - cy) > 2 * band) continue;
+        rows[yy] += v; rowX[yy] += v * xx; total += v;
+      }
+      // The top: where the highest 5% of the movement ends.
+      let acc = 0, ty = -1;
+      for (let yy = 0; yy < N && ty < 0; yy++) { acc += rows[yy]!; if (acc >= total * 0.05) ty = yy; }
+      if (ty >= 0 && ty < cy) {
+        let w = 0, sx = 0;
+        for (let yy = ty; yy <= Math.min(N - 1, ty + 2); yy++) { w += rows[yy]!; sx += rowX[yy]!; }
+        const top = directionAt(lk, 1, (w > 0 ? sx / w - N / 2 : cx - N / 2) / (N / 2), -(ty - N / 2) / (N / 2));
+        const span = top ? angleBetweenDirs(top, d) : 0;
+        if (top && span > TRACKER.headRoom) d = slerpDir(top, d, TRACKER.headRoom / span);
+      }
+    }
     return d && { ...d, size: Math.max(3, Math.min(150, 4 * spread * (f / N) - smear)) };
   };
 

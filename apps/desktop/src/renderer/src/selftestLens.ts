@@ -177,7 +177,7 @@ export async function lensCheck(api: EditorApi) {
   body()!.scrollIntoView({ block: 'start' });
   const btn = (t: RegExp) => [...body()!.querySelectorAll('button')].find((b) => t.test(b.textContent ?? '')) as HTMLButtonElement | undefined;
   ok('Lens match is in the Color tab', !!btn(/Match automatically/) && body()!.querySelectorAll('.slider').length === 8, body()!.querySelectorAll('.slider').length);
-  const pic = async () => { await sleep(400); await api.nextRender(); const f = document.querySelector('.frame canvas.layer') as HTMLCanvasElement; const o = new OffscreenCanvas(64, 36), x = o.getContext('2d')!; x.drawImage(await createImageBitmap(f), 0, 0, 64, 36); return x.getImageData(0, 0, 64, 36).data.slice(); };
+  const pic = async () => { await sleep(400); await Promise.race([api.nextRender(), sleep(1000)]); const f = document.querySelector('.frame canvas.layer') as HTMLCanvasElement; const o = new OffscreenCanvas(64, 36), x = o.getContext('2d')!; x.drawImage(await createImageBitmap(f), 0, 0, 64, 36); return x.getImageData(0, 0, 64, 36).data.slice(); };
   const p0 = await pic();
   await ace.capture('lens-before');
   btn(/Match automatically/)!.click();

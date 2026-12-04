@@ -403,7 +403,7 @@ export async function colorCheck(api: EditorApi) {
   let sel = document.querySelector<HTMLSelectElement>('select[aria-label="Input color"]');
   if (!sel) { [...document.querySelectorAll<HTMLElement>('[data-panel-body="color"] *')].find((e) => e.textContent === 'Input color' && !e.children.length)?.click(); await sleep(300); sel = document.querySelector('select[aria-label="Input color"]'); }
   ok('the color panel has Input color', !!sel);
-  const grab = async () => { await sleep(350); const f = document.querySelector('.frame canvas.layer') as HTMLCanvasElement; const o = new OffscreenCanvas(64, 36), x = o.getContext('2d')!; await api.nextRender(); x.drawImage(await createImageBitmap(f), 0, 0, 64, 36); return [...x.getImageData(18, 30, 1, 1).data.slice(0, 3)]; };
+  const grab = async () => { await sleep(350); const f = document.querySelector('.frame canvas.layer') as HTMLCanvasElement; const o = new OffscreenCanvas(64, 36), x = o.getContext('2d')!; await Promise.race([api.nextRender(), sleep(1000)]); x.drawImage(await createImageBitmap(f), 0, 0, 64, 36); return [...x.getImageData(18, 30, 1, 1).data.slice(0, 3)]; };
   const before = await grab();
   if (sel) {
     sel.value = 'gplog';
@@ -426,7 +426,7 @@ export async function colorCheck(api: EditorApi) {
     const s0 = api.player.stalls, p0 = api.player.time, w0 = performance.now();
     let k = 0;
     api.player.play();
-    while (performance.now() - w0 < 4000) { await api.nextRender(); k++; await sleep(0); }
+    while (performance.now() - w0 < 4000) { await Promise.race([api.nextRender(), sleep(1000)]); k++; await sleep(0); }
     api.player.pause();
     const t = performance.now() - w0, speed = (api.player.time - p0) / 1000 / t;
     ok(`plays in real time: ${n} ${o.inputColor ?? 'as recorded'}${o.look ? ' + motion blur' : ''}`, speed > 0.95, { speed: +speed.toFixed(3), stalls: api.player.stalls - s0, drawnPerS: Math.round((k * 1000) / t) });

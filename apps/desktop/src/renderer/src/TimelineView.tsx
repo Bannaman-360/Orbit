@@ -135,7 +135,7 @@ export function TimelineView(p: Props) {
     return () => { el.removeEventListener('scroll', look); ro.disconnect(); cancelAnimationFrame(raf); };
   }, []);
   useEffect(() => {
-    const ro = new ResizeObserver(() => setTrackH(videoTrack.current!.clientHeight));
+    const ro = new ResizeObserver(() => { if (videoTrack.current) setTrackH(videoTrack.current.clientHeight); });
     ro.observe(videoTrack.current!);
     return () => ro.disconnect();
   }, []);

@@ -28,12 +28,16 @@ export async function compatCheck(api: EditorApi) {
   ok('without errors', !errors.length, errors);
 
   // Drawing fails: the recovery screen shows, with its choices.
+  const before = errors.length;
   api.crashForTest!();
-  await sleep(500);
+  await sleep(1500);
   const card = document.querySelector('.recover');
   ok('a failure shows what to do, not a blank window', !!card && /Something went wrong/.test(card.textContent ?? '') && $$('.recover-actions button').length === 3, card?.textContent?.slice(0, 80));
   await ace.capture('compat-recover');
   const report = await ace.reportText('');
   ok('and it is in the problem log', /drawing failed on purpose/.test(report));
+  // Nothing keeps drawing into the window that was taken down (the preview, the timeline).
+  const after = [...errors.slice(before).filter((e) => !/drawing failed on purpose/.test(e)), ...(report.match(/^.*Cannot read properties of (null|undefined).*$/gm) ?? [])];
+  ok('and nothing else fails after it', !after.length, after.slice(0, 4));
   return { fails, ...out };
 }

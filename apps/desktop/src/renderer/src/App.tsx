@@ -362,8 +362,10 @@ export function App() {
       const pad = parseFloat(getComputedStyle(stage).paddingLeft) * 2;
       const W = stage.clientWidth - pad, H = stage.clientHeight - pad;
       const w = Math.max(2, Math.min(W, H * aspect)), h = w / aspect;
-      frameRef.current!.style.width = `${Math.floor(w)}px`;
-      frameRef.current!.style.height = `${Math.floor(h)}px`;
+      const frame = frameRef.current;
+      if (!frame) return;
+      frame.style.width = `${Math.floor(w)}px`;
+      frame.style.height = `${Math.floor(h)}px`;
       // Lower preview quality also draws fewer pixels (big saving on slow graphics).
       const full = window.devicePixelRatio || 1;
       const dpr = level === 1 ? full : level === 2 ? Math.min(full, 1) : level === 4 ? 0.75 : 0.5;
@@ -378,7 +380,8 @@ export function App() {
       for (const c of canvasEls.current) if (c) size(c, Math.max(2, Math.round(w * cap)), Math.max(2, Math.round(h * cap)));
       // Gauges and titles stay sharp at every preview quality: drawn at the screen's own pixels
       // (a lower-resolution layer stretched by the browser makes thin lines shimmer as they move).
-      const ov = overlayRef.current!;
+      const ov = overlayRef.current;
+      if (!ov) return;
       size(ov, Math.max(2, Math.round(w * full)), Math.max(2, Math.round(h * full)));
       overlayLast.current = null;
     };
@@ -397,7 +400,9 @@ export function App() {
     const inTransition = layers.some((l) => l.role === 'in');
     const look = inTransition && res.transition ? transitionLook(res.transition.kind, res.progress) : null;
     const main = layers.filter((l) => l.track === 0).length;
-    const frame = frameRef.current!;
+    // (Gone while the window is being taken down, e.g. by the error screen: nothing to place.)
+    const frame = frameRef.current;
+    if (!frame) return;
     const W = frame.clientWidth, H = frame.clientHeight;
     for (let ri = 0; ri < MAX_LAYERS; ri++) {
       const slot = slotEls.current[ri], box = boxEls.current[ri], c = canvasEls.current[ri];
@@ -1407,9 +1412,9 @@ export function App() {
     setTrackPick(false);
     setNotice(null);
     const res = lastResult.current;
-    const frame = frameRef.current!;
+    const frame = frameRef.current;
+    if (!frame || !res?.layers) return;
     const W = frame.clientWidth, H = frame.clientHeight;
-    if (!res?.layers) return;
     const target = trackTarget.current;
     const l = target ? res.layers.find((x) => x.clip.id === target) : res.layers[0];
     if (!l || !canReframe(l.media)) { if (target) setError('That clip isn’t on screen at the playhead, so its subject can’t be picked here.'); return; }
@@ -1693,13 +1698,15 @@ export function App() {
 
   // Autosave: the session (so the app reopens where you left off) and the open project's file.
   const [selftest, setSelftest] = useState(false);
+  /** The `edits` self-test checks the session autosave, so it keeps one (in its own app data). */
+  const selftestSession = useRef(false);
   const restored = useRef(false);
   useEffect(() => {
     // (Self-tests don't keep a session, but do save into an open project, to check it.)
     if (!restored.current && !selftest) return;
     const id = setTimeout(async () => {
       const text = saveText(), p = projectRef.current;
-      if (!selftest) void ace.autosaveSave(sessionText());
+      if (!selftest || selftestSession.current) void ace.autosaveSave(sessionText());
       if (!p || text === lastSaved.current || saveFailed.current) return;
       void ace.projectsSave({ path: p, text, meta: await projectMeta() }).then(
         () => { if (projectRef.current === p) lastSaved.current = text; },
@@ -1713,6 +1720,7 @@ export function App() {
   useEffect(() => {
     void ace.info().then(async (info) => {
       if (info.selftest) {
+        selftestSession.current = info.selftestMode === 'edits';
         setSelftest(true);
         const api: EditorApi = {
           importPaths,

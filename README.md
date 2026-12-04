@@ -14,6 +14,10 @@ Stack: Electron + TypeScript + React, WebCodecs decode, WebGPU rendering, pnpm m
 
 Sample footage for testing goes in `fixtures/` (see `fixtures/README.md`).
 
+## How features get built
+
+When a feature or problem comes up, first look at how established editors (GoPro Player, Insta360 Studio, DaVinci Resolve, Premiere, Final Cut) handle the same or a similar thing, and base the approach on theirs rather than inventing one from scratch.
+
 ## Running
 
 ```bash

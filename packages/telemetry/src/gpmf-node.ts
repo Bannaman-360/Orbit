@@ -57,16 +57,19 @@ export async function extractOrientation(read: Readfn, req: GpmfRequest): Promis
     // GPS9 (Max 2 and newer): lat, lon, alt, 2D speed, 3D speed, days, secs, DOP, fix.
     for (const s of dev.streams?.GPS9?.samples ?? []) {
       const v = s.value;
-      if (Array.isArray(v) && v.length >= 9) gps.push({ t: s.cts * 1000, lat: v[0]!, lon: v[1]!, alt: v[2]!, speed: v[3]!, fix: v[8]! });
+      if (Array.isArray(v) && v.length >= 9) gps.push({ t: s.cts * 1000, lat: v[0]!, lon: v[1]!, alt: v[2]!, speed: v[3]!, fix: v[8]!, dop: v[7]! });
     }
     // GPS5 (original Max, Hero 5–10): lat, lon, alt, 2D speed, 3D speed; fix is a sticky value.
     if (!dev.streams?.GPS9?.samples?.length) {
-      let fix = 3;
+      let fix = 3, dop: number | undefined;
       for (const s of dev.streams?.GPS5?.samples ?? []) {
         const f = s.sticky?.fix ?? s.sticky?.GPSF;
         if (typeof f === 'number') fix = f;
+        // GPSP: dilution of precision × 100.
+        const p = s.sticky?.precision ?? s.sticky?.GPSP;
+        if (typeof p === 'number') dop = p / 100;
         const v = s.value;
-        if (Array.isArray(v) && v.length >= 4) gps.push({ t: s.cts * 1000, lat: v[0]!, lon: v[1]!, alt: v[2]!, speed: v[3]!, fix });
+        if (Array.isArray(v) && v.length >= 4) gps.push({ t: s.cts * 1000, lat: v[0]!, lon: v[1]!, alt: v[2]!, speed: v[3]!, fix, ...(dop !== undefined ? { dop } : {}) });
       }
     }
     // Accelerometer: averaged down to ~50 Hz (enough for a G-force readout).

@@ -607,7 +607,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
         const v = m[yy * N + xx]! - thr / 2;
         if (v <= 0 || Math.abs(xx - cx) > band || Math.abs(yy - cy) > 2 * band) continue;
-        rows[yy] += v; rowX[yy] += v * xx; total += v;
+        rows[yy] = rows[yy]! + v; rowX[yy] = rowX[yy]! + v * xx; total += v;
       }
       // The top: where the highest 3% of the movement ends.
       let acc = 0, ty = -1;

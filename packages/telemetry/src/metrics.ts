@@ -12,6 +12,8 @@ export interface GpsSample {
   speed: number;
   /** 0 = no fix, 2 = 2D, 3 = 3D */
   fix: number;
+  /** Dilution of precision as the camera reports it: under 5 is good, 99.99 means no signal. */
+  dop?: number;
 }
 
 interface TimedV { t: number; v: [number, number, number] }
@@ -54,8 +56,57 @@ function smooth(v: Float64Array, radius: number): Float64Array<ArrayBuffer> {
   return out;
 }
 
+/** Without a fix, readings this precise are still a usable track (GS010144, a MAX 2 never flagged
+ *  a fix but read 5.7–7 while the rider went down a hill at 50 km/h); 99.99 is no signal at all. */
+const NO_FIX_MAX_DOP = 20;
+
+/**
+ * The GPS readings to use. Ones the camera marked as a fix, when there are any. A camera can also
+ * record a whole ride without ever marking one (GS010144: real positions and speeds, every sample
+ * fix 0); then the readings with a usable precision are taken, without the position glitches a
+ * weak signal brings (`dropPositionGlitches`).
+ */
+export function usableGps(gps: GpsSample[]): { samples: GpsSample[]; weak: boolean } {
+  const located = gps.filter((s) => !(s.lat === 0 && s.lon === 0) && Number.isFinite(s.lat) && Number.isFinite(s.lon));
+  const fixes = located.filter((s) => s.fix >= 2);
+  if (fixes.length >= 2) return { samples: fixes, weak: false };
+  const fair = located.filter((s) => s.dop !== undefined && s.dop < NO_FIX_MAX_DOP);
+  return fair.length >= 2 ? { samples: dropPositionGlitches(fair), weak: true } : { samples: fixes, weak: false };
+}
+
+/** A position may run this much faster than the speed reported beside it (m/s, and ×), plus a few
+ *  metres of wander, before it counts as a glitch. */
+const GLITCH_SLACK_MS = 5;
+const GLITCH_FACTOR = 1.5;
+const GLITCH_SLACK_M = 3;
+/** After this long (s) of positions all far from the last good one, the camera has really moved
+ *  there (a weak signal found a better one): carry on from the new place. */
+const GLITCH_SETTLE_S = 2;
+
+/**
+ * Leaves out readings whose position jumps further than the speed reported with them allows. The
+ * speed is measured by Doppler and stays right on a weak signal; the position wanders (GS010144:
+ * 20 m in 0.1 s at 1.7 km/h, then 60 m in a second while standing).
+ */
+export function dropPositionGlitches(gps: GpsSample[]): GpsSample[] {
+  if (gps.length < 2) return gps;
+  const out: GpsSample[] = [gps[0]!];
+  let firstBad = -1;
+  for (let i = 1; i < gps.length; i++) {
+    const s = gps[i]!, last = out[out.length - 1]!;
+    const dt = Math.max(0, (s.t - last.t) / 1e6);
+    const allowed = (Math.max(s.speed, last.speed) * GLITCH_FACTOR + GLITCH_SLACK_MS) * dt + GLITCH_SLACK_M;
+    if (haversine(last, s) <= allowed) { out.push(s); firstBad = -1; continue; }
+    if (firstBad < 0) firstBad = s.t;
+    if ((s.t - firstBad) / 1e6 >= GLITCH_SETTLE_S) { out.push(s); firstBad = -1; }
+  }
+  return out;
+}
+
 export class TelemetrySeries {
   readonly hasGps: boolean;
+  /** The camera never marked a GPS fix; the readings used are weaker (positions wander more). */
+  readonly weakGps: boolean;
   readonly hasAccel: boolean;
   /** Fastest smoothed speed in the file, m/s (for dial scales). */
   readonly maxSpeed: number;
@@ -78,9 +129,10 @@ export class TelemetrySeries {
   private jumpCache = new Map<string, Jump[]>();
 
   constructor(gps: GpsSample[] = [], accl: TimedV[] = []) {
-    // Only real fixes; GoPro writes 0,0 while searching for satellites.
-    const fixes = gps.filter((s) => s.fix >= 2 && !(s.lat === 0 && s.lon === 0) && Number.isFinite(s.lat));
+    // Real fixes (GoPro writes 0,0 while searching for satellites), or a weak but usable track.
+    const { samples: fixes, weak } = usableGps(gps);
     this.hasGps = fixes.length >= 2;
+    this.weakGps = this.hasGps && weak;
     if (this.hasGps) {
       const n = fixes.length;
       this.gT = Float64Array.from(fixes, (s) => s.t);

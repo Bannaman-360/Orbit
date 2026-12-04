@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barsAt, BANDS, bandEdges, column, columnsOf, fft, SPECTRUM_STEP_US, type Columns } from './spectrum';
+import { barsAt, BANDS, bandEdges, column, columnsOf, fft, levelAt, levelsOf, LEVEL_STEP_US, packSound, SOUND_SCALE, SPECTRUM_STEP_US, unpackSound, type Columns } from './spectrum';
 
 const SR = 48000;
 const tone = (hz: number, amp = 0.5, n = SR) => Float32Array.from({ length: n }, (_, i) => amp * Math.sin((2 * Math.PI * hz * i) / SR));
@@ -93,5 +93,30 @@ describe('sound spectrum', () => {
     const whole = columnsOf(left, right, SR, 0, 0, 10, 50);
     const from = 9000, part = columnsOf(left.slice(from, 60_000), right.slice(from, 60_000), SR, 0, from, 20, 40);
     expect([...part]).toEqual([...whole.slice(10 * BANDS, 30 * BANDS)]);
+  });
+});
+
+describe('sound levels and keeping them', () => {
+  it('works out loudness every 50 ms and reads it at any time', () => {
+    const sr = 48000, n = sr; // 1 s: half-scale sine, then silence
+    const l = Float32Array.from({ length: n }, (_, i) => (i < n / 2 ? 0.5 * Math.sin((2 * Math.PI * 440 * i) / sr) : 0));
+    const out = new Float32Array(Math.ceil(1e6 / LEVEL_STEP_US)).fill(NaN);
+    levelsOf([l, l], sr, 0, out.length, out);
+    expect(out.every((x) => !Number.isNaN(x))).toBe(true);
+    // RMS of a 0.5 sine ≈ −9 dB below full scale.
+    expect(out[3]).toBeCloseTo(100 + 10 * Math.log10(0.125), 0);
+    expect(out[15]).toBe(-Infinity);
+    expect(levelAt(out, 0.9e6)).toBe(SOUND_SCALE[0]);
+    expect(levelAt(new Float32Array(4).fill(NaN), 0)).toBeNaN();
+  });
+  it('packs columns and levels and reads them back', () => {
+    const steps = 7, c: Columns = { data: Uint8Array.from({ length: steps * BANDS }, (_, i) => i % 256), steps, known: new Uint8Array(steps).fill(1) };
+    const lv = Float32Array.from([60, -Infinity, 72.5]);
+    const back = unpackSound(packSound(c, lv))!;
+    expect(back.columns.steps).toBe(steps);
+    expect([...back.columns.data]).toEqual([...c.data]);
+    expect([...back.levels!]).toEqual([...lv]);
+    expect(unpackSound(packSound(c, null))!.levels).toBeNull();
+    expect(unpackSound(packSound(c, lv).slice(0, 30))).toBeNull();
   });
 });

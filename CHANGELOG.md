@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+**Fixes**
+- Sound level and sound spectrum gauges no longer make playback stutter. Their sound is now worked out ahead, in the background, as soon as the gauge is on the timeline, and kept, so playback only shows bars and levels that are already there. A clip is only worked out once: next time (even after restarting the app) it's ready straight away. Before, a newly added Sound level gauge read the whole clip's sound while it played, and playback fell behind by about a tenth.
+
 ## 0.1.0-beta.28
 
 **Export**

@@ -42,7 +42,7 @@ import { ensureProxies, forgetProxies, onProxyChange, PREVIEW_LEVELS, setPreview
 import { drawOverlays, hitOverlay, layerCss, overlayBox, placedCss, rideDataNote } from './overlayRender';
 import { alignBox, type Guides } from './alignGuides';
 import { onSoundLevels } from './soundLevels';
-import { onSpectrum, pauseSpectrum } from './soundSpectrum';
+import { onSpectrum, pauseSpectrum, prepareSoundGauges } from './soundSpectrum';
 import type { EditorApi } from './selftest';
 import { applyMasks, maskPlaces, subjectInFrame } from './masksRender';
 import { TimelinePlayer, type TickResult } from './timelinePlayer';
@@ -531,6 +531,8 @@ export function App() {
   // A Sound level gauge reads the clip's sound in the background: redraw as more of it is known.
   useEffect(() => onSoundLevels(() => { if (!player.playing) drawOverlayRef.current(true); }), []);
   useEffect(() => onSpectrum(() => { if (!player.playing) drawOverlayRef.current(true); }), []);
+  // Sound gauges' levels and spectrum are worked out ahead, in the background, not while playing.
+  useEffect(() => prepareSoundGauges(tl), [tl]);
 
   // Render loop.
   useEffect(() => {

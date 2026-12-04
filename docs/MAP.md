@@ -20,7 +20,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 - Playback: `timelinePlayer.ts`, `frameRender.ts` (one render step shared by preview, export and frame grabs), `media.ts` (per-file cache), `proxy.ts`, `reverseCache.ts`, `filmstrip.ts`.
 - Export: `exporter.ts` (610), `exportQueue.ts`, `exportPresets.ts`, `exportReframe.ts`, `exportAi.ts`, `deepExport.ts` (10-bit), `loudness.ts`. Dialog: `ExportDialog.tsx`, `QueuePanel.tsx`.
 - Overlays and gauges: `overlayRender.ts` (1100, also transitions), `gaugeDesigns.ts`, `gaugeMath.ts`, `gaugeTextures.ts`, `motionTitles.ts` (660), `textStyle.ts`, `alignGuides.ts`.
-- Sound: `audioEngine.ts`, `soundWorklet.ts`, `stretch.ts`/`wsola.ts`, `soundLevels.ts`, `soundSpectrum.ts`/`spectrum.ts`, `musicBeats.ts`.
+- Sound: `audioEngine.ts`, `soundWorklet.ts`, `stretch.ts`/`wsola.ts`, `soundLevels.ts`, `soundSpectrum.ts`/`spectrum.ts` (levels and spectrum worked out ahead in one pass, kept on disk in the data folder's `sound/`), `musicBeats.ts`.
 - Colour and lens: `color.ts`, `Grading.tsx`, `Scopes.tsx`, `gradeView.ts`, `lensMatching.ts`, `lensSeam.ts`, `masksRender.ts`.
 - Tracking and stabilizing: `tracker.ts` (650), `flowStab.ts`, `background.ts`, `interest.ts`, `smartReframe.ts`.
 - AI: `whisper.ts`/`whisperWorker.ts`/`subtitles.ts`, `smoothMotion.ts`/`enhanceWorker.ts`, `aiModels.ts`, `aiJobs.ts`, `AiDialogs.tsx`, `AiProgress.tsx`.

@@ -126,3 +126,71 @@ export function sampleBars(mediaUs: number): { bars: Float32Array; peaks: Float3
   }
   return { bars, peaks };
 }
+
+// --- Sound level (how loud), worked out from the same sound as the spectrum ---
+
+/** Spacing of the loudness values (µs). */
+export const LEVEL_STEP_US = 50_000;
+/**
+ * The camera's microphone isn't calibrated, so its level is shown as an estimate in decibels:
+ * full scale ≈ 100 dB (wind or an engine close by), a quiet room ≈ 40 dB.
+ */
+export const DB_AT_FULL_SCALE = 100;
+/** Range a dial or bar covers, dB. */
+export const SOUND_SCALE: [number, number] = [30, 110];
+
+/** RMS of a stretch of samples, as dB on the gauge's scale (−∞ for silence). */
+export function rmsDb(chans: Float32Array[], from: number, to: number): number {
+  let sum = 0, n = 0;
+  for (const c of chans) for (let i = Math.max(0, from); i < Math.min(c.length, to); i++) { sum += c[i]! * c[i]!; n++; }
+  if (!n || !sum) return -Infinity;
+  return 10 * Math.log10(sum / n) + DB_AT_FULL_SCALE;
+}
+
+/**
+ * Loudness values `first` … (up to `out`'s end) of a stretch of sound that starts at value `first`'s
+ * time: one every LEVEL_STEP_US, written into `out`, stopping where the samples (or `upTo`) end.
+ */
+export function levelsOf(chans: Float32Array[], sampleRate: number, first: number, upTo: number, out: Float32Array) {
+  const per = Math.round((LEVEL_STEP_US / 1e6) * sampleRate), len = chans[0]?.length ?? 0;
+  for (let k = 0; first + k < Math.min(out.length, upTo) && k * per < len; k++) out[first + k] = rmsDb(chans, k * per, (k + 1) * per);
+}
+
+/** Loudness (dB) at a time from values every LEVEL_STEP_US (NaN: not known; silence: bottom of the scale). */
+export function levelAt(db: Float32Array, mediaUs: number): number {
+  const x = mediaUs / LEVEL_STEP_US - 0.5, i = Math.floor(x), f = x - i;
+  const a = db[Math.max(0, Math.min(db.length - 1, i))]!, b = db[Math.max(0, Math.min(db.length - 1, i + 1))]!;
+  const lo = SOUND_SCALE[0];
+  const va = Number.isFinite(a) ? a : a === -Infinity ? lo : NaN, vb = Number.isFinite(b) ? b : b === -Infinity ? lo : NaN;
+  if (Number.isNaN(va)) return vb;
+  if (Number.isNaN(vb)) return va;
+  return Math.max(lo, va + (vb - va) * f);
+}
+
+// --- Kept on disk: a file's columns and levels, so they're worked out once ---
+
+const MAGIC = 0x53454341; // 'ACES'
+/** Bump when the columns or levels would come out differently. */
+export const SOUND_FILE_VERSION = 1;
+
+/** The bytes kept for a file: header, columns, then levels (float32). */
+export function packSound(c: Columns, levels: Float32Array | null): Uint8Array {
+  const colBytes = Math.ceil((c.steps * BANDS) / 4) * 4, nl = levels?.length ?? 0;
+  const out = new Uint8Array(20 + colBytes + nl * 4), v = new DataView(out.buffer);
+  v.setUint32(0, MAGIC, true); v.setUint32(4, SOUND_FILE_VERSION, true); v.setUint32(8, BANDS, true); v.setUint32(12, c.steps, true); v.setUint32(16, nl, true);
+  out.set(c.data.subarray(0, c.steps * BANDS), 20);
+  if (levels) new Float32Array(out.buffer, 20 + colBytes, nl).set(levels);
+  return out;
+}
+
+/** Reads packSound's bytes back (null when they're from another version or cut short). */
+export function unpackSound(b: Uint8Array): { columns: Columns; levels: Float32Array | null } | null {
+  if (b.length < 20) return null;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (v.getUint32(0, true) !== MAGIC || v.getUint32(4, true) !== SOUND_FILE_VERSION || v.getUint32(8, true) !== BANDS) return null;
+  const steps = v.getUint32(12, true), nl = v.getUint32(16, true), colBytes = Math.ceil((steps * BANDS) / 4) * 4;
+  if (b.length !== 20 + colBytes + nl * 4) return null;
+  const data = b.slice(20, 20 + steps * BANDS);
+  const levels = nl ? new Float32Array(b.slice(20 + colBytes).buffer) : null;
+  return { columns: { data, steps, known: new Uint8Array(steps).fill(1) }, levels };
+}

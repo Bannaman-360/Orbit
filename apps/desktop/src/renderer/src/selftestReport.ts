@@ -82,9 +82,10 @@ async function lostDeviceCheck(api: EditorApi, ok: (n: string, pass: boolean, in
   ok('lost device: the loss is noticed', await until(() => gpuLosses() > losses, 5000));
   // A different moment, so a picture has to be drawn on the new device.
   api.player.seek(3 * S);
-  let after = await grab();
   const t0 = performance.now();
+  let after = await grab();
   while (performance.now() - t0 < 8000 && !(after.mean > 10 && diff(before.px, after.px) < 40)) after = await grab();
+  // (From the moment the loss was noticed until the preview showed the clip again.)
   out.lostDeviceRecoverMs = Math.round(performance.now() - t0);
   /** What the problem log noted since the loss (for a failure). */
   const noted = async () => { const t = await ace.reportText('selftest adapter'); const i = t.indexOf('GPU device lost'); return i < 0 ? [] : t.slice(i).split('\n').slice(0, 12).map((l) => l.slice(0, 300)); };

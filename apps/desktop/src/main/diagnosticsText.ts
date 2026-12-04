@@ -24,16 +24,22 @@ export function logLine(level: 'error' | 'warn' | 'info', source: string, messag
   return `${at.toISOString()} ${level.toUpperCase().padEnd(5)} [${source}] ${one}\n`;
 }
 
-/** Drops a message repeated within a short time, and caps how many get written per minute. */
+/**
+ * Drops a message repeated within a short time, and caps how many get written per minute. Each
+ * `bucket` (the level) has its own cap, so a flood of notes or warnings can't push an error out.
+ */
 export function makeLimiter(perMinute = 120, repeatMs = 2000) {
   const last = new Map<string, number>();
-  let windowStart = 0, count = 0;
-  return (key: string, now = Date.now()) => {
-    if (now - windowStart > 60_000) { windowStart = now; count = 0; }
+  const counts = new Map<string, number>();
+  let windowStart = 0;
+  return (key: string, now = Date.now(), bucket = '') => {
+    if (now - windowStart > 60_000) { windowStart = now; counts.clear(); }
     const prev = last.get(key);
     if (prev !== undefined && now - prev < repeatMs) return false;
     last.set(key, now);
     if (last.size > 500) last.clear();
-    return ++count <= perMinute;
+    const n = (counts.get(bucket) ?? 0) + 1;
+    counts.set(bucket, n);
+    return n <= perMinute;
   };
 }

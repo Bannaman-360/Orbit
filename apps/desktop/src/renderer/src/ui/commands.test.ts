@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addCombo, CHORD_WAIT_MS, comboFromEvent, comboLabel, combosOf, COMMANDS, commandFor, KeyMatcher, removeCombo, sameCombo } from './commands';
+import { addCombo, CHORD_WAIT_MS, comboFromEvent, comboLabel, comboLabelOn, combosOf, COMMANDS, commandFor, KeyMatcher, removeCombo, sameCombo } from './commands';
 
 const ev = (key: string, m: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; repeat: boolean }> = {}) =>
   ({ key, code: /^[a-z]$/i.test(key) ? `Key${key.toUpperCase()}` : key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...m });
@@ -82,5 +82,15 @@ describe('shortcuts', () => {
     expect(comboLabel('K+D')).toBe('K + D');
     expect(sameCombo('Mod+K+D', 'Mod+D+K')).toBe(true);
     expect(sameCombo('K+D', 'K')).toBe(false);
+  });
+  it('names keys the way each keyboard shows them', () => {
+    expect(comboLabelOn('Mod+Shift+Z', true)).toBe('⌘⇧Z');
+    expect(comboLabelOn('Mod+Shift+Z', false)).toBe('Ctrl+Shift+Z');
+    expect(comboLabelOn('Mod+Alt+Z', false)).toBe('Ctrl+Alt+Z');
+    expect(comboLabelOn('Backspace', true)).toBe('⌫');
+    expect(comboLabelOn('Backspace', false)).toBe('Delete');
+    expect(comboLabelOn('Mod+K+D', false)).toBe('Ctrl+K + D');
+    expect(comboLabelOn('Alt+ArrowLeft', false)).toBe('Alt+←');
+    for (const c of COMMANDS) for (const k of combosOf(c.id, {})) expect(comboLabelOn(k, false), c.id).not.toMatch(/[⌘⌥⌫⇧⌃⇥↩]/);
   });
 });

@@ -35,6 +35,22 @@ const encArgs = (enc: string, kind: DeepKind) =>
     ? ['-c:v', enc, '-profile:v', enc === 'prores_ks' ? '3' : 'hq', ...(enc === 'prores_ks' ? ['-pix_fmt', 'yuv422p10le'] : []), '-vendor', 'apl0']
     : ['-c:v', enc, '-profile:v', 'main10', '-tag:v', 'hvc1', ...(enc === 'hevc_videotoolbox' ? [] : ['-pix_fmt', 'p010le'])];
 
+/** The 10-bit HEVC bit rate. Your own bit rate is held constant: hardware encoders write fewer bits than asked on simple
+ *  pictures otherwise. Each encoder has its own switch for that. */
+export function rateArgs(enc: string, bitrate: number, exact: boolean, darwin = process.platform === 'darwin' ? Number(os.release().split('.')[0]) : 0): string[] {
+  const b = String(Math.round(bitrate));
+  if (!exact) return ['-b:v', b];
+  const buf = ['-bufsize', String(Math.round(bitrate * 2))];
+  switch (enc) {
+    case 'hevc_videotoolbox': return ['-b:v', b, ...(darwin >= 22 ? ['-constant_bit_rate', '1'] : [])]; // macOS 13+
+    case 'hevc_nvenc': return ['-b:v', b, '-rc', 'cbr', ...buf];
+    case 'hevc_amf': return ['-b:v', b, '-rc', 'cbr', ...buf];
+    case 'hevc_qsv': return ['-b:v', b, '-maxrate', b, ...buf]; // Quick Sync is constant when the top rate is the rate
+    case 'hevc_vaapi': return ['-b:v', b, '-rc_mode', 'CBR', ...buf];
+    default: return ['-b:v', b];
+  }
+}
+
 let found: Promise<Partial<Record<DeepKind, string>>> | null = null;
 /** Which of the deep formats this computer can write, and with which encoder (tried once, on a tiny picture). */
 export function deepEncoders() {
@@ -63,15 +79,13 @@ export function setupEncoder(o: { canWrite: (p: string) => boolean }) {
     if (!enc) throw new Error(s.kind === 'prores' ? 'ProRes export isn’t available on this computer' : '10-bit HEVC export isn’t available on this computer (it needs a graphics chip that can encode it)');
     let wav: string | undefined;
     if (s.audio?.length) { wav = path.join(os.tmpdir(), `ace-export-${process.pid}-${next}.wav`); await writeFile(wav, s.audio); }
-    // Apple's encoder writes fewer bits than asked on simple pictures; held to the rate it fills it (macOS 13+, Darwin 22).
-    const exact = s.exact && enc === 'hevc_videotoolbox' && Number(os.release().split('.')[0]) >= 22 ? ['-constant_bit_rate', '1'] : [];
     const tags = ['-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709'];
     const args = [
       '-hide_banner', '-loglevel', 'error', '-y',
       '-f', 'rawvideo', '-pix_fmt', s.layout, '-s', `${s.width}x${s.height}`, '-r', String(s.fps), ...tags, '-i', 'pipe:0',
       ...(wav ? ['-i', wav] : []),
       '-map', '0:v', ...(wav ? ['-map', '1:a'] : []),
-      ...encArgs(enc, s.kind), ...(s.kind === 'hevc10' ? ['-b:v', String(Math.round(s.bitrate)), '-g', String(Math.round(s.fps * 2)), ...exact] : []),
+      ...encArgs(enc, s.kind), ...(s.kind === 'hevc10' ? [...rateArgs(enc, s.bitrate, !!s.exact), '-g', String(Math.round(s.fps * 2))] : []),
       ...tags,
       ...(wav ? (s.kind === 'prores' ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'aac', '-b:a', '256k']) : []),
       '-movflags', '+faststart', s.path,

@@ -1,11 +1,12 @@
 // Customizable toolbars, like the ones in macOS: any item can go in any bar, in any order, with
-// icons, labels or both. ⌘-drag moves items at any time; arrange mode lets you drag freely.
+// icons, labels or both. ⌘-drag (Ctrl-drag on Windows) moves items at any time; arrange mode lets you drag freely.
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AppMenu, type MenuItem } from '../Menu';
 import { useTip } from '../ui';
 import { closestAt, insertionAt, showMarker, startDrag } from './drag';
 import { Icon } from './Icon';
+import { modHeld } from './keys';
 import { BAR_NAMES, isArranging, isSpacer, placeItem, setArranging, setBar, setTheme, useArranging, usePrefs, type BarId } from './prefs';
 
 export interface ToolItem {
@@ -102,7 +103,7 @@ export function Bar({ id, items, className = '' }: { id: BarId; items: Record<st
     >
       {list.map((key, i) => {
         const off = i >= fit;
-        const grab = (e: React.PointerEvent, label: string) => { if (arranging || e.metaKey) { e.preventDefault(); e.stopPropagation(); dragItem(e, key, label, { bar: id, index: i }); } };
+        const grab = (e: React.PointerEvent, label: string) => { if (arranging || modHeld(e)) { e.preventDefault(); e.stopPropagation(); dragItem(e, key, label, { bar: id, index: i }); } };
         if (isSpacer(key)) return <span key={`${key}${i}`} data-slot={i} className={`bar-${key}${off ? ' off' : ''}`} onPointerDown={(e) => grab(e, SPACERS[key]!)} />;
         const it = items[key];
         if (!it) return <span key={key} data-slot={i} className="bar-missing" />;
@@ -162,7 +163,7 @@ function ToolButton({ slot, id, it, first, last, grab, inert, off }: { off: bool
         aria-label={it.label}
         onPointerDown={(e) => {
           grab(e, it.label);
-          if (!it.hold || inert || locked || e.button !== 0 || e.metaKey) return;
+          if (!it.hold || inert || locked || e.button !== 0 || modHeld(e)) return;
           const hold = it.hold;
           hold(true);
           // Letting go anywhere (or leaving the app) ends it.

@@ -69,4 +69,5 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 
 ## Other
 - Website: `site/` (`site.config.json` for name and prices; `site/README.md`). Workflows: `.github/workflows/installers.yml` (checks every push; releases), `site.yml`.
+- `scripts/ride-data.ts <file>` (run with `npx -y tsx`): a file's GPS lock, speeds per minute and jumps, without the app or coordinates. Use it first when a clip's speed or jumps look wrong.
 - Docs: `docs/ROADMAP.md` (milestones, decisions; read only for milestone work), `docs/LICENSING.md`, `docs/INSTALL.md`, `docs/BETA.md`, `CHANGELOG.md` (newest first: read the top only).

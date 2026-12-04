@@ -90,12 +90,16 @@ async function lostDeviceCheck(api: EditorApi, ok: (n: string, pass: boolean, in
   const notice = document.querySelector('.notice')?.textContent ?? '';
   ok('lost device: the rider is told', /graphics card/i.test(notice), notice.slice(0, 80));
   // Playing goes on (the decoders were made again too).
-  const p0 = api.player.time;
+  const p0 = api.player.time, stalls0 = api.player.stalls;
+  let renders = 0, counting = true;
+  void (async () => { while (counting) { await Promise.race([api.nextRender(), sleep(200)]); renders++; } })();
   api.player.play();
   await sleep(1500);
+  const playingState = api.player.debug();
   api.player.pause();
+  counting = false;
   const played = await grab();
-  ok('lost device: playback goes on', api.player.time - p0 > 1.0 * S && played.mean > 10, { movedS: +((api.player.time - p0) / S).toFixed(2), mean: +played.mean.toFixed(1) });
+  ok('lost device: playback goes on', api.player.time - p0 > 1.0 * S && played.mean > 10, { movedS: +((api.player.time - p0) / S).toFixed(2), mean: +played.mean.toFixed(1), stalls: api.player.stalls - stalls0, renders, state: playingState });
   // The film strip is made again.
   const stripped = await until(() => filmstripPending() === 0 && document.querySelectorAll('.clip-strip .strip-tile').length > 0 && [...document.querySelectorAll<HTMLElement>('.clip-strip .strip-tile')].every((t) => !!t.style.backgroundImage), 20000);
   ok('lost device: the film strip comes back', stripped, { pending: filmstripPending(), tiles: document.querySelectorAll('.clip-strip .strip-tile').length });

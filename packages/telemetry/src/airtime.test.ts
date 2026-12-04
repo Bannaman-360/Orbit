@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { airtimeStats, findJumps, findJumpsAdaptive, jumpDistance } from './airtime';
+import { airtimeStats, findJumps, findJumpsAdaptive, gpsSaysStill, jumpDistance } from './airtime';
 
 const RATE = 50; // Hz, like the averaged GoPro accelerometer
 let seed = 3;
@@ -188,6 +188,29 @@ describe('airtime on changing ground', () => {
     // Standing still with no GPS reads smooth: nothing is added there either.
     const still = Array.from({ length: 10 * RATE }, (_, i) => 1 + Math.sin(i) * 0.02);
     expect(findJumpsAdaptive(Array.from(still, (_, i) => (i / RATE) * 1e6), still)).toHaveLength(0);
+  });
+  it('a camera picked up while standing still isn’t a jump (GX010149 at 15:19)', () => {
+    // 30 s on a tripod reading a steady 1 G, then lifted: a dip and a 3.2 G knock in the last second.
+    const n = 30 * RATE, t = Array.from({ length: n }, (_, i) => (i / RATE) * 1e6);
+    const g = t.map((us) => { const s = us / 1e6; return s >= 28.6 && s < 29 ? 0.1 : s >= 29 && s < 29.1 ? 3.2 : 1 + Math.sin(s * 40) * 0.005; });
+    expect(findJumps(t, g)).toHaveLength(1);
+    const gt = Array.from({ length: 300 }, (_, i) => i * 1e5 + 50_000); // 10 Hz, ends 0.05 s before the clip
+    const at = (v: number) => ({ t: gt, speed: gt.map(() => v) });
+    expect(findJumpsAdaptive(t, g, at(0.3))).toHaveLength(0);
+    // Riding, the same reading is a jump.
+    expect(findJumpsAdaptive(t, g, at(8))).toHaveLength(1);
+    // Without GPS, or with the lock lost around it, nothing is known: it stays.
+    expect(findJumpsAdaptive(t, g)).toHaveLength(1);
+    const lost = gt.filter((x) => x < 25e6);
+    expect(findJumpsAdaptive(t, g, { t: lost, speed: lost.map(() => 0.3) })).toHaveLength(1);
+  });
+  it('GPS says still only where it covers the whole time slowly', () => {
+    const gt = [0, 1e6, 2e6, 3e6, 6e6, 7e6], slow = gt.map(() => 0.5);
+    expect(gpsSaysStill(gt, slow, 0.5e6, 2.5e6)).toBe(true);
+    expect(gpsSaysStill(gt, slow, 2.5e6, 6.5e6)).toBe(false); // 3 s without a reading
+    expect(gpsSaysStill(gt, slow, 7.5e6, 8.5e6)).toBe(true); // just past the last reading
+    expect(gpsSaysStill(gt, slow, 9.5e6, 10e6)).toBe(false); // long after it
+    expect(gpsSaysStill(gt, [0.5, 0.5, 3, 0.5, 0.5, 0.5], 0.5e6, 1.5e6)).toBe(false); // riding nearby
   });
   it('unweighting over a crest on rough ground isn’t a jump', () => {
     let r = 5;

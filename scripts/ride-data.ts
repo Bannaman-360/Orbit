@@ -16,6 +16,7 @@ const pct = (v: number[], q: number) => { const s = [...v].sort((x, y) => x - y)
 const f1 = (x: number) => (Number.isFinite(x) ? x.toFixed(1) : '-');
 const kmh = (ms: number) => f1(ms * 3.6);
 
+async function main() {
 for (const path of process.argv.slice(2)) {
   const fh = await open(path, 'r');
   const size = (await fh.stat()).size;
@@ -77,3 +78,5 @@ for (const path of process.argv.slice(2)) {
   console.log(`last 20 s G (min–max per second): ${tail.join('  ')}`);
   await fh.close();
 }
+}
+void main();

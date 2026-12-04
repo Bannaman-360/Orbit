@@ -252,6 +252,32 @@ export function ridingStretches(gt: ArrayLike<number>, speed: ArrayLike<number>)
   return out.map(([a, b]) => [a - RIDING_PAD_S * 1e6, b + RIDING_PAD_S * 1e6]);
 }
 
+/** GPS this far apart (s) leaves the time between unknown: lost lock under trees or in a tunnel. */
+const GPS_GAP_S = 2;
+
+/**
+ * Whether GPS shows the camera standing still all through [a, b] (µs): readings close to its
+ * start and end and none far apart in between, all slower than riding. A "jump" there is the
+ * camera being picked up, put down or knocked (GX010149, a camera left standing for 15 minutes,
+ * read 0.4 s in the air with a 3.2 G landing as it was picked up at 15:19). Where GPS doesn't
+ * cover the time, nothing is known and the jump stays.
+ */
+export function gpsSaysStill(gt: ArrayLike<number>, speed: ArrayLike<number>, a: number, b: number): boolean {
+  const n = Math.min(gt.length, speed.length);
+  const gap = GPS_GAP_S * 1e6;
+  let first = -1, last = -1;
+  for (let i = 0; i < n; i++) {
+    const x = gt[i]!;
+    if (x < a - gap) continue;
+    if (x > b + gap) break;
+    if (!(speed[i]! < RIDING_MS)) return false;
+    if (last >= 0 && x - gt[last]! > gap) return false;
+    if (first < 0) first = i;
+    last = i;
+  }
+  return first >= 0 && gt[first]! - a <= gap && b - gt[last]! <= gap;
+}
+
 /** Ground this rough (jitter in G, see `groundFeel`) hides jumps from the usual settings: the reading
  *  in the air is a noisy 0.2 to 0.7 and never settles below 0.4 (GS010144 at 2:08 to 2:17 reads
  *  0.25). A pump track ridden hard reads up to about 0.2 (GS010004), and its jumps are found as
@@ -282,7 +308,9 @@ export function findJumpsAdaptive(
   s: Partial<AirtimeSettings> = {},
 ): Jump[] {
   const n = Math.min(t.length, g.length);
-  const out = findJumps(t, g, s);
+  const pad = RIDING_PAD_S * 1e6;
+  // Nobody jumps from standing still: what GPS shows happening while stopped is handling.
+  const out = findJumps(t, g, s).filter((j) => !(gps && gpsSaysStill(gps.t, gps.speed, j.startUs - pad, j.endUs + pad)));
   if (n < 3) return out;
   const stretches: [number, number][] = gps && gps.t.length >= 2 ? ridingStretches(gps.t, gps.speed) : [[t[0]!, t[n - 1]!]];
   // The rider's own settings carry over: a higher threshold or a longer shortest jump moves the

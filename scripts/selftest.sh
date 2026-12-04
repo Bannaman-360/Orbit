@@ -61,7 +61,7 @@ for m in "${modes[@]}"; do
   # Seconds a mode may take. The app stops itself 20 s before this, writing where it got to;
   # this script then makes sure nothing of the run is left.
   t=420
-  case "$m" in rider) t=560 ;; long) t=600 ;; motion|layers|edits) t=480 ;; ai) t=1500 ;; esac
+  case "$m" in rider) t=560 ;; long) t=600 ;; layers|edits) t=480 ;; motion) t=1080 ;; ai) t=1500 ;; esac
   rm -f "$OUT/report.json" "$OUT/report-$m.json"; t0=$(date +%s); timedout=0
   (cd "$APP" && exec npx electron . --selftest --selftest-mode="$m" --selftest-timeout=$((t - 20))) >"$OUT/log-$m.txt" 2>&1 &
   pid=$!

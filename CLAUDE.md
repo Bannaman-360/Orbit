@@ -20,6 +20,7 @@ All scripts print a line per step and only what failed; full logs go to `selftes
 - Underlying self-test: `cd apps/desktop && npx electron . --selftest --selftest-mode=<mode>` (writes `selftest-out/report.json`). Packaged: `<App>.app/Contents/MacOS/Action Cam Editor --selftest --selftest-mode=<mode>` with `ACE_REPO_ROOT` set.
 
 ## Releasing
+0. `scripts/regress.sh --quick` on main must end with `ALL n PASS` (not the full run: the user runs that).
 1. `scripts/release-prep.sh <version>`: sets the version, turns `## Unreleased` into its heading, prints the next commands.
 2. Commit to main, then start Actions → Installers on main (`gh api -X POST repos/Bannaman-360/Orbit/actions/workflows/installers.yml/dispatches -f ref=main`): tags main, builds Windows, publishes.
 3. On the Mac: `git fetch origin --tags && git checkout v<version> && scripts/release-mac.sh` (builds, checks the app starts, uploads). Apps update once their platform's half is in the release.
@@ -38,4 +39,4 @@ Installers locally: `pnpm --filter action-cam-editor dist:mac`. Bundled ffmpeg: 
 - **Copy:** plain words a rider understands, sentence case; errors say what happened and what to do.
 - **AI models:** downloaded at first use from the `models-v1` release (`src/main/models.ts`); a new model needs a pinned SHA-256 and an upload there (no need to ask).
 - **Hardware limits:** WebCodecs on this Mac can't write 10-bit, so 10-bit and ProRes go through the bundled ffmpeg. The bundled ffmpeg is minimal: no lavfi and no H.264 encoder (HEVC via VideoToolbox only).
-- **Keep it cheap:** read `docs/MAP.md` before searching; grep and read line ranges of big files; read only the top of `CHANGELOG.md`; use the scripts above rather than raw commands; run only the self-test modes the change touches (table in MAP.md), the full regression only before a release.
+- **Keep it cheap:** read `docs/MAP.md` before searching; grep and read line ranges of big files; read only the top of `CHANGELOG.md`; use the scripts above rather than raw commands; run only the self-test modes the change touches (table in MAP.md), `regress.sh --quick` before a release. The user runs the full regression; Claude runs it only when asked.

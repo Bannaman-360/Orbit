@@ -7,6 +7,10 @@
 
 **Fixes**
 - Subject tracking on 360 clips when you come right up to the camera: riding past it at arm's length used to lose you for good. Now the tracking follows you through the pass (from tiny, to filling the view, to riding off the other way) and picks you up again as you ride away. Auto zoom opens up as far as it needs while you're close (up to the Widest zoom, which now goes up on its own for a track like this), then closes back in. It keeps the size you framed instead of zooming in tight all along, and when you ride out of sight the view holds still instead of drifting.
+- Windows: shortcuts, menus, tooltips and hints now show Ctrl, Alt and Delete instead of the Mac's ⌘, ⌥ and ⌫. Ctrl-dragging a clip or keyframe to move it freely, Ctrl-clicking jumps to pick several, and Ctrl-dragging a toolbar item now work there too.
+- Links can no longer open a web page inside the editor: they open in your browser. A video dropped outside the areas that take it is ignored instead of replacing the editor.
+- A gauge with nothing to show (a clip with no GPS, or no ride data at all) now says why in its Look section and what to do about it.
+- The problem report no longer leaves out an error when lots of notes were logged in the same minute, and nothing of the editor keeps running behind the "Something went wrong" screen.
 
 ## 0.1.0-beta.27
 

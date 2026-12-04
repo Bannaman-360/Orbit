@@ -39,7 +39,7 @@ import { AppMenu, ShortcutsDialog } from './Menu';
 import { forgetMedia, getMedia, loadMusic, mediaNow, MISSING, whyCannotOpen, wholeRecordings } from './media';
 import { withoutSecondLens } from './cameras';
 import { ensureProxies, forgetProxies, onProxyChange, PREVIEW_LEVELS, setPreviewLevel, type PreviewLevel } from './proxy';
-import { drawOverlays, hitOverlay, layerCss, overlayBox, placedCss } from './overlayRender';
+import { drawOverlays, hitOverlay, layerCss, overlayBox, placedCss, rideDataNote } from './overlayRender';
 import { alignBox, type Guides } from './alignGuides';
 import { onSoundLevels } from './soundLevels';
 import { onSpectrum } from './soundSpectrum';
@@ -52,6 +52,7 @@ import { syncAngles } from './multicamSync';
 import { fmtTime, openSection, Range, toggleAllSections } from './ui';
 import { Bar, dragItem, type ToolItem } from './ui/Bars';
 import { comboFromEvent, comboLabel, comboOf, combosOf, commandFor, COMMANDS, keyOf, KeyMatcher } from './ui/commands';
+import { DEL_KEY, modHeld } from './ui/keys';
 import { ArrangeBar, Customize, reopenPanel, type CustomizePage } from './ui/Customize';
 import { Tour, Welcome } from './Tour';
 import { ReportProblem } from './ReportProblem';
@@ -555,6 +556,9 @@ export function App() {
       }
       const loop = (now: number) => {
         if (stop) return;
+        // No preview on screen (after a drawing failure the editor is taken away a moment before this
+        // loop is told to stop): wait for the next frame.
+        if (!frameRef.current) { raf = requestAnimationFrame(loop); return; }
         const res = player.tick(now);
         if (!res) {
           // Nothing on the timeline: don't leave the last picture up.
@@ -2161,8 +2165,8 @@ export function App() {
       let x = Math.max(0, Math.min(1, d.o.x + (e.clientX - d.x) / r.width));
       let y = Math.max(0, Math.min(1, d.o.y + (e.clientY - d.y) / r.height));
       // Smart guides: lines up with the middle, the safe margins and the other items on screen
-      // (hold ⌘ to place freely, as on the timeline).
-      if (!e.metaKey && !e.ctrlKey) {
+      // (hold ⌘, or Ctrl on Windows, to place freely, as on the timeline).
+      if (!modHeld(e)) {
         const W = r.width, H = r.height;
         const frac = (b: { x: number; y: number; w: number; h: number }) => ({ x: b.x / W, y: b.y / H, w: b.w / W, h: b.h / H });
         const others = tlRef.current.overlays.filter((o) => o.id !== d.o.id && overlayState(o, player.time)).map((o) => frac(overlayBox(o, W, H)));
@@ -2538,6 +2542,7 @@ export function App() {
     onOpenCompound: openCompound,
     onCopyAttrs: () => copyAttrsOf(clip, at?.mediaUs ?? 0),
     onPasteAttrs: copiedAttrs ? () => openPaste(clip?.id) : null,
+    gaugeNote: selectedOverlay && selectedOverlay.kind !== 'text' ? rideDataNote(tl, time, selectedOverlay) : null,
     gaugeSources: tl.connected.map((c) => ({ id: c.id, label: `${trackName(tl, c.trackId)} · ${baseName(c.mediaPath)} (${fmtTime(c.startUs)})` })),
     onTransition: editTransition,
     onRemoveSelected: deleteCurrent,
@@ -2819,7 +2824,7 @@ export function App() {
                   { label: 'Make compound clip with the next clip', ...proHint(true), disabled: ctxIndex >= tl.clips.length - 1, onClick: () => compoundOf(ctxIndex, ctxIndex + 1) },
                   { label: 'Make compound clip from here to the end', ...proHint(true), disabled: ctxIndex >= tl.clips.length - 1, onClick: () => compoundOf(ctxIndex, tl.clips.length - 1) },
                   'sep',
-                  { label: 'Delete clip', hint: '⌫', onClick: () => { commit(removeClipRipple(tlRef.current, ctxClip.id)); setSel(null); } },
+                  { label: 'Delete clip', hint: DEL_KEY, onClick: () => { commit(removeClipRipple(tlRef.current, ctxClip.id)); setSel(null); } },
                 ]
               : []
           }
@@ -2845,7 +2850,7 @@ export function App() {
                 ...LAYOUT_TEMPLATES.filter((l) => l.id.startsWith('pip')).map((l) => ({ label: l.label, onClick: () => commit(updateClip(tlRef.current, ctxLayer.id, { look: { ...ctxLayer.look, xf: cellTransform(l.cells[1]!, l.fill, xfOf(ctxLayer.look)) }, keyframes: ctxLayer.keyframes.map((k) => ({ ...k, look: { ...k.look, xf: cellTransform(l.cells[1]!, l.fill, xfOf(k.look)) } })) })) })),
                 { label: 'Full frame', onClick: () => commit(updateClip(tlRef.current, ctxLayer.id, { look: { ...ctxLayer.look, xf: undefined }, keyframes: ctxLayer.keyframes.map((k) => ({ ...k, look: { ...k.look, xf: undefined } })) })) },
                 'sep',
-                { label: 'Delete clip', hint: '⌫', onClick: () => { commit(trimEmptyTracks(removeConnected(tlRef.current, ctxLayer.id))); setSel(null); } },
+                { label: 'Delete clip', hint: DEL_KEY, onClick: () => { commit(trimEmptyTracks(removeConnected(tlRef.current, ctxLayer.id))); setSel(null); } },
               ]
             : []
         }
@@ -2861,7 +2866,7 @@ export function App() {
           if (!kfMenu || !c || !k) return [];
           const ease = (e: Easing) => () => commit(updateClip(tlRef.current, c.id, { keyframes: setEasing(c.keyframes, k.id, e) }));
           return [
-            { label: 'Delete keyframe', icon: 'trash', hint: '⌫', onClick: () => deleteKeyframeById(c.id, k.id) },
+            { label: 'Delete keyframe', icon: 'trash', hint: DEL_KEY, onClick: () => deleteKeyframeById(c.id, k.id) },
             ...(isSmartKey(c, k) ? [{ label: `Remove smart reframe (${smartKeyCount(c)} keyframes)`, onClick: () => removeSmartReframe([c.id]) }] : []),
             'sep',
             ...CURVES.map(([id, label]) => ({ label, checked: k.easing === id, onClick: ease(id) })),
@@ -2875,7 +2880,7 @@ export function App() {
         at={jumpMenu ?? undefined}
         title={jumpSel.length > 1 ? `${jumpSel.length} jumps` : 'Jump'}
         onClose={() => setJumpMenu(null)}
-        items={[{ label: jumpSel.length > 1 ? `Remove ${jumpSel.length} jumps` : 'Remove jump', icon: 'trash', hint: '⌫', onClick: () => removeJumps(jumpSel) }]}
+        items={[{ label: jumpSel.length > 1 ? `Remove ${jumpSel.length} jumps` : 'Remove jump', icon: 'trash', hint: DEL_KEY, onClick: () => removeJumps(jumpSel) }]}
       />
       <AppMenu
         open={!!speedMenu}
@@ -2887,7 +2892,7 @@ export function App() {
           if (!speedMenu || !c?.speedKeys || !k) return [];
           const keys = c.speedKeys, set = (patch: Parameters<typeof setClipSpeed>[2]) => () => changeSpeed(c.id, patch, 'speedmenu');
           return [
-            { label: 'Delete point', icon: 'trash', hint: '⌫', onClick: () => deleteSpeedPoint(c.id, k.id) },
+            { label: 'Delete point', icon: 'trash', hint: DEL_KEY, onClick: () => deleteSpeedPoint(c.id, k.id) },
             { label: 'Normal speed here', onClick: set({ speedKeys: keys.map((x) => (x.id === k.id ? { ...x, speed: 1 } : x)) }) },
             'sep',
             { label: 'Ease to the next point', checked: (k.ease ?? 'smooth') === 'smooth', onClick: set({ speedKeys: setSpeedEase(keys, k.id, 'smooth') }) },

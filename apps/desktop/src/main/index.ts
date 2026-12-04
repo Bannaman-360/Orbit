@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync } from 'node:fs';
 import { copyFile, constants as fsFlags, open, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { chaptersOf } from '@ace/engine/src/chapters';
 import { instaPartner } from '@ace/engine/src/insta360';
 import { extractOrientation, type GpmfRequest } from '@ace/telemetry/node';
@@ -13,6 +14,7 @@ import { AUDIO_EXT, findImportable, hasExt, matchMissing, VIDEO_EXT, type Wanted
 import { setupProjects } from './projects';
 import { setupUpdater } from './updater';
 import { setupLicence } from './licence';
+import { guardNavigation } from './navigation';
 import { cancelModel, downloadModel, modelStates, readModelFile, removeModel, removeRetiredModels } from './models';
 
 const SELFTEST = process.argv.includes('--selftest');
@@ -607,8 +609,11 @@ function createWindow() {
     if (e.level === 'error') log('error', 'window', e.message);
   });
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
-  else void win.loadFile(path.join(__dirname, '../renderer/index.html'));
+  else void win.loadFile(RENDERER_HTML);
 }
+const RENDERER_HTML = path.join(__dirname, '../renderer/index.html');
+// Web links open in the browser; nothing else may replace the editor's page.
+guardNavigation(() => process.env.ELECTRON_RENDERER_URL || pathToFileURL(RENDERER_HTML).href, (m) => log('warn', 'window', m));
 
 // --- Files opened from Finder / Explorer (double-click, Open With, dropped on the Dock icon) ---
 const opened: string[] = [];

@@ -1,10 +1,10 @@
 // The export queue panel (pause, resume, cancel, reorder), and batch export: several Media
 // videos, each exported on its own with one preset into one folder.
 
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { addClip, emptyTimeline, newClip } from '@ace/project';
 import { ace, baseName } from './api';
-import { EXPORT_PRESETS, presetSettings, userPresets } from './exportPresets';
+import { batchChoices, batchOptions, userPresets, type DeepEncoders } from './exportPresets';
 import { hasPro, refreshLicence } from './Pro';
 import { cancelJob, clearJobs, enqueue, moveJob, onQueue, pauseJob, queueJobs, resumeJob, type ExportJob } from './exportQueue';
 import { getMedia } from './media';
@@ -61,7 +61,9 @@ export function QueuePanel({ onClose }: { onClose: () => void }) {
 /** Choose videos from Media, a preset and a folder; each video becomes its own export in the queue. */
 export function BatchDialog({ items, onClose, onQueued }: { items: { path: string; name?: string; rating?: number; flag?: string }[]; onClose: () => void; onQueued: (n: number) => void }) {
   const [picked, setPicked] = useState<Set<string>>(() => new Set(items.filter((i) => i.flag !== 'reject').map((i) => i.path)));
-  const presets = [...EXPORT_PRESETS.filter((p) => p.codec !== 'prores').map((p) => ({ id: p.id, name: p.name })), ...userPresets().filter((u) => u.codec !== 'prores' && u.codec !== 'hevc10').map((u) => ({ id: u.id, name: u.name }))];
+  const [deep, setDeep] = useState<DeepEncoders | null>(null);
+  useEffect(() => { void ace.encoderAvailable().then(setDeep, () => {}); }, []);
+  const { offered: presets, missing } = batchChoices(userPresets(), deep ?? {});
   const [presetId, setPresetId] = useState(presets[0]?.id ?? 'youtube');
   const [folder, setFolder] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,13 +78,9 @@ export function BatchDialog({ items, onClose, onQueued }: { items: { path: strin
       for (const it of items.filter((i) => picked.has(i.path))) {
         const m = await getMedia(it.path);
         const tl = { ...addClip(emptyTimeline(), newClip(m.path, m.durationUs, m.is360), 0), framing: m.is360 ? '16:9' : (m.width >= m.height ? '16:9' : '9:16') };
-        const built = EXPORT_PRESETS.find((p) => p.id === presetId);
-        const mine = userPresets().find((u) => u.id === presetId);
-        const s = built ? presetSettings(built, Math.round(m.fps), Math.min(m.width, m.height), tl.framing) : null;
-        const opts = s
-          ? { resolution: s.resolution, fps: s.fps, codec: s.codec, quality: 'high' as const, loudness: s.loudness, ...(s.framing !== tl.framing ? { framing: s.framing } : {}), ...(s.bitrate ? { bitrate: s.bitrate } : {}) }
-          : { resolution: mine!.resolution, fps: mine!.fps, codec: mine!.codec, quality: mine!.quality, loudness: mine!.loudness, ...(mine!.framing && mine!.framing !== tl.framing ? { framing: mine!.framing } : {}) };
-        const path = await ace.pathInFolder(folder, it.name ?? baseName(it.path), 'mp4');
+        const opts = batchOptions(presetId, userPresets(), m, tl.framing);
+        if (!opts) throw new Error('Those settings are gone. Pick them again.');
+        const path = await ace.pathInFolder(folder, it.name ?? baseName(it.path), opts.codec === 'prores' ? 'mov' : 'mp4');
         enqueue(path.split(/[\\/]/).pop()!, tl, { path, ...opts });
         n++;
       }
@@ -122,6 +120,7 @@ export function BatchDialog({ items, onClose, onQueued }: { items: { path: strin
             <button onClick={() => void ace.exportFolderDialog().then((f) => f && setFolder(f))}>{folder ? baseName(folder) : 'Choose…'}</button>
           </label>
         </div>
+        {deep && !!missing.length && <p className="hint">Not listed: {missing.map((p) => p.name).join(', ')}. {missing.some((p) => p.codec === 'hevc10') && missing.some((p) => p.codec === 'prores') ? 'This computer can’t write 10-bit HEVC or ProRes.' : `This computer can’t write ${missing[0]!.codec === 'prores' ? 'ProRes' : '10-bit HEVC'}.`}</p>}
         {error && <p className="error">{error}</p>}
         <div className="modal-actions">
           <button onClick={onClose}>Cancel</button>

@@ -6,6 +6,7 @@ import { overlayRoot } from './ui/drag';
 import { Icon } from './ui/Icon';
 import { COMMANDS, comboLabel, combosOf } from './ui/commands';
 import { usePrefs } from './ui/prefs';
+import { DEL_KEY, MOD_KEY } from './ui/keys';
 
 
 export interface MenuItem {
@@ -94,12 +95,12 @@ const FIXED: [string, [string, string][]][] = [
     ['Scroll on the preview', 'Zoom (field of view)'],
     ['Double-click the preview', 'Full screen on / off'],
     ['Right-click a clip', 'Clip menu: split, delete left/right, detach audio…'],
-    ['⌘ scroll on the timeline', 'Zoom the timeline'],
-    ['Click a keyframe ◆', 'Go to it; ⌫ deletes it, drag moves it, right-click for more'],
+    [`${MOD_KEY} scroll on the timeline`, 'Zoom the timeline'],
+    ['Click a keyframe ◆', `Go to it; ${DEL_KEY} deletes it, drag moves it, right-click for more`],
     ['Click a value', 'Type an exact number'],
     ['Double-click a slider', 'Reset to default'],
     ['Drag a tab or section', 'Move it'],
-    ['⌘-drag a toolbar item', 'Move it'],
+    [`${MOD_KEY}-drag a toolbar item`, 'Move it'],
   ]],
 ];
 

@@ -22,6 +22,7 @@ import { prepareSoundLevels } from './soundLevels';
 import { prepareSpectrum } from './soundSpectrum';
 import type { LayerFrame } from './timelinePlayer';
 import { YuvReader, type YuvLayout } from './deepExport';
+import { maxCustomMbps } from './exportPresets';
 import { applyMasks } from './masksRender';
 import { reframeForExport } from './exportReframe';
 
@@ -67,8 +68,6 @@ export interface ExportProgress {
   fps?: number;
 }
 
-/** Highest bit rate typed in the export box (Mbit/s): the most HEVC and H.264 allow (level 6.2) is 800, and Apple's encoders stop well short of that. */
-export const MAX_CUSTOM_MBPS = 400;
 
 /** Output pixel size for a framing and resolution (the short side = resolution). */
 export function outputSize(framing: string, res: Resolution): { width: number; height: number } {
@@ -365,7 +364,8 @@ async function exportWith(tl: Timeline, opts: ExportOptions, comp: Compositor, o
     write: (chunk) => ace.writeAt(opts.path, chunk.position, chunk.data),
   });
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: new StreamTarget(writable) });
-  const bitrate = opts.bitrate ?? (opts.quality === 'max' ? QUALITY_VERY_HIGH : opts.quality === 'high' ? QUALITY_HIGH : QUALITY_MEDIUM);
+  // (Your own bit rate, also from saved settings or a batch, is held to what the encoder takes.)
+  const bitrate = opts.bitrate ? Math.min(opts.bitrate, maxCustomMbps(codec) * 1e6) : (opts.quality === 'max' ? QUALITY_VERY_HIGH : opts.quality === 'high' ? QUALITY_HIGH : QUALITY_MEDIUM);
   // (Fed with the pictures' values and their label, so players that ignore colour labels show them right too.)
   const video = new VideoSampleSource({ codec, bitrate, keyFrameInterval: 2, ...(opts.exactBitrate ? { bitrateMode: 'constant' as const } : {}) });
   const inFlight: (() => Promise<VideoSample>)[] = [];
@@ -407,7 +407,7 @@ async function exportWith(tl: Timeline, opts: ExportOptions, comp: Compositor, o
 async function exportDeep(tl: Timeline, opts: ExportOptions, kind: 'hevc10' | 'prores', layout: YuvLayout, comp: Compositor, mix: AudioBuffer | null, width: number, height: number, total: number, onProgress: (p: ExportProgress) => void, signal: AbortSignal) {
   // About as many bits per picture element as the 8-bit HEVC export, a little more for 10 bits.
   const bpp = opts.quality === 'max' ? 0.2 : opts.quality === 'high' ? 0.13 : 0.08;
-  const id = await ace.encoderStart({ path: opts.path, width, height, fps: opts.fps, kind, layout, bitrate: opts.bitrate ?? width * height * opts.fps * bpp, exact: !!opts.exactBitrate, audio: mix ? wavOf(mix) : undefined });
+  const id = await ace.encoderStart({ path: opts.path, width, height, fps: opts.fps, kind, layout, bitrate: opts.bitrate ? Math.min(opts.bitrate, maxCustomMbps(kind) * 1e6) : width * height * opts.fps * bpp, exact: !!opts.exactBitrate, audio: mix ? wavOf(mix) : undefined });
   const inFlight: Promise<Uint8Array>[] = [];
   const handOver = async () => { const px = await inFlight.shift()!; await ace.encoderFrame(id, px); };
   try {

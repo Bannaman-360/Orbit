@@ -1,13 +1,20 @@
-// Sound spectrum gauges: each file's sound (a clip's own, or music) read once in the background,
-// a block at a time, and kept as columns of band levels every 25 ms. Gauges then read them at any
-// time without waiting, so preview, scrubbing and export draw the same.
+// Sound spectrum and sound level gauges: each file's sound (a clip's own, or music) read once, a
+// block at a time, and kept as columns of band levels every 25 ms (and, for a clip, its loudness
+// every 50 ms). It's worked out ahead: in the background as soon as such a gauge is on the timeline
+// (prepareSoundGauges), and kept on disk, so a file is only ever read once. Gauges then look the
+// values up at any time without waiting, so preview, scrubbing and export draw the same.
 
 import { mediaAt, type Overlay, type Timeline } from '@ace/project';
+import { ace } from './api';
 import { clipSound, getMedia, getMusic, type Sound } from './media';
-import { BANDS, columnsOf, FFT_N, SPECTRUM_STEP_US, type Columns } from './spectrum';
+import { BANDS, columnsOf, FFT_N, LEVEL_STEP_US, levelsOf, packSound, SOUND_FILE_VERSION, SPECTRUM_STEP_US, unpackSound, type Columns } from './spectrum';
 import { gaugeSource } from './overlayRender';
 
 const kept = new Map<string, Columns>();
+/** A clip's loudness (dB every LEVEL_STEP_US, NaN where not read yet), by its path. */
+const levels = new Map<string, Float32Array>();
+/** Sources read in full. */
+const complete = new Set<string>();
 const loading = new Map<string, Promise<Columns | null>>();
 const listeners = new Set<() => void>();
 /** Called when more columns are ready (to redraw a paused preview). */
@@ -79,6 +86,25 @@ export function pauseSpectrum(p: boolean) {
 
 const keyOf = (path: string, music: boolean) => `${music ? 'm' : 'c'}|${path}`;
 
+/** For checks: whether a file's sound is kept on disk (off: always read it), and how often it was. */
+export const soundFiles: { use: boolean; loaded: number; saved: number; missed: number; error?: string } = { use: true, loaded: 0, saved: 0, missed: 0 };
+const fileTag = (music: boolean) => `${music ? 'm' : 'c'}${SOUND_FILE_VERSION}`;
+
+async function loadKept(path: string, music: boolean) {
+  if (!soundFiles.use) return null;
+  try {
+    const f = await ace.soundPath(path, fileTag(music));
+    if (!f.exists) return null;
+    const got = unpackSound(await ace.readAll(f.path));
+    if (got) soundFiles.loaded++;
+    return got;
+  } catch { return null; }
+}
+async function saveKept(path: string, music: boolean, c: Columns, l: Float32Array | null) {
+  if (!soundFiles.use) return;
+  try { const f = await ace.soundPath(path, fileTag(music)); await ace.writeFile(f.path, packSound(c, l)); soundFiles.saved++; } catch (e) { soundFiles.error = String(e); /* worked out again next time */ }
+}
+
 /**
  * Starts reading a file's spectrum (once), from about `nearUs` (the playhead) on and then the rest;
  * resolves when all of it is known (null: no sound). `urgent` (export) reads it all straight away,
@@ -93,11 +119,22 @@ export function loadSpectrum(path: string, music: boolean, nearUs = 0, urgent = 
     const j: Job = { want: nearUs, urgent, wake: null };
     jobs.set(key, j);
     p = (async () => {
+      const onDisk = await loadKept(path, music);
+      if (onDisk) {
+        kept.set(key, onDisk.columns);
+        if (!music && onDisk.levels) levels.set(path, onDisk.levels);
+        complete.add(key);
+        listeners.forEach((f) => f());
+        return onDisk.columns;
+      }
       const sound = await soundOf(path, music);
       if (!sound) return null;
       const steps = Math.ceil((sound.seconds * 1e6) / SPECTRUM_STEP_US);
       const c: Columns = { data: new Uint8Array(steps * BANDS), steps, known: new Uint8Array(steps) };
       kept.set(key, c);
+      const lv = music ? null : new Float32Array(Math.ceil((sound.seconds * 1e6) / LEVEL_STEP_US)).fill(NaN);
+      if (lv) levels.set(path, lv);
+      let missed = false;
       const blocked = Number.isFinite(sound.blockS);
       const blocks = blocked ? Math.ceil(sound.seconds / sound.blockS) : 1;
       const done = new Uint8Array(blocks);
@@ -117,10 +154,12 @@ export function loadSpectrum(path: string, music: boolean, nearUs = 0, urgent = 
         if (playing) spectrumStats.whilePlaying++;
         // (While playing, the block is kept: playback wants the same one.)
         const buf = await (fetchIt || !sound.peek ? sound.fetch(i) : sound.peek(i));
-        if (!buf) continue;
+        if (!buf) { missed = true; continue; }
         const sr = buf.sampleRate, start = blocked ? i * sound.blockS : 0;
         const l = buf.getChannelData(0), r = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
         const end = blocked ? Math.min(sound.seconds, start + sound.blockS) : sound.seconds;
+        // Loudness first (quick): the level gauge shows straight away.
+        if (lv) levelsOf(r ? [l, r] : [l], sr, Math.round((start * 1e6) / LEVEL_STEP_US), Math.ceil((end * 1e6) / LEVEL_STEP_US), lv);
         const s0 = Math.ceil((start * 1e6) / SPECTRUM_STEP_US), s1 = Math.min(steps, Math.ceil((end * 1e6) / SPECTRUM_STEP_US));
         const chunks = Math.ceil((s1 - s0) / CHUNK);
         const near = Math.round(j.want / SPECTRUM_STEP_US);
@@ -136,6 +175,10 @@ export function loadSpectrum(path: string, music: boolean, nearUs = 0, urgent = 
           listeners.forEach((f) => f());
         }
       }
+      complete.add(key);
+      // (Saved before it counts as read, so reading it again finds it on disk.)
+      if (!missed) await saveKept(path, music, c, lv);
+      else soundFiles.missed++;
       return c;
     })().catch(() => null).finally(() => { jobs.delete(key); });
     loading.set(key, p);
@@ -156,19 +199,55 @@ export function spectrumSource(tl: Timeline, T: number, o: Pick<Overlay, 'listen
   return music() ?? clip();
 }
 
-/** The columns of a source, when (some of) it is read; starts reading it the first time, from `nearUs`. */
-export function spectrumColumns(path: string, music: boolean, nearUs = 0): Columns | null {
-  const key = keyOf(path, music), c = kept.get(key), job = jobs.get(key);
+/** Tells a source's reader where its gauge is looking (it reads from there on); starts it the first time. */
+export function wantSound(path: string, music: boolean, nearUs: number) {
+  const key = keyOf(path, music), job = jobs.get(key);
   if (job) { job.want = nearUs; job.wake?.(); }
-  if (!c) void loadSpectrum(path, music, nearUs);
-  return c ?? null;
+  else if (!complete.has(key) && !loading.has(key)) void loadSpectrum(path, music, nearUs);
 }
 
-/** Reads every source a timeline's spectrum gauges might show (for export). */
+/** The columns of a source, when (some of) it is read; starts reading it the first time, from `nearUs`. */
+export function spectrumColumns(path: string, music: boolean, nearUs = 0): Columns | null {
+  wantSound(path, music, nearUs);
+  return kept.get(keyOf(path, music)) ?? null;
+}
+
+/** A clip's loudness values, when (some of) its sound is read. */
+export const keptLevels = (path: string): Float32Array | null => levels.get(path) ?? null;
+/** For checks: how much of a clip's loudness is known. */
+export function levelsInfo(path: string): { values: number; known: number; done: boolean } | null {
+  const l = levels.get(path);
+  return l ? { values: l.length, known: l.filter((x) => !Number.isNaN(x)).length, done: complete.has(keyOf(path, false)) } : null;
+}
+/** For checks: forgets what was read of a source (not what's on disk). */
+export function forgetSound(path: string, music: boolean) {
+  const key = keyOf(path, music);
+  kept.delete(key); loading.delete(key); complete.delete(key);
+  if (!music) levels.delete(path);
+}
+
+/** The sources (file, music or not) a timeline's sound gauges listen to. */
+function gaugeSources(tl: Timeline): [string, boolean][] {
+  const spectrum = tl.overlays.some((o) => o.kind === 'spectrum'), level = tl.overlays.some((o) => o.kind === 'sound');
+  if (!spectrum && !level) return [];
+  const out = new Map<string, [string, boolean]>();
+  for (const c of [...tl.clips, ...tl.connected]) out.set(keyOf(c.mediaPath, false), [c.mediaPath, false]);
+  if (spectrum) for (const a of tl.audio) if (!a.linkedClipId) out.set(keyOf(a.path, true), [a.path, true]);
+  return [...out.values()];
+}
+
+/**
+ * Starts working out, in the background, everything a timeline's sound gauges will show, so it's
+ * ready before playback (while playing, only the sound at the playhead is read; the rest waits).
+ */
+export function prepareSoundGauges(tl: Timeline) {
+  for (const [path, music] of gaugeSources(tl)) {
+    const key = keyOf(path, music);
+    if (!complete.has(key) && !loading.has(key)) void loadSpectrum(path, music, 0);
+  }
+}
+
+/** Reads every source a timeline's sound gauges might show, straight away (for export). */
 export async function prepareSpectrum(tl: Timeline): Promise<void> {
-  if (!tl.overlays.some((o) => o.kind === 'spectrum')) return;
-  const reads: Promise<unknown>[] = [];
-  for (const c of [...tl.clips, ...tl.connected]) reads.push(loadSpectrum(c.mediaPath, false, 0, true));
-  for (const a of tl.audio) if (!a.linkedClipId) reads.push(loadSpectrum(a.path, true, 0, true));
-  await Promise.all(reads);
+  await Promise.all(gaugeSources(tl).map(([path, music]) => loadSpectrum(path, music, 0, true)));
 }

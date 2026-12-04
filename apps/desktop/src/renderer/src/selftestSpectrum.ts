@@ -9,7 +9,8 @@ import { grabFrame } from './exporter';
 import { getMedia, getMusic, soundStats } from './media';
 import { drawGaugePreview, drawOverlays, overlayBox } from './overlayRender';
 import type { EditorApi } from './selftest';
-import { loadSpectrum, spectrumColumns, spectrumSource, spectrumStats } from './soundSpectrum';
+import { loadSoundLevels, soundLevelsInfo } from './soundLevels';
+import { forgetSound, loadSpectrum, soundFiles, spectrumColumns, spectrumSource, spectrumStats } from './soundSpectrum';
 import { BANDS, bandEdges, barsAt, SPECTRUM_STEP_US } from './spectrum';
 import type { LayerFrame } from './timelinePlayer';
 import { sleep } from './sleep';
@@ -149,6 +150,11 @@ export async function spectrumPlay(api: EditorApi): Promise<{ fails: string[] } 
   out.ride = `${ride.split(/[\\/]/).pop()} ${Math.round(m.durationUs / S)} s, sound: ${m.info.audioTracks[0]?.codec} ${m.info.audioTracks[0]?.channels} ch`;
   const base: Timeline = addClip(emptyTimeline(), newClip(ride, m.durationUs, m.is360));
   const withSp: Timeline = { ...base, overlays: [{ ...newGaugeOverlay('spectrum', 0, m.durationUs), id: 'sp' }] };
+  const withLevel: Timeline = { ...base, overlays: [{ ...newGaugeOverlay('sound', 0, m.durationUs), id: 'lv' }] };
+  const withBoth: Timeline = { ...base, overlays: [...withSp.overlays, { ...withLevel.overlays[0]!, y: 0.2 }] };
+  // (Nothing from disk while measuring: each gauge's sound is read as if for the first time.)
+  soundFiles.use = false;
+  forgetSound(ride, false);
 
   const play = async (name: string, tl: Timeline, atS: number) => {
     api.setTimeline(tl);
@@ -180,16 +186,41 @@ export async function spectrumPlay(api: EditorApi): Promise<{ fails: string[] } 
     };
   };
   await play('without a spectrum', base, 120);
-  // The gauge's sound hasn't been read yet: it is read while this plays.
+  // A gauge just added (its sound is worked out in the background before playing, as far as it gets).
+  await play('sound level, first play', withLevel, 160);
+  const tl0 = performance.now();
+  await loadSoundLevels(ride);
+  out['rest of the sound levels read in (ms)'] = Math.round(performance.now() - tl0);
+  out['sound levels known'] = soundLevelsInfo(ride);
+  forgetSound(ride, false);
   await play('spectrum, first play', withSp, 200);
   const t0 = performance.now();
   const cols = await loadSpectrum(ride, false);
   out['rest of the sound read in (ms)'] = Math.round(performance.now() - t0);
-  await play('spectrum, sound read', withSp, 300);
+  // Both gauges, their sound worked out ahead by the editor itself (not by this check).
+  forgetSound(ride, false);
+  api.setTimeline(withBoth);
+  const ahead0 = performance.now();
+  while (!soundLevelsInfo(ride)?.done && performance.now() - ahead0 < 30_000) await sleep(100);
+  out['worked out ahead in (ms)'] = Math.round(performance.now() - ahead0);
+  ok('the editor works out a gauge’s sound before it is played', !!soundLevelsInfo(ride)?.done, soundLevelsInfo(ride));
+  await play('spectrum, sound read', withBoth, 300);
   await play('without a spectrum again', base, 360);
+  // Kept on disk: the second time, a ride's sound is read back, not worked out again.
+  soundFiles.use = true;
+  forgetSound(ride, false);
+  const kept0 = soundFiles.saved + soundFiles.loaded;
+  await loadSpectrum(ride, false);
+  const saved = soundFiles.saved + soundFiles.loaded - kept0;
+  forgetSound(ride, false);
+  const l0 = soundFiles.loaded, k0 = performance.now();
+  const again = await loadSpectrum(ride, false);
+  const back = soundLevelsInfo(ride);
+  out['read back from disk in (ms)'] = Math.round(performance.now() - k0);
+  ok('a ride’s spectrum and levels are kept on disk and read back the same', saved > 0 && soundFiles.loaded === l0 + 1 && !!again && !!cols && again.steps === cols.steps && again.data.every((v, i) => v === cols.data[i]) && !!back?.done && back.known === back.values, { saved, loaded: soundFiles.loaded - l0, missed: soundFiles.missed, error: soundFiles.error, levels: back });
   type Run = { speed: number; slowFrames: number };
   const plain = out['without a spectrum'] as Run, plain2 = out['without a spectrum again'] as Run;
-  for (const name of ['spectrum, first play', 'spectrum, sound read']) {
+  for (const name of ['sound level, first play', 'spectrum, first play', 'spectrum, sound read']) {
     const r = out[name] as Run;
     ok(`${name}: plays in real time, as smoothly as without one`, r.speed > 0.95 && r.slowFrames <= Math.max(plain.slowFrames, plain2.slowFrames) + 12, { speed: r.speed, slowFrames: r.slowFrames, without: [plain.slowFrames, plain2.slowFrames] });
   }

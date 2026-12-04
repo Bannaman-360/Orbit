@@ -352,19 +352,23 @@ const importer = setupImporter({
 // data folder, named from the source file's path, size and modification time (so an edited
 // source gets a fresh proxy).
 const proxyDir = () => path.join(app.getPath('userData'), 'proxies');
-/** Where a file's motion worked out from its picture is kept (see flowStab.ts). */
-ipcMain.handle('motion:path', async (_e, src: string) => {
+/** Where something worked out once from a file is kept, in the data folder's `kind` folder. */
+async function workedOutPath(src: string, kind: string, ext: string, tag = '') {
   if (!canRead(src)) throw new Error('File access denied');
   const st = await stat(src);
-  const key = createHash('sha1').update(`${path.resolve(src)}|${st.size}|${st.mtimeMs}|motion`).digest('hex').slice(0, 20);
-  const dir = path.join(app.getPath('userData'), 'motion');
+  const key = createHash('sha1').update(`${path.resolve(src)}|${st.size}|${st.mtimeMs}|${kind}${tag}`).digest('hex').slice(0, 20);
+  const dir = path.join(app.getPath('userData'), kind);
   await mkdir(dir, { recursive: true });
-  const file = path.join(dir, `${key}.json`);
+  const file = path.join(dir, `${key}.${ext}`);
   const exists = await stat(file).then(() => true, () => false);
   readable.add(file);
   writable.add(file);
   return { path: file, exists };
-});
+}
+/** Where a file's motion worked out from its picture is kept (see flowStab.ts). */
+ipcMain.handle('motion:path', (_e, src: string) => workedOutPath(src, 'motion', 'json'));
+/** Where a file's sound levels and spectrum are kept (see soundSpectrum.ts). */
+ipcMain.handle('sound:path', (_e, src: string, tag: string) => workedOutPath(src, 'sound', 'bin', String(tag ?? '')));
 const inProxyDir = (p: string) => inside(p, proxyDir());
 ipcMain.handle('proxy:path', async (_e, src: string, level: number, tag = '') => {
   if (!canRead(src)) throw new Error('File access denied');

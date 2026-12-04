@@ -299,6 +299,10 @@ export function App() {
   const stageRef = useRef<HTMLDivElement>(null);
   /** Renderer per slot (made when first needed), and the clip each one draws. */
   const renderersRef = useRef<(ReframeRenderer | null)[]>([]);
+  /** Bumped after the graphics device was lost: the preview's canvases are made anew (see the render loop). */
+  const [canvasGen, setCanvasGen] = useState(0);
+  const canvasGenRef = useRef(0);
+  canvasGenRef.current = canvasGen;
   const slotClip = useRef<(string | null)[]>(Array.from({ length: MAX_LAYERS }, () => null));
   // (Playback sees compound clips as the clips they hold.)
   const player = useMemo(() => new TimelinePlayer(() => sourceRef.current?.tl ?? flattenTimeline(tlRef.current)), []);
@@ -390,7 +394,7 @@ export function App() {
     const ro = new ResizeObserver(fit);
     ro.observe(stage);
     return () => ro.disconnect();
-  }, [aspect, level]);
+  }, [aspect, level, canvasGen]);
 
   /**
    * Positions the video layers: the main row (moved by its transition), the colour dip, then
@@ -539,17 +543,22 @@ export function App() {
     const making = new Set<number>();
     /** After the graphics device was lost: failed tries at a new one, and when to try next. */
     let fails = 0, retryAt = 0;
+    /** Canvases the lost device drew on (they are replaced). */
+    let oldCanvases = new Set<HTMLCanvasElement | null>();
     /** Renderer `ri`, or null while it is being made (the first two are made up front). */
     const rendererAt = (ri: number): ReframeRenderer | null => {
       const r = renderersRef.current[ri];
       if (r) return r;
+      const canvas = canvasEls.current[ri];
+      // (After a loss, only on the new canvas: the old one may never show anything again.)
+      if (!canvas || oldCanvases.has(canvas)) return null;
       if (!making.has(ri) && performance.now() >= retryAt) {
         making.add(ri);
-        void ReframeRenderer.create(canvasEls.current[ri]!).then(async (made) => {
+        void ReframeRenderer.create(canvas).then(async (made) => {
           made.skipUnchanged = true;
           await loadLut(made, tlRef.current.lutPath).catch(() => {});
-          // (Lost again while it was being made: made once more on the next try.)
-          if (made.lost || stop) { made.destroy(); return; }
+          // (Lost again while it was being made, or its canvas was replaced: made once more on the next try.)
+          if (made.lost || stop || canvasEls.current[ri] !== canvas) { made.destroy(); return; }
           renderersRef.current[ri] = made;
           fails = 0;
         }).catch((e) => {
@@ -567,6 +576,11 @@ export function App() {
       renderersRef.current = old.map(() => null);
       for (const r of old) r?.destroy();
       for (const st of state) { st.clipKey = ''; st.lastTs = -1; st.lastSig = ''; }
+      // After a crash of the graphics process a canvas the old device drew on can stay black for
+      // good, whatever draws on it next: the preview gets new ones.
+      oldCanvases = new Set(canvasEls.current.filter(Boolean));
+      setCanvasGen((g) => g + 1);
+      overlayLast.current = null;
       fails = 0;
       retryAt = 0;
       player.restart();
@@ -1791,6 +1805,7 @@ export function App() {
           restore: (text) => restoreRef.current(text),
           relink: (folder) => relinkRef.current(folder),
           crashForTest: () => setCrashTest(true),
+          previewState: () => ({ canvasGen: canvasGenRef.current, renderers: renderersRef.current.map((r) => (r ? (r.lost ? 'lost' : r.canvas === canvasEls.current[renderersRef.current.indexOf(r)] ? 'ok' : 'other canvas') : null)) }),
         };
         // (The self-tests are only loaded when they run: they are a large part of the code.)
         void import('./selftest').then(({ runSelftest }) => runSelftest(api));
@@ -2670,7 +2685,7 @@ export function App() {
             {Array.from({ length: MAX_LAYERS }, (_, i) => (
               <div key={i} className="layer-slot" ref={(el) => { slotEls.current[i] = el; }}>
                 <div className="layer-box" ref={(el) => { boxEls.current[i] = el; }}>
-                  <canvas className="layer" ref={(el) => { canvasEls.current[i] = el; }} />
+                  <canvas key={canvasGen} className="layer" ref={(el) => { canvasEls.current[i] = el; }} />
                 </div>
               </div>
             ))}

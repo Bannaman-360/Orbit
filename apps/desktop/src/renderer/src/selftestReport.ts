@@ -89,7 +89,7 @@ async function lostDeviceCheck(api: EditorApi, ok: (n: string, pass: boolean, in
   /** What the problem log noted since the loss (for a failure). */
   const noted = async () => { const t = await ace.reportText('selftest adapter'); const i = t.indexOf('GPU device lost'); return i < 0 ? [] : t.slice(i).split('\n').slice(0, 12).map((l) => l.slice(0, 300)); };
   const drewAgain = after.mean > 10 && Math.abs(after.mean - before.mean) < 30;
-  ok('lost device: the preview draws again', drewAgain, { before: +before.mean.toFixed(1), after: +after.mean.toFixed(1), diff: +diff(before.px, after.px).toFixed(1), ...(drewAgain ? {} : { log: await noted() }) });
+  ok('lost device: the preview draws again', drewAgain, { before: +before.mean.toFixed(1), after: +after.mean.toFixed(1), diff: +diff(before.px, after.px).toFixed(1), ...(drewAgain ? {} : { log: await noted(), preview: api.previewState?.(), freshCanvas: await freshCanvasMean() }) });
   const notice = document.querySelector('.notice')?.textContent ?? '';
   ok('lost device: the rider is told', /graphics card/i.test(notice), notice.slice(0, 80));
   // Playing goes on (the decoders were made again too).
@@ -110,4 +110,28 @@ async function lostDeviceCheck(api: EditorApi, ok: (n: string, pass: boolean, in
   const text = await ace.reportText('selftest adapter');
   ok('lost device: it is in the log', /GPU device lost/.test(text));
   await ace.capture('report-lostdevice');
+}
+
+/** A new canvas on the shared device, cleared to grey and read back: its mean brightness (-1 if it fails). */
+async function freshCanvasMean(): Promise<number | string> {
+  try {
+    const device = await sharedDevice();
+    const c = document.createElement('canvas');
+    c.width = 32; c.height = 18;
+    document.body.appendChild(c);
+    const ctx = c.getContext('webgpu') as GPUCanvasContext;
+    ctx.configure({ device, format: navigator.gpu.getPreferredCanvasFormat(), alphaMode: 'opaque' });
+    const enc = device.createCommandEncoder();
+    enc.beginRenderPass({ colorAttachments: [{ view: ctx.getCurrentTexture().createView(), loadOp: 'clear', storeOp: 'store', clearValue: { r: 0.5, g: 0.5, b: 0.5, a: 1 } }] }).end();
+    device.queue.submit([enc.finish()]);
+    const o = new OffscreenCanvas(32, 18), x = o.getContext('2d')!;
+    x.drawImage(await createImageBitmap(c), 0, 0);
+    c.remove();
+    const px = x.getImageData(0, 0, 32, 18).data;
+    let m = 0;
+    for (let i = 0; i < px.length; i += 4) m += px[i]!;
+    return m / (px.length / 4);
+  } catch (e) {
+    return String(e);
+  }
 }

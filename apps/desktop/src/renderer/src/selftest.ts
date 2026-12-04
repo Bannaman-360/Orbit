@@ -94,6 +94,8 @@ export interface EditorApi {
   relink?: (folder: string) => Promise<void>;
   /** Makes drawing the editor fail (checks the recovery screen). */
   crashForTest?: () => void;
+  /** The preview's renderers (ok, lost, on another canvas, or not made yet). */
+  previewState?: () => unknown;
 }
 
 const S = 1_000_000;

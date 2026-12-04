@@ -14,6 +14,9 @@
 - A gauge with nothing to show (a clip with no GPS, or no ride data at all) now says why in its Look section and what to do about it.
 - The problem report no longer leaves out an error when lots of notes were logged in the same minute, and nothing of the editor keeps running behind the "Something went wrong" screen.
 - Help → Report a Problem now always includes graphics errors (they sometimes went missing).
+- Pinching on a trackpad (or Ctrl/⌘ + scroll) over the timeline now only zooms it; it used to scroll the timeline sideways at the same time. Scrolling over the picture no longer scrolls anything else either.
+- Playing while recordings are being copied from a card stays smooth even when the computer is busy: the copy now steps aside while something plays (it runs a bit slower meanwhile, and back at full speed when you stop).
+- The problem log no longer fills with an error line on every AI run: the AI engine's own notes ("some nodes were not assigned to the preferred execution providers") are kept as notes.
 
 ## 0.1.0-beta.27
 

@@ -10,6 +10,7 @@ import { extractOrientation, type GpmfRequest } from '@ace/telemetry/node';
 import { setupImporter } from './importer';
 import { deepEncoders, setupEncoder } from './encoder';
 import { log, setupDiagnostics } from './diagnostics';
+import { consoleLevel } from './diagnosticsText';
 import { AUDIO_EXT, findImportable, hasExt, matchMissing, VIDEO_EXT, type Wanted } from './importPaths';
 import { setupProjects } from './projects';
 import { setupUpdater } from './updater';
@@ -630,7 +631,8 @@ function createWindow() {
       if (selftestTail.length > 40) selftestTail.shift();
     }
     // Uncaught errors, failed promises and GPU errors in the window all arrive here.
-    if (e.level === 'error') log('error', 'window', e.message);
+    const level = consoleLevel(e.level, e.message);
+    if (level) log(level, 'window', e.message);
   });
   if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
   else void win.loadFile(RENDERER_HTML);

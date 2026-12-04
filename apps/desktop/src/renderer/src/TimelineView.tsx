@@ -123,6 +123,20 @@ export function TimelineView(p: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const videoTrack = useRef<HTMLDivElement>(null);
   const [trackH, setTrackH] = useState(60);
+  // Pinch or Ctrl/Cmd+scroll zooms the timeline. React's onWheel is passive, so its
+  // preventDefault is ignored and the pinch also scrolled; a native listener can stop that.
+  const ppsSetter = useRef(setPps);
+  ppsSetter.current = setPps;
+  useEffect(() => {
+    const el = scroller.current!;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      ppsSetter.current((v) => Math.max(MIN_PPS, Math.min(MAX_PPS, v * Math.exp(-e.deltaY * 0.002))));
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []);
   // The part of the timeline in view (film strips are made only there).
   const [view, setView] = useState({ from: 0, to: 2000 });
   useEffect(() => {
@@ -216,9 +230,7 @@ export function TimelineView(p: Props) {
   return (
     <div className={`timeline tool-${p.tool}`}>
       {p.toolbarAt === 'top' && p.toolbar}
-      <div className="timeline-scroll" ref={scroller} onWheel={(e) => {
-        if (e.ctrlKey || e.metaKey) { e.preventDefault(); setPps((v) => Math.max(MIN_PPS, Math.min(MAX_PPS, v * Math.exp(-e.deltaY * 0.002)))); }
-      }} data-pps={pps} data-head={HEAD_W}>
+      <div className="timeline-scroll" ref={scroller} data-pps={pps} data-head={HEAD_W}>
         <div className="timeline-inner" style={{ width: width + HEAD_W, '--head-w': `${HEAD_W}px` } as CSSProperties}>
           <div className="tl-row ruler-row">
           <div className="track-head corner" />

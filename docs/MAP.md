@@ -5,7 +5,7 @@ Where things live, so a task can go straight to the right file. Line counts are 
 
 ## Main process: `apps/desktop/src/main/`
 - `index.ts` (650): window, IPC handlers (`ipcMain.handle('…')`), self-test flags (`--selftest-mode`), fixtures path.
-- `card.ts`, `importer.ts`, `importWorker.ts`, `importPaths.ts`: memory-card import and dropped files.
+- `card.ts`, `importer.ts`, `importWorker.ts`, `importYield.ts` (copy steps aside while playing), `importPaths.ts`: memory-card import and dropped files.
 - `encoder.ts`: hardware encoders per platform (bundled ffmpeg; 10-bit and ProRes go here).
 - `licence.ts` + `licenceCore.ts` (unit-tested): Pro keys, free plan's 1080p count.
 - `models.ts`: AI model downloads from the `models-v1` release (pinned SHA-256).

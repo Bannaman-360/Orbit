@@ -25,6 +25,17 @@ export function logLine(level: 'error' | 'warn' | 'info', source: string, messag
 }
 
 /**
+ * The level a window console message goes into the log at. The AI runtime (onnxruntime) prints
+ * its own warnings and notes on the error stream (e.g. "[W:onnxruntime:, session_state.cc …]
+ * Some nodes were not assigned to the preferred execution providers"), so they arrive as
+ * errors on every AI run; they are notes, not failures.
+ */
+export function consoleLevel(level: string, message: string): 'error' | 'info' | null {
+  if (level !== 'error') return null;
+  return /\[[VIW]:onnxruntime[:,\]]/.test(message) ? 'info' : 'error';
+}
+
+/**
  * Drops a message repeated within a short time, and caps how many get written per minute. Each
  * `bucket` (the level) has its own cap, so a flood of notes or warnings can't push an error out.
  */

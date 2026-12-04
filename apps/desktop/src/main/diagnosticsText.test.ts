@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { logLine, makeLimiter, scrub } from './diagnosticsText';
+import { consoleLevel, logLine, makeLimiter, scrub } from './diagnosticsText';
 
 describe('problem log', () => {
   it('keeps file names, drops the folders around them', () => {
@@ -19,6 +19,14 @@ describe('problem log', () => {
   });
   it('leaves ordinary text alone', () => {
     expect(scrub('GPU device lost: destroyed (1/2 frames)', '/Users/sam')).toBe('GPU device lost: destroyed (1/2 frames)');
+  });
+  it('logs the AI runtime\'s own warnings as notes, real errors as errors', () => {
+    expect(consoleLevel('error', '2026-12-04 19:00:01.123 [W:onnxruntime:, session_state.cc:1166 VerifyEachNodeIsAssignedToAnEp] Some nodes were not assigned to the preferred execution providers')).toBe('info');
+    expect(consoleLevel('error', '[I:onnxruntime:, inference_session.cc:583 TraceSessionOptions] Session Options')).toBe('info');
+    expect(consoleLevel('error', '[E:onnxruntime:, sequential_executor.cc:516 ExecuteKernel] Non-zero status code')).toBe('error');
+    expect(consoleLevel('error', 'Uncaught TypeError: x is undefined')).toBe('error');
+    expect(consoleLevel('warning', '[W:onnxruntime:, x] y')).toBeNull();
+    expect(consoleLevel('info', 'hello')).toBeNull();
   });
   it('writes one line per event, indenting the rest of a stack', () => {
     const l = logLine('error', 'window', 'Boom\nat a (/Users/sam/x/y.js:1:2)', '/Users/sam', new Date(0));

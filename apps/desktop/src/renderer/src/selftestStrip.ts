@@ -42,7 +42,9 @@ export async function stripCheck(api: EditorApi) {
   // Zooming the timeline in: more pictures for the part in view, made in time.
   const before = new Set(ks).size;
   const scroll = document.querySelector('.timeline-scroll')!;
-  for (let k = 0; k < 8; k++) { scroll.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -120, metaKey: true })); await sleep(40); }
+  let kept = 0; // a pinch (Ctrl/Cmd+wheel) zooms only: it must be cancelled so it can't scroll too
+  for (let k = 0; k < 8; k++) { if (!scroll.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -120, metaKey: true }))) kept++; await sleep(40); }
+  ok('a pinch zooms without scrolling the timeline', kept === 8, { cancelled: kept });
   await until(() => filmstripPending() === 0, 20000);
   await sleep(300);
   const ks2 = [...$$('.clip')[0]!.querySelectorAll<HTMLElement>('.strip-tile')].map((k) => Number(k.dataset.key));

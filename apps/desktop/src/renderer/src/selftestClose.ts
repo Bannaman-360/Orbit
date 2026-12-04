@@ -17,6 +17,8 @@ const dirOf = (yaw: number, pitch: number): Vec3 => [Math.cos(pitch * RAD) * Mat
 const angle = (a: Vec3, b: Vec3) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) / RAD;
 const png = async (c: OffscreenCanvas) => new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
 
+/** The rider's direction (s, world yaw°, pitch°), labelled by eye on closetrack-paths.png. */
+const RIDER: [number, number, number][] = [[89.49, 58, 13], [90.02, 67, 15], [90.82, -60, -7], [91.36, -75, -24], [92.16, -78, -19], [93.23, -80, -14]];
 /** The user's own pick: tracking started at 87.32 s on the rider (world yaw/pitch, size). */
 const CASE = { file: 'GS010023.MP4', inS: 87.253685, outS: 95.540949, startS: 87.321, yaw: 53.635, pitch: 14.833, size: 5.604 };
 
@@ -113,5 +115,17 @@ export async function closeTrackCheck() {
   }
   vr.destroy();
   await ace.writeFile(await ace.selftestOut('closetrack-views.png'), await png(views));
-  return { fails: [], ...out };
+  // Where the rider really is (checked by eye on the wide views), before, through and after the pass.
+  const fails: string[] = [];
+  const after = runs.after!;
+  for (const [ts, y, p] of RIDER) {
+    const q = after.find((x) => x.t >= ts * S - 1);
+    const e = q ? angle(dirOf(q.yaw, q.pitch), dirOf(y, p)) : Infinity;
+    if (!(e < 8)) fails.push(`rider at ${ts}s: ${q ? `${e.toFixed(0)}° off` : 'not tracked'}`);
+  }
+  const widestAtPass = Math.max(...((out.after as Record<string, string>).zoomFov ?? '').split(' ').map(Number));
+  if (!(widestAtPass >= 160)) fails.push(`zoom only opened to ${widestAtPass}° as the rider passed the camera`);
+  const last = after.at(-1)?.t ?? 0;
+  if (last > 94.5 * S) fails.push(`still following after the rider had gone (to ${(last / S).toFixed(2)}s)`);
+  return { fails, ...out };
 }

@@ -40,7 +40,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 - Dispatch: `renderer/src/selftest.ts` (`api.mode === '…'`, around line 850). Mode `x` lives in `selftestX.ts` (e.g. `beta8` → `selftestBeta8.ts`, `scrubback` → `selftestScrub.ts`, `tenbitexport` → `selftestTenbit.ts`, `seamcheck` → `selftestSeam.ts`); `ui`, `zoom`, `perf`, `rider` are in `selftest.ts`/`selftestUi.ts`.
 - What each mode checks:
   - interface: `ui`, `tour`, `drop`, `report`, `startup`
-  - playback and editing: `perf`, `full`, `speed`, `scrubback`, `framestep` (one frame per arrow press, and holding it), `strip`, `zoom`, `follow`, `stab`, `flat`, `protrim` (roll/slip/slide, JKL, Source view), `snap` (snapping, beats), `markers` (markers, project v2, missing files), `keys` (keyframes)
+  - playback and editing: `perf`, `full`, `speed`, `scrubback`, `framestep` (one frame per arrow press, and holding it), `strip`, `zoom`, `follow`, `closetrack` (a rider passing a 360 camera at arm's length; needs local `fixtures/max2/GS010023.MP4`), `stab`, `flat`, `protrim` (roll/slip/slide, JKL, Source view), `snap` (snapping, beats), `markers` (markers, project v2, missing files), `keys` (keyframes)
   - colour, lens, 360: `color`, `lens`, `lenslook`, `equirect`, `seamcheck`, `cameras`
   - files: `chapters`, `card`, `odd`, `long`, `pool` (ratings, folders, relink, preview copies), `highlights` (HiLight tags; makes a tagged copy of `GS010114.360`)
   - `regular` (360 vs regular detection, Fit, crop; preview vs export), `layers` (V2–V6, PiP, split screen; 2×4K playback), `masks`
@@ -63,6 +63,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 | AI tools | `ai` |
 | import, card, files | `card drop odd chapters pool` |
 | interface only | `ui tour` |
+| subject tracking (`tracker.ts`, `track.ts`) | `follow rider zoom closetrack` |
 | licence, Pro | `licence` |
 | before a release | `scripts/regress.sh` |
 

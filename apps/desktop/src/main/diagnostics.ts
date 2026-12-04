@@ -17,7 +17,7 @@ const allowed = makeLimiter();
 export function log(level: 'error' | 'warn' | 'info', source: string, message: unknown) {
   if (!file) return;
   const text = message instanceof Error ? `${message.message}\n${message.stack ?? ''}`.trim() : String(message);
-  if (!allowed(`${source}|${text.slice(0, 200)}`)) return;
+  if (!allowed(`${source}|${text.slice(0, 200)}`, Date.now(), level)) return;
   try {
     if (existsSync(file) && statSync(file).size > MAX_BYTES) renameSync(file, file.replace(/\.log$/, '.old.log'));
     appendFileSync(file, logLine(level, source, text, home));

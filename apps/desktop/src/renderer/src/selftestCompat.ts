@@ -35,5 +35,7 @@ export async function compatCheck(api: EditorApi) {
   await ace.capture('compat-recover');
   const report = await ace.reportText('');
   ok('and it is in the problem log', /drawing failed on purpose/.test(report));
+  // The editor is gone: nothing of it may keep running behind the recovery screen.
+  ok('nothing keeps running after it', !/Cannot read properties of null/.test(report), report.match(/.{0,80}Cannot read properties of null.{0,60}/)?.[0]);
   return { fails, ...out };
 }

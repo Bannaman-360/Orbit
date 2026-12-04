@@ -4,6 +4,7 @@
 import { useRef, useState } from 'react';
 import { hasRamp, localAt, MAX_SPEED, mediaAt, MIN_SPEED, playLength, speedAt, type TimelineClip } from '@ace/project';
 import { useDrag } from './ui';
+import { DEL_KEY, macCtrlClick } from './ui/keys';
 
 const TOP = 0.2, BOTTOM = 0.1;
 const RANGE = Math.log(MAX_SPEED / MIN_SPEED);
@@ -73,7 +74,7 @@ export function SpeedLine(p: SpeedLineProps) {
           points={pts.join(' ')}
           className={`speed-grab${ramp ? ' ramp' : ''}`}
           onPointerDown={(e) => {
-            if (e.button !== 0 || e.ctrlKey) return;
+            if (e.button !== 0 || macCtrlClick(e)) return;
             p.onGrab();
             if (ramp) { e.stopPropagation(); return; }
             grabbed.current = { id: '', speed: c.speed };
@@ -97,10 +98,10 @@ export function SpeedLine(p: SpeedLineProps) {
             key={k.id}
             className={`speed-point${p.selected === k.id ? ' selected' : ''}`}
             style={{ left: Math.max(6, Math.min(width - 10, x)), top: y }}
-            title={`${fmtSpeed(k.speed)} — drag to change, Shift for fine steps, ⌫ or right-click to delete`}
+            title={`${fmtSpeed(k.speed)} — drag to change, Shift for fine steps, ${DEL_KEY} or right-click to delete`}
             aria-label={`Speed point ${fmtSpeed(k.speed)}`}
             onPointerDown={(e) => {
-              if (e.button !== 0 || e.ctrlKey) return;
+              if (e.button !== 0 || macCtrlClick(e)) return;
               orig.current = c;
               grabbed.current = { id: k.id, speed: k.speed };
               p.onSelect(k.id);

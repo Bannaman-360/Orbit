@@ -17,7 +17,7 @@ import { ace, baseName, type FoundMedia, type ProjectMeta, type UpdateState } fr
 import { NameSheet, ProjectsPage, SaveFirstSheet } from './Projects';
 import { AudioPlayer } from './audioEngine';
 import { hasTwoLenses, lensUi, matchClipLenses, setLensUi } from './lensMatching';
-import { cardOf, running, startCards, useCards } from './cardImport';
+import { cardOf, importMakeWayFor, running, startCards, useCards } from './cardImport';
 import { ExportDialog } from './ExportDialog';
 import { BatchDialog, QueuePanel } from './QueuePanel';
 import { onQueue, pendingCount } from './exportQueue';
@@ -640,6 +640,7 @@ export function App() {
           setTime(player.time);
           setPlaying(player.playing);
           pauseFilmstrip(player.playing);
+          importMakeWayFor(player.playing);
           pauseSpectrum(player.playing);
         }
         if (now - fpsT > 1000) {
@@ -2209,7 +2210,7 @@ export function App() {
     if (flat && clip && media && clip.fit === 'fill' && !(clip.track && at && trackWeight(clipTrack(clip)!, at.mediaUs) > 0) && shownFov(adoptReframe(clip), media, { ...d.look, yaw, pitch }, aspect) < d.look.fov * 0.4) return;
     editLook({ yaw, pitch }, 'drag');
   };
-  const onWheel = (e: React.WheelEvent) => {
+  const onWheel = (e: WheelEvent) => {
     // The selected mask: scrolling resizes it.
     if (maskSel) {
       const cur = editingAt(), m = cur?.clip.masks?.find((x) => x.id === maskSel);
@@ -2239,6 +2240,20 @@ export function App() {
     const max = !flat ? 360 : clip.lensMode === 'custom' ? 170 : flat.hfov;
     editLook({ fov: Math.max(flat ? 3 : 1, Math.min(max, look.fov * Math.exp(e.deltaY * 0.0015))) }, 'wheel');
   };
+  // Scrolling or pinching over the picture edits it, never scrolls the page. React's onWheel
+  // is passive (its preventDefault is ignored), so listen natively and call the latest handler.
+  const wheelRef = useRef(onWheel);
+  wheelRef.current = onWheel;
+  useEffect(() => {
+    const stage = stageRef.current!;
+    const wheel = (e: WheelEvent) => {
+      if (!(e.target as Element | null)?.closest?.('.frame')) return;
+      e.preventDefault();
+      wheelRef.current(e);
+    };
+    stage.addEventListener('wheel', wheel, { passive: false });
+    return () => stage.removeEventListener('wheel', wheel);
+  }, []);
 
   // --- Toolbar items -------------------------------------------------------------------------------
   const [pps, setPps] = useState(60); // timeline zoom, pixels per second
@@ -2615,7 +2630,6 @@ export function App() {
                 void runTracking(b);
               }
             }}
-            onWheel={onWheel}
             onContextMenu={(e) => {
               e.preventDefault();
               drag.current = null;

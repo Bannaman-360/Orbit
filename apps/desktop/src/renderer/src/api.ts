@@ -119,7 +119,8 @@ export interface AceApi {
   importDest(): Promise<{ path: string; free: number | null }>;
   chooseImportDest(): Promise<{ path: string; free: number | null }>;
   importCard(ids: string[]): Promise<void>;
-  importControl(what: 'pause' | 'resume' | 'stop'): Promise<void>;
+  /** 'playing' / 'still': whether something plays, so a running import steps aside for it. */
+  importControl(what: 'pause' | 'resume' | 'stop' | 'playing' | 'still'): Promise<void>;
   onCards(f: (cards: Card[]) => void): void;
   onImport(f: (e: ImportEvent) => void): void;
   selftestFiles(what: string, a?: string, b?: string | number | Uint8Array): Promise<unknown>;

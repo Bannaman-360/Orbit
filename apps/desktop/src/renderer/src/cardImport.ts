@@ -146,6 +146,13 @@ export function pauseImport(paused: boolean) {
   set({ run: { ...s.run, paused } });
 }
 export const stopImport = () => void ace.importControl('stop');
+let toldPlaying = false;
+/** Called as playback starts and stops: a card import copies more gently while something plays. */
+export function importMakeWayFor(playing: boolean) {
+  if (playing === toldPlaying) return;
+  toldPlaying = playing;
+  void ace.importControl(playing ? 'playing' : 'still');
+}
 
 function gotEvent(e: ImportEvent) {
   const run = s.run;

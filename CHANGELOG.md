@@ -15,6 +15,9 @@
 - A gauge with nothing to show (a clip with no GPS, or no ride data at all) now says why in its Look section and what to do about it.
 - The problem report no longer leaves out an error when lots of notes were logged in the same minute, and nothing of the editor keeps running behind the "Something went wrong" screen.
 - Help → Report a Problem now always includes graphics errors (they sometimes went missing).
+- Pinching on a trackpad (or Ctrl/⌘ + scroll) over the timeline now only zooms it; it used to scroll the timeline sideways at the same time. Scrolling over the picture no longer scrolls anything else either.
+- Playing while recordings are being copied from a card stays smooth even when the computer is busy: the copy now steps aside while something plays (it runs a bit slower meanwhile, and back at full speed when you stop).
+- The problem log no longer fills with an error line on every AI run: the AI engine's own notes ("some nodes were not assigned to the preferred execution providers") are kept as notes.
 - Subject tracking at the very closest moment: as you passed right by a 360 camera, the view aimed at your legs and bike and your head went off the top of the picture. It now keeps your head and body in and lets the lowest part of the bike go first.
 - Subject tracking started with the box a little off the rider: it now settles onto the rider within the first second instead of staying on their feet or the ground beside them.
 

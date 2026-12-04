@@ -7,6 +7,7 @@ import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import { CHUNK, logMel, makeVocab, melFilters, nextToken, repetitive, SAMPLE_RATE, segmentsOf, type Segment, type Vocab } from './whisper';
 
 ort.env.wasm.wasmPaths = { wasm: wasmUrl };
+ort.env.logLevel = 'error'; // (the runtime's notes arrive on the error stream)
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 2)) : 1;
 
 export type WhisperIn =
@@ -104,7 +105,7 @@ self.onmessage = async (e: MessageEvent<WhisperIn>) => {
   try {
     const m = e.data;
     if (m.kind === 'load') {
-      const opts: ort.InferenceSession.SessionOptions = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
+      const opts: ort.InferenceSession.SessionOptions = { executionProviders: ['wasm'], graphOptimizationLevel: 'all', logSeverityLevel: 3 };
       enc = await ort.InferenceSession.create(new Uint8Array(m.encoder), opts);
       dec = await ort.InferenceSession.create(new Uint8Array(m.decoder), opts);
       vocab = makeVocab(m.vocab, m.added, m.gen);

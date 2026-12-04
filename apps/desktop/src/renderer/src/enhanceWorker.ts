@@ -7,6 +7,10 @@ import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 
 ort.env.wasm.wasmPaths = { wasm: wasmUrl };
 ort.env.wasm.numThreads = 1;
+// Only the runtime's real errors: its notes ("some nodes were not assigned to the preferred
+// execution providers") arrive on the error stream and filled the problem log on every AI run.
+ort.env.logLevel = 'error';
+const QUIET = { logSeverityLevel: 3 } as const;
 
 export type EnhanceIn =
   | { kind: 'load'; id: number; rife: ArrayBuffer;
@@ -27,17 +31,17 @@ let rife: ort.InferenceSession | null = null, ep = 'webgpu';
 const post = (m: EnhanceOut, transfer: Transferable[] = []) => (self as unknown as Worker).postMessage(m, transfer);
 
 async function session(bytes: ArrayBuffer, v: Variant = {}): Promise<ort.InferenceSession> {
-  if (v.ep === 'wasm') { ep = 'wasm'; return ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ['wasm'] }); }
+  if (v.ep === 'wasm') { ep = 'wasm'; return ort.InferenceSession.create(new Uint8Array(bytes), { ...QUIET, executionProviders: ['wasm'] }); }
   try {
     const s = await ort.InferenceSession.create(new Uint8Array(bytes), { // (NCHW: with the default NHWC layout the graphics-chip version of RIFE's warping goes wrong,
     // and in-between frames come out at the wrong moment. NCHW matches the CPU exactly.)
-    executionProviders: [{ name: 'webgpu', preferredLayout: v.layout ?? 'NCHW' }], graphOptimizationLevel: v.opt ?? 'all' });
+    ...QUIET, executionProviders: [{ name: 'webgpu', preferredLayout: v.layout ?? 'NCHW' }], graphOptimizationLevel: v.opt ?? 'all' });
     ep = 'webgpu';
     return s;
   } catch {
     // No usable graphics chip: slower, but it works.
     ep = 'wasm';
-    return ort.InferenceSession.create(new Uint8Array(bytes), { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+    return ort.InferenceSession.create(new Uint8Array(bytes), { ...QUIET, executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
   }
 }
 

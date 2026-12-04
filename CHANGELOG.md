@@ -14,6 +14,8 @@
 - A gauge with nothing to show (a clip with no GPS, or no ride data at all) now says why in its Look section and what to do about it.
 - The problem report no longer leaves out an error when lots of notes were logged in the same minute, and nothing of the editor keeps running behind the "Something went wrong" screen.
 - Help → Report a Problem now always includes graphics errors (they sometimes went missing).
+- Subject tracking at the very closest moment: as you passed right by a 360 camera, the view aimed at your legs and bike and your head went off the top of the picture. It now keeps your head and body in and lets the lowest part of the bike go first.
+- Subject tracking started with the box a little off the rider: it now settles onto the rider within the first second instead of staying on their feet or the ground beside them.
 
 ## 0.1.0-beta.27
 

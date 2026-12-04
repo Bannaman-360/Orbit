@@ -84,6 +84,8 @@ export const TRACKER = {
   zoomFast: 1,
   /** Size change measured over this long (µs). */
   zoomOver: 300_000,
+  /** Lost within this long (µs) of coming closer fast: it may be passing the camera. */
+  approachHold: 600_000,
   /** The above (fast size changes, wider rescue views) on 360 clips; off = as before (for comparing). */
   closeRange: true,
   scaleStepsFast: [0.72, 0.84, 0.92, 1.09, 1.19, 1.38],
@@ -367,6 +369,8 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
   let vel = { yaw: 0, pitch: 0 };
   /** How fast the subject's size is changing (natural log per second), smoothed. */
   let zoomRate = 0;
+  /** Until when it counts as coming closer fast (the size check can lag behind once it is very close). */
+  let approachUntil = -Infinity;
   const setFov = (f: number) => { fov = Math.max(TRACKER.minFov, Math.min(widest, f)); sizeEst = (s.sizeDeg * fov) / fov0; };
   let coastStart: { index: number; t: number } | null = null;
 
@@ -774,7 +778,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       confidence.push(+psr.toFixed(1));
       // Lost something that was coming closer fast? Then it may be passing the camera: look wider,
       // and follow what moves (only then: otherwise wide views find wrong matches).
-      const approaching = close && zoomRate > TRACKER.zoomFast;
+      const approaching = close && t <= approachUntil;
       if (psr < LOST_PSR) {
         // Unsure: search a 3×3 grid of nearby views (half a view apart) around where the
         // subject should be; snap back if one of them clearly finds it.
@@ -860,6 +864,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
         while (k > 0 && t - points[k]!.t < TRACKER.zoomOver) k--;
         const p0 = points[k];
         zoomRate = p0 && t - p0.t >= TRACKER.zoomOver && p0.size ? Math.log(sizeEst / p0.size) / ((t - p0.t) / 1e6) : 0;
+        if (zoomRate > TRACKER.zoomFast) approachUntil = t + TRACKER.approachHold;
       }
       // Learn the subject's new appearance (only when confident, so we don't learn background).
       {

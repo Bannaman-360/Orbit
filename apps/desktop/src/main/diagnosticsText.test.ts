@@ -33,4 +33,10 @@ describe('problem log', () => {
     expect(ok('c', 1800)).toBe(false);
     expect(ok('d', 70_000)).toBe(true);
   });
+  it('a flood of notes never pushes an error out', () => {
+    const ok = makeLimiter(3, 1000);
+    for (let i = 0; i < 10; i++) ok(`note ${i}`, i, 'info');
+    expect(ok('note 11', 20, 'info')).toBe(false);
+    expect(ok('GPU error: bad buffer', 30, 'error')).toBe(true);
+  });
 });

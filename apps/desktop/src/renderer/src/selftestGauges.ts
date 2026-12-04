@@ -4,7 +4,7 @@ import { addClip, emptyTimeline, GAUGE_DESIGNS, gaugeLooks, GAUGES, gaugeSet, lo
 import { ace } from './api';
 import { getMedia } from './media';
 import { TelemetrySeries } from '@ace/telemetry';
-import { drawOverlays, gaugeReading } from './overlayRender';
+import { drawOverlays, gaugeReading, rideDataNote } from './overlayRender';
 import { gaugeAssetsReady, TEX } from './gaugeTextures';
 import { prepareSoundLevels, soundLevelsInfo } from './soundLevels';
 import type { EditorApi } from './selftest';
@@ -40,6 +40,9 @@ export async function gaugesCheck(api: EditorApi) {
   const tlGps: Timeline | null = mg?.telemetry.hasGps ? { ...addClip(emptyTimeline(), newClip(mg.path, mg.durationUs, true)), overlays: [gg('speed', 'graph', 0.75, 0.3), gg('speed', 'dial', 0.75, 0.75)] } : null;
   /** Which timeline, overlay and start time each moving check reads. */
   const cases = (names: [number, string, number, string][]) => names.flatMap(([i, name, gi, kind]) => kind === 'speed' ? (tlGps ? [{ t: tlGps, i: gi, name, from: 400 * S }] : []) : [{ t: tl, i, name, from: 0 }]);
+  // A gauge that has nothing to show says why (and one that has data says nothing).
+  const speedNote = rideDataNote(tl, 15 * S, tl.overlays[1]!), gNote = rideDataNote(tl, 15 * S, tl.overlays[0]!);
+  ok('an empty gauge says why', (m.telemetry.hasGps ? speedNote === null : /no GPS|no ride data/.test(speedNote ?? '')) && (m.telemetry.hasAccel ? gNote === null : !!gNote), { gps: m.telemetry.hasGps, speedNote, gNote });
 
   // 1. A scrolling graph only slides: frame n+1 equals frame n moved left by the elapsed time.
   const graphBox = (o: (typeof tl.overlays)[number], W: number, H: number) => { const s = o.size * H, w = s * 3.2, h = s * 1.2; return { x: Math.round(o.x * W - w / 2 + s * 0.14), y: Math.round(o.y * H - h / 2 + s * 0.46), w: Math.round(w - s * 0.28), h: Math.round(h - s * 0.6) }; };

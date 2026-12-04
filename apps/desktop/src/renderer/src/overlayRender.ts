@@ -54,6 +54,24 @@ function telemetryAt(tl: Timeline, T: number, o?: Overlay): { t: TelemetrySeries
   return m ? { t: m.telemetry, mediaUs: at.mediaUs, created: m.info.created } : null;
 }
 
+const NEEDS_GPS = new Set<string>(['speed', 'altitude', 'distance', 'jumpdist', 'map']);
+const NEEDS_MOTION = new Set<string>(['gforce', 'airtime', 'jumpdist']);
+/**
+ * Why a gauge stays empty on the clip it reads at time T, in words a rider understands, or null
+ * when it has what it needs (or there's no clip there to ask about).
+ */
+export function rideDataNote(tl: Timeline, T: number, o: Overlay): string | null {
+  const at = gaugeSource(tl, T, o);
+  const m = at && mediaNow(at.clip.mediaPath);
+  if (!m) return null;
+  const tm = m.telemetry;
+  const gps = NEEDS_GPS.has(o.kind) && !tm.hasGps, motion = NEEDS_MOTION.has(o.kind) && !tm.hasAccel;
+  if (!gps && !motion) return null;
+  if (!tm.hasGps && !tm.hasAccel) return 'This clip has no ride data from the camera, so the gauge stays empty. Files saved again by another app or a phone usually lose it: use the original file from the camera’s card.';
+  if (gps) return 'This clip has no GPS, so the gauge stays empty. Turn GPS on in the camera’s settings and give it a minute outdoors to find its position before you record.';
+  return 'This clip has no motion data from the camera, so the gauge stays empty.';
+}
+
 export interface GaugeReading {
   value: string;
   unit: string;

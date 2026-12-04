@@ -1,9 +1,9 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { FREE_MAX_FPS, FREE_MAX_RESOLUTION, proExportSettings, proUses, timelineDuration, usesHdExport, type Timeline } from '@ace/project';
 import { ace } from './api';
-import { MAX_CUSTOM_MBPS, outputSize, type ExportOptions, type Quality, type Resolution } from './exporter';
+import { outputSize, type ExportOptions, type Quality, type Resolution } from './exporter';
 import { mediaNow } from './media';
-import { EXPORT_PRESETS, LOUDNESS_CHOICES, presetSettings, saveUserPresets, userPresets, type Codec, type ExportPreset, type UserPreset } from './exportPresets';
+import { EXPORT_PRESETS, LOUDNESS_CHOICES, maxCustomMbps, presetSettings, saveUserPresets, userPresets, type Codec, type ExportPreset, type UserPreset } from './exportPresets';
 import { cancelJob, enqueue, onQueue, queueJobs } from './exportQueue';
 import type { LoudnessResult } from './loudness';
 import { fmtTime } from './ui';
@@ -87,7 +87,7 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
   const size = outputSize(framing, res);
   const seconds = timelineDuration(timeline) / 1e6;
   /** The typed bit rate (bits a second), kept between 1 and the most the box takes. */
-  const customBitrate = custom !== null && codec !== 'prores' ? Math.min(MAX_CUSTOM_MBPS, Math.max(1, +custom || 1)) * 1e6 : undefined;
+  const customBitrate = custom !== null && codec !== 'prores' ? Math.min(maxCustomMbps(codec), Math.max(1, +custom || 1)) * 1e6 : undefined;
   /** What the chosen quality would use, roughly, as a starting point for the box. */
   const suggestMbps = () => Math.max(1, Math.round((preset?.bitrate ?? size.width * size.height * fps * (quality === 'max' ? 0.2 : quality === 'high' ? 0.13 : 0.08)) / 1e6));
   const busy = !!job && (job.status === 'running' || job.status === 'waiting' || job.status === 'paused');
@@ -175,7 +175,7 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
           </label>
           {customBitrate && (
             <label>Bit rate (Mbit/s)
-              <input type="number" min={1} max={MAX_CUSTOM_MBPS} step={1} value={custom ?? ''} disabled={busy} aria-label="Bit rate in megabits a second"
+              <input type="number" min={1} max={maxCustomMbps(codec)} step={1} value={custom ?? ''} disabled={busy} aria-label="Bit rate in megabits a second"
                 onChange={(e) => byHand(setCustom)(e.target.value)} onBlur={() => setCustom(String(customBitrate / 1e6))} />
             </label>
           )}
@@ -185,7 +185,7 @@ export function ExportDialog({ timeline, onClose, onShowQueue }: { timeline: Tim
             </select>
           </label>
         </div>
-        {customBitrate && <p className="hint">About {((customBitrate * 60) / 8 / 1e9).toFixed(1)} GB a minute. Above about 100 Mbit/s the picture barely improves, and some phones and TVs won’t play it smoothly. H.264 and HEVC stop around 240 Mbit/s on most computers; 10-bit HEVC goes higher.</p>}
+        {customBitrate && <p className="hint">About {((customBitrate * 60) / 8 / 1e9).toFixed(1)} GB a minute. Above about 100 Mbit/s the picture barely improves, and some phones and TVs won’t play it smoothly. {codec === 'hevc10' ? '10-bit HEVC goes up to 400 Mbit/s.' : `H.264 and HEVC go up to 240 Mbit/s; for more, choose HEVC 10-bit${deep.hevc10 ? '' : ' (not on this computer)'}.`}</p>}
         {codec === 'hevc10' && <p className="hint">Keeps 10 bits per colour, so skies and graded or log footage show no banding. Plays on recent phones, Macs, PCs and YouTube; older devices may not play it.</p>}
         {codec === 'prores' && <p className="hint">Very large files (about {((size.width * size.height * fps * 3.5 * 60) / 8 / 1e9).toFixed(1)} GB a minute) of the highest quality, for finishing in another editor such as Final Cut Pro or DaVinci Resolve.</p>}
         {framing !== timeline.framing && (

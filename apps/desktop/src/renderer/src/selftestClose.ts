@@ -125,7 +125,9 @@ export async function closeTrackCheck() {
   }
   const widestAtPass = Math.max(...((out.after as Record<string, string>).zoomFov ?? '').split(' ').map(Number));
   if (!(widestAtPass >= 160)) fails.push(`zoom only opened to ${widestAtPass}° as the rider passed the camera`);
-  const last = after.at(-1)?.t ?? 0;
-  if (last > 94.5 * S) fails.push(`still following after the rider had gone (to ${(last / S).toFixed(2)}s)`);
+  // Gone into the trees from about 94 s: the view may end or hold there, but must not wander off.
+  const gone = after.filter((q) => q.t >= 94.2 * S);
+  const wander = gone.length ? Math.max(...gone.map((q) => angle(dirOf(q.yaw, q.pitch), dirOf(gone[0]!.yaw, gone[0]!.pitch)))) : 0;
+  if (!(wander < 5)) fails.push(`the view wandered ${wander.toFixed(0)}° after the rider had gone`);
   return { fails, ...out };
 }

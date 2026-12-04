@@ -593,11 +593,11 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
     coastStart = null;
   };
   /** Not seen for COAST_US: tracking ends where it was last seen. */
-  const lostResult = () => {
+  const lostResult = (t: number) => {
     const cs = coastStart!;
     const last = points[cs.index - 1] ?? points[0]!;
     const spot = placeAt(last.t)?.(last.yaw, last.pitch);
-    const left = !!spot && (Math.abs(spot.x) > 0.85 || Math.abs(spot.y) > 0.85 || !recorded(cs.t, yaw, pitch));
+    const left = !!spot && (Math.abs(spot.x) > 0.85 || Math.abs(spot.y) > 0.85 || !recorded(t, yaw, pitch));
     return { left, points: points.slice(0, cs.index), lostAt: cs.t, confidence, blobs: blobLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog };
   };
   let probeLog: number[] = [];
@@ -663,7 +663,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
           yaw = guess.yaw; pitch = guess.pitch;
           vel = { yaw: vel.yaw * 0.9, pitch: vel.pitch * 0.9 };
           coastStart ??= { index: points.length, t };
-          if (t - coastStart.t > COAST_US) return lostResult();
+          if (t - coastStart.t > COAST_US) return lostResult(t);
           points.push({ t, yaw, pitch, size: sizeNow() });
           continue;
         }
@@ -700,7 +700,8 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       const lastT = points[points.length - 1]?.t ?? t;
       const fovBefore = fov;
       let rescued = false;
-      if (close && Math.abs(zoomRate) > TRACKER.zoomFast && !coastStart) setFov(fov * Math.exp(zoomRate * ((t - lastT) / 1e6)));
+      // (Half of it: the size check below confirms the rest, so a wrong rate dies away.)
+      if (close && Math.abs(zoomRate) > TRACKER.zoomFast && !coastStart) setFov(fov * Math.exp(0.5 * zoomRate * ((t - lastT) / 1e6)));
       // Find the subject, re-aim, and look again until the correction is tiny. If the first
       // look is unsure (something passing in front), don't trust it: coast instead.
       let psr = 0;
@@ -766,13 +767,16 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       if (!recorded(t, yaw, pitch)) psr = 0;
       lastPsr = psr;
       confidence.push(+psr.toFixed(1));
+      // Lost something that was coming closer fast? Then it may be passing the camera: look wider,
+      // and follow what moves (only then: otherwise wide views find wrong matches).
+      const approaching = close && zoomRate > TRACKER.zoomFast;
       if (psr < LOST_PSR) {
         // Unsure: search a 3×3 grid of nearby views (half a view apart) around where the
         // subject should be; snap back if one of them clearly finds it.
         const guess = { yaw: before.yaw + vel.yaw, pitch: before.pitch + vel.pitch };
         let found: { yaw: number; pitch: number; psr: number } | null = null;
         // It may have come much closer (bigger than the view expects): look wider around the guess.
-        if (close) {
+        if (approaching) {
           let wider: { yaw: number; pitch: number; psr: number; f: number } | null = null;
           for (const k of TRACKER.rescueZoom) {
             const f = Math.min(widest, fov * k);
@@ -819,9 +823,9 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
         pitch += vel.pitch * 0.9;
         vel = { yaw: vel.yaw * 0.9, pitch: vel.pitch * 0.9 };
         coastStart ??= { index: points.length, t };
-        if (t - coastStart.t > COAST_US) return lostResult();
+        if (t - coastStart.t > COAST_US) return lostResult(t);
         // A moving subject lost up close: follow what moves from the next frame on.
-        if (close && moving && TRACKER.chase && !chase) {
+        if (approaching && moving && TRACKER.chase && !chase) {
           chase = { yaw: before.yaw, pitch: before.pitch, prev: null, seen: 0, last: null };
           await chaseLook(chase, t, fr, before);
         }
@@ -832,8 +836,8 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       const lastPt = points[points.length - 1];
       if (lastPt) vel = { yaw: wrapDeg(yaw - lastPt.yaw), pitch: pitch - lastPt.pitch };
       // Every few steps, check whether the subject got bigger or smaller.
-      // (Every step, with bigger steps, while it is changing size fast or the match is getting unsure.)
-      const hurry = close && (Math.abs(zoomRate) > TRACKER.zoomFast || psr < 8);
+      // (Every step, with bigger steps, while it is changing size fast.)
+      const hurry = close && Math.abs(zoomRate) > TRACKER.zoomFast;
       if (!motionSized && (step % 2 === 0 || hurry) && psr > (hurry ? LOST_PSR : 6)) {
         let best = { f: fov, psr };
         for (const k of hurry ? TRACKER.scaleStepsFast : TRACKER.scaleSteps) {

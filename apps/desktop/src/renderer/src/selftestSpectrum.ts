@@ -9,7 +9,7 @@ import { grabFrame } from './exporter';
 import { getMedia, getMusic, soundStats } from './media';
 import { drawGaugePreview, drawOverlays, overlayBox } from './overlayRender';
 import type { EditorApi } from './selftest';
-import { loadSpectrum, spectrumColumns, spectrumSource } from './soundSpectrum';
+import { loadSpectrum, spectrumColumns, spectrumSource, spectrumStats } from './soundSpectrum';
 import { BANDS, bandEdges, barsAt, SPECTRUM_STEP_US } from './spectrum';
 import type { LayerFrame } from './timelinePlayer';
 import { sleep } from './sleep';
@@ -159,7 +159,7 @@ export async function spectrumPlay(api: EditorApi): Promise<{ fails: string[] } 
     const long: number[] = [];
     let obs: PerformanceObserver | null = null;
     try { obs = new PerformanceObserver((l) => { for (const e of l.getEntries()) long.push(e.duration); }); obs.observe({ entryTypes: ['longtask'] }); } catch { /* not supported */ }
-    const d0 = soundStats.decodes, s0 = api.player.stalls;
+    const d0 = soundStats.decodes, s0 = api.player.stalls, r0 = spectrumStats.blocks;
     api.player.play();
     await sleep(300);
     const times: number[] = [];
@@ -176,7 +176,7 @@ export async function spectrumPlay(api: EditorApi): Promise<{ fails: string[] } 
     out[name] = {
       fps: +((times.length * 1000) / wall).toFixed(1), p95ms: +(times[Math.floor(times.length * 0.95)] ?? 0).toFixed(1), worstMs: +(times[times.length - 1] ?? 0).toFixed(1),
       slowFrames: times.filter((x) => x > 25).length, speed: +(adv / wall).toFixed(3), stalls: api.player.stalls - s0,
-      longTasks: long.length, longTaskMs: Math.round(long.reduce((a, b) => a + b, 0)), worstTaskMs: Math.round(Math.max(0, ...long)), soundBlocksDecoded: soundStats.decodes - d0,
+      longTasks: long.length, longTaskMs: Math.round(long.reduce((a, b) => a + b, 0)), worstTaskMs: Math.round(Math.max(0, ...long)), soundBlocksDecoded: soundStats.decodes - d0, spectrumBlocksRead: spectrumStats.blocks - r0,
     };
   };
   await play('without a spectrum', base, 120);

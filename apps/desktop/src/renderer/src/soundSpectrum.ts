@@ -61,6 +61,8 @@ const fromHere = (n: number, first: number) => Array.from({ length: n }, (_, k) 
 interface Job { want: number; urgent: boolean; wake: (() => void) | null }
 const jobs = new Map<string, Job>();
 let playing = false;
+/** For checks: blocks of sound read for spectrums, and how many of them while playing. */
+export const spectrumStats = { blocks: 0, whilePlaying: 0 };
 /** Within this many seconds of the next block's start, it is read during playback too. */
 const AHEAD_S = 4;
 
@@ -111,6 +113,8 @@ export function loadSpectrum(path: string, music: boolean, nearUs = 0, urgent = 
           j.wake = null;
         }
         done[i] = 1;
+        spectrumStats.blocks++;
+        if (playing) spectrumStats.whilePlaying++;
         // (While playing, the block is kept: playback wants the same one.)
         const buf = await (fetchIt || !sound.peek ? sound.fetch(i) : sound.peek(i));
         if (!buf) continue;

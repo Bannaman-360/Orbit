@@ -17,14 +17,16 @@ export async function reportCheck(api: EditorApi) {
   // A GPU mistake (a buffer that can't exist) — normally invisible.
   const dev = await sharedDevice();
   dev.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.MAP_WRITE });
-  // (The GPU reports the mistake when it gets to it, later on a busy computer: wait up to 6 s.)
-  dev.queue.submit([]);
+  // The GPU reports its mistake later, from its own process, and a busy GPU can take seconds:
+  // wait for the queue to catch up, then for all three to reach the log (up to 10 s).
+  await Promise.race([dev.queue.onSubmittedWorkDone(), sleep(3000)]);
   let text = '';
-  for (let waited = 0; waited < 6000; waited += 300) {
+  const t0 = performance.now();
+  do {
     await sleep(300);
     text = await ace.reportText('selftest adapter');
-    if (waited >= 900 && /GPU error/.test(text) && text.includes(`thrown-${tag}`) && text.includes(`rejected-${tag}`)) break;
-  }
+  } while (performance.now() - t0 < 10_000 && !(text.includes(`thrown-${tag}`) && text.includes(`rejected-${tag}`) && /GPU error/.test(text)));
+  out.waitedMs = Math.round(performance.now() - t0);
   out.report = text.split('\n').slice(0, 8);
   ok('the uncaught error is in the log', text.includes(`thrown-${tag}`) && text.includes('GX010001.MP4'));
   ok('the failed promise is in the log', text.includes(`rejected-${tag}`) && text.includes('ride.mp4'));

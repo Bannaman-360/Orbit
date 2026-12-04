@@ -552,7 +552,7 @@ export async function finishCheck(api: EditorApi) {
     api.player.play();
     await sleep(500);
     const t0 = performance.now(), p0 = api.player.time;
-    while (performance.now() - t0 < 4000) { await api.nextRender(); const ts = api.lastResult()?.layers?.[0]?.frames[0]?.timestamp; if (ts !== undefined) seen.add(ts); }
+    while (performance.now() - t0 < 4000) { await Promise.race([api.nextRender(), sleep(1000)]); const ts = api.lastResult()?.layers?.[0]?.frames[0]?.timestamp; if (ts !== undefined) seen.add(ts); }
     const wall = (performance.now() - t0) / 1000, adv = (api.player.time - p0) / S;
     api.player.pause();
     const r = { source: `${m.width}×${m.height}@${m.fps.toFixed(0)}`, speed: +(adv / wall).toFixed(3), pictures: +(seen.size / wall).toFixed(1), stalls: api.player.stalls - st0 };

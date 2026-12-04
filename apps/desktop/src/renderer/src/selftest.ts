@@ -61,6 +61,7 @@ import { regularCheck } from './selftestRegular';
 import { masksCheck } from './selftestMasks';
 import { motionCheck } from './selftestMotion';
 import { finishCheck } from './selftestFinish';
+import { editsCheck } from './selftestEdits';
 import { adShots } from './selftestAdShots';
 import { tutorialShots } from './selftestTutorialShots';
 import { group } from './ui/dockModel';
@@ -846,14 +847,16 @@ async function perfCheck(api: EditorApi) {
 }
 
 export async function runSelftest(api: EditorApi) {
+  // (Printed lines end up in a timed-out run's report, so it says how far it got.)
+  console.log(`[selftest] ${api.mode} started`);
   if (api.mode === 'tutshots' || api.mode?.startsWith('tut-')) {
     try { await ace.selftestDone(await tutorialShots(api)); }
     catch (e) { await ace.selftestDone({ error: String((e as Error).stack ?? e) }); }
     return;
   }
-  if (api.mode === 'flat' || api.mode === 'flatprobe' || api.mode === 'stab' || api.mode === 'lensdump' || api.mode === 'reallooks' || api.mode === 'realplay' || api.mode === 'realsteady' || api.mode === 'follow' || api.mode === 'closetrack' || api.mode === 'realfollow' || api.mode === 'equirect' || api.mode === 'cameras' || api.mode === 'equirectmotion' || api.mode === 'chapters' || api.mode === 'card' || api.mode === 'cardquit' || api.mode === 'speed' || api.mode === 'colorprobe' || api.mode === 'colorroutes' || api.mode === 'colorfacts' || api.mode === 'color' || api.mode === 'seamlook' || api.mode === 'seam' || api.mode === 'seamfit' || api.mode === 'seamcheck' || api.mode === 'lens' || api.mode === 'exporttag' || api.mode === 'export' || api.mode === 'lenslook' || api.mode === 'strip' || api.mode === 'scrubback' || api.mode === 'framestep' || api.mode === 'gauges' || api.mode === 'drop' || api.mode === 'airtime' || api.mode === 'tenbit' || api.mode === 'tenbitexport' || api.mode === 'tour' || api.mode === 'report' || api.mode === 'odd' || api.mode === 'long' || api.mode === 'markers' || api.mode === 'snap' || api.mode === 'protrim' || api.mode === 'pool' || api.mode === 'compat' || api.mode === 'projects' || api.mode === 'layers' || api.mode === 'masks' || api.mode === 'motion' || api.mode === 'finish' || api.mode === 'beta8' || api.mode === 'regular' || api.mode === 'ai' || api.mode === 'aispeed' || api.mode === 'spectrum' || api.mode === 'spectrumplay' || api.mode === 'keys' || api.mode === 'highlights' || api.mode === 'adshots' || api.mode === 'licence' || api.mode === 'startup') {
+  if (api.mode === 'flat' || api.mode === 'flatprobe' || api.mode === 'stab' || api.mode === 'lensdump' || api.mode === 'reallooks' || api.mode === 'realplay' || api.mode === 'realsteady' || api.mode === 'follow' || api.mode === 'closetrack' || api.mode === 'realfollow' || api.mode === 'equirect' || api.mode === 'cameras' || api.mode === 'equirectmotion' || api.mode === 'chapters' || api.mode === 'card' || api.mode === 'cardquit' || api.mode === 'speed' || api.mode === 'colorprobe' || api.mode === 'colorroutes' || api.mode === 'colorfacts' || api.mode === 'color' || api.mode === 'seamlook' || api.mode === 'seam' || api.mode === 'seamfit' || api.mode === 'seamcheck' || api.mode === 'lens' || api.mode === 'exporttag' || api.mode === 'export' || api.mode === 'lenslook' || api.mode === 'strip' || api.mode === 'scrubback' || api.mode === 'framestep' || api.mode === 'gauges' || api.mode === 'drop' || api.mode === 'airtime' || api.mode === 'tenbit' || api.mode === 'tenbitexport' || api.mode === 'tour' || api.mode === 'report' || api.mode === 'odd' || api.mode === 'long' || api.mode === 'markers' || api.mode === 'snap' || api.mode === 'protrim' || api.mode === 'pool' || api.mode === 'compat' || api.mode === 'projects' || api.mode === 'layers' || api.mode === 'masks' || api.mode === 'motion' || api.mode === 'finish' || api.mode === 'beta8' || api.mode === 'regular' || api.mode === 'ai' || api.mode === 'aispeed' || api.mode === 'spectrum' || api.mode === 'spectrumplay' || api.mode === 'keys' || api.mode === 'highlights' || api.mode === 'adshots' || api.mode === 'licence' || api.mode === 'startup' || api.mode === 'edits') {
     try {
-      await ace.selftestDone(api.mode === 'startup' ? { fails: [], readyMs: Math.round(performance.now()), packaged: (await ace.info()).packaged } : api.mode === 'tour' ? await tourCheck(api) : api.mode === 'report' ? await reportCheck(api) : api.mode === 'compat' ? await compatCheck(api) : api.mode === 'projects' ? await projectsCheck(api) : api.mode === 'layers' ? await layersCheck(api) : api.mode === 'regular' ? await regularCheck(api) : api.mode === 'ai' ? await aiCheck(api) : api.mode === 'aispeed' ? await aiSpeedCheck() : api.mode === 'spectrum' ? await spectrumCheck(api) : api.mode === 'spectrumplay' ? await spectrumPlay(api) : api.mode === 'keys' ? await keysCheck(api) : api.mode === 'highlights' ? await highlightsCheck(api) : api.mode === 'adshots' ? await adShots(api) : api.mode === 'licence' ? await licenceCheck(api) : api.mode === 'masks' ? await masksCheck(api) : api.mode === 'motion' ? await motionCheck(api) : api.mode === 'finish' ? await finishCheck(api) : api.mode === 'beta8' ? await beta8Check(api) : api.mode === 'odd' ? await oddCheck(api) : api.mode === 'long' ? await longCheck(api) : api.mode === 'markers' ? await markersCheck(api) : api.mode === 'snap' ? await snapCheck(api) : api.mode === 'protrim' ? await proTrimCheck(api) : api.mode === 'pool' ? await poolCheck(api) : api.mode === 'tenbitexport' ? await tenbitExport() : api.mode === 'tenbit' ? await tenbitProbe() : api.mode === 'airtime' ? await airtimeCheck(api) : api.mode === 'drop' ? await dropCheck(api) : api.mode === 'gauges' ? await gaugesCheck(api) : api.mode === 'scrubback' ? await scrubBackCheck(api) : api.mode === 'framestep' ? await frameStepCheck(api) : api.mode === 'strip' ? await stripCheck(api) : api.mode === 'lenslook' ? await lensLookCheck(api) : api.mode === 'export' ? await exportCheck() : api.mode === 'exporttag' ? await exportTag() : api.mode === 'lens' ? await lensCheck(api) : api.mode === 'colorprobe' ? await colorProbe() : api.mode === 'seam' ? await seamMeasure() : api.mode === 'seamcheck' ? await seamCheck() : api.mode === 'seamfit' ? await seamFit() : api.mode === 'seamlook' ? await seamLook() : api.mode === 'color' ? await colorCheck(api) : api.mode === 'colorfacts' ? await colorFacts() : api.mode === 'colorroutes' ? await colorRoutes() : api.mode === 'speed' ? await speedCheck(api) : api.mode === 'card' ? await cardCheck(api) : api.mode === 'cardquit' ? await cardQuit() : api.mode === 'chapters' ? await chapterCheck(api) : api.mode === 'equirectmotion' ? await equirectMotion() : api.mode === 'equirect' ? await equirectCheck(api) : api.mode === 'cameras' ? await camerasCheck(api) : api.mode === 'closetrack' ? await closeTrackCheck() : api.mode === 'realfollow' ? await realFollow() : api.mode === 'follow' ? await followCheck(api) : api.mode === 'flat' ? await flatCheck(api) : api.mode === 'stab' ? await stabCheck(api) : api.mode === 'realsteady' ? await realSteady('GX010133.MP4') : api.mode === 'realplay' ? await realPlay(api, 'GX010133.MP4') : api.mode === 'reallooks' ? await realLooks('GX010133.MP4') : api.mode === 'lensdump' ? await lensDump('GX010133.MP4') : await flatProbe());
+      await ace.selftestDone(api.mode === 'startup' ? { fails: performance.now() > 4000 ? [`the editor took ${Math.round(performance.now())} ms to be ready (limit 4000; about 400 is usual)`] : [], readyMs: Math.round(performance.now()), packaged: (await ace.info()).packaged } : api.mode === 'edits' ? await editsCheck(api) : api.mode === 'tour' ? await tourCheck(api) : api.mode === 'report' ? await reportCheck(api) : api.mode === 'compat' ? await compatCheck(api) : api.mode === 'projects' ? await projectsCheck(api) : api.mode === 'layers' ? await layersCheck(api) : api.mode === 'regular' ? await regularCheck(api) : api.mode === 'ai' ? await aiCheck(api) : api.mode === 'aispeed' ? await aiSpeedCheck() : api.mode === 'spectrum' ? await spectrumCheck(api) : api.mode === 'spectrumplay' ? await spectrumPlay(api) : api.mode === 'keys' ? await keysCheck(api) : api.mode === 'highlights' ? await highlightsCheck(api) : api.mode === 'adshots' ? await adShots(api) : api.mode === 'licence' ? await licenceCheck(api) : api.mode === 'masks' ? await masksCheck(api) : api.mode === 'motion' ? await motionCheck(api) : api.mode === 'finish' ? await finishCheck(api) : api.mode === 'beta8' ? await beta8Check(api) : api.mode === 'odd' ? await oddCheck(api) : api.mode === 'long' ? await longCheck(api) : api.mode === 'markers' ? await markersCheck(api) : api.mode === 'snap' ? await snapCheck(api) : api.mode === 'protrim' ? await proTrimCheck(api) : api.mode === 'pool' ? await poolCheck(api) : api.mode === 'tenbitexport' ? await tenbitExport() : api.mode === 'tenbit' ? await tenbitProbe() : api.mode === 'airtime' ? await airtimeCheck(api) : api.mode === 'drop' ? await dropCheck(api) : api.mode === 'gauges' ? await gaugesCheck(api) : api.mode === 'scrubback' ? await scrubBackCheck(api) : api.mode === 'framestep' ? await frameStepCheck(api) : api.mode === 'strip' ? await stripCheck(api) : api.mode === 'lenslook' ? await lensLookCheck(api) : api.mode === 'export' ? await exportCheck() : api.mode === 'exporttag' ? await exportTag() : api.mode === 'lens' ? await lensCheck(api) : api.mode === 'colorprobe' ? await colorProbe() : api.mode === 'seam' ? await seamMeasure() : api.mode === 'seamcheck' ? await seamCheck() : api.mode === 'seamfit' ? await seamFit() : api.mode === 'seamlook' ? await seamLook() : api.mode === 'color' ? await colorCheck(api) : api.mode === 'colorfacts' ? await colorFacts() : api.mode === 'colorroutes' ? await colorRoutes() : api.mode === 'speed' ? await speedCheck(api) : api.mode === 'card' ? await cardCheck(api) : api.mode === 'cardquit' ? await cardQuit() : api.mode === 'chapters' ? await chapterCheck(api) : api.mode === 'equirectmotion' ? await equirectMotion() : api.mode === 'equirect' ? await equirectCheck(api) : api.mode === 'cameras' ? await camerasCheck(api) : api.mode === 'closetrack' ? await closeTrackCheck() : api.mode === 'realfollow' ? await realFollow() : api.mode === 'follow' ? await followCheck(api) : api.mode === 'flat' ? await flatCheck(api) : api.mode === 'stab' ? await stabCheck(api) : api.mode === 'realsteady' ? await realSteady('GX010133.MP4') : api.mode === 'realplay' ? await realPlay(api, 'GX010133.MP4') : api.mode === 'reallooks' ? await realLooks('GX010133.MP4') : api.mode === 'lensdump' ? await lensDump('GX010133.MP4') : await flatProbe());
     } catch (e) {
       await ace.capture('flat-crash');
       await ace.selftestDone({ error: String((e as Error).stack ?? e) });
@@ -907,6 +910,7 @@ export async function runSelftest(api: EditorApi) {
       const media = await getMedia(file!);
       const defaults = { ...TRACKER };
       const out: Record<string, unknown> = {};
+      const fails: string[] = [];
       const starts: [number, number, [number, number]?][] = [[4.42, 6], [4.42, 10], [5.42, 8], [6.42, 18], [7.42, 26], [8.43, 10], [4.42, 8, [0.2, 0.2]], [5.42, 10, [-0.2, 0.15]], [8.43, 12, [0.2, -0.2]]];
       const variants: [string, Partial<typeof TRACKER>][] = [
         ['default', {}],
@@ -916,15 +920,25 @@ export async function runSelftest(api: EditorApi) {
         const res: Record<string, unknown> = {};
         let tot = 0, n = 0;
         for (const [t, size, off] of starts) {
+          console.log(`[rider] ${t}s box ${size}${off ? ' off' : ''}`);
           const a = await riderCheck(media, `${name}-${t}-${size}`, size, t, off);
           const [o, m] = a.score.onRider.split('/').map(Number);
           tot += o!; n += m!;
           res[`${t}s box ${size}${off ? ' off' : ''}`] = `${a.score.onRider}  ${a.probe}  ${a.score.errs}  ${a.speed}`;
         }
         out[`${name} ${tot}/${n}`] = res;
+        // Limits (the scores were 121/123 with every case at least 3 of 5 on 2026-12-04): the whole
+        // set has to stay at 95 %, and no start may lose the rider most of the time.
+        if (name === 'default') {
+          if (tot < 0.95 * n) fails.push(`rider kept ${tot}/${n} (under 95 %)`);
+          for (const [k, v] of Object.entries(res)) {
+            const [o, m] = String(v).split(/\s+/)[0]!.split('/').map(Number);
+            if (m && o! / m < 0.6) fails.push(`${k}: rider kept only ${o}/${m}`);
+          }
+        }
       }
       Object.assign(TRACKER, defaults);
-      await ace.selftestDone(out);
+      await ace.selftestDone({ fails, ...out });
     } catch (e) {
       await ace.selftestDone({ error: String(e), stack: (e as Error).stack });
     }
@@ -1078,7 +1092,13 @@ export async function runSelftest(api: EditorApi) {
       const media = await getMedia(real[0]!);
       const res = await dumpSyncFrames(media, 25);
       const syncOffsetMs = ((media.stabilizer.data as { syncOffsetUs?: number } | null)?.syncOffsetUs ?? 0) / 1000;
-      await ace.selftestDone({ path: real[0], syncOffsetMs, coriFit: media.stabilizer.coriFit, n: res.n });
+      // Limits from GS010004 on 2026-12-04 (offset 60 ms, 750 frames): the camera's motion has to
+      // be found, matched to its axes, and line up with the picture within a quarter second.
+      const fails: string[] = [];
+      if (!(res.n >= 500)) fails.push(`only ${res.n} frames compared`);
+      if (!media.stabilizer.coriFit) fails.push('the camera’s motion couldn’t be matched to the picture');
+      if (!(Math.abs(syncOffsetMs) < 250)) fails.push(`motion and picture are ${syncOffsetMs.toFixed(0)} ms apart`);
+      await ace.selftestDone({ fails, path: real[0], syncOffsetMs, coriFit: media.stabilizer.coriFit, n: res.n });
     } catch (e) {
       await ace.selftestDone({ error: String(e), stack: (e as Error).stack });
     }

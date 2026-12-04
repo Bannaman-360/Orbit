@@ -31,6 +31,15 @@ export async function gaugesCheck(api: EditorApi) {
   let tl = addClip(emptyTimeline(), { ...newClip(m.path, m.durationUs, true), outUs: end });
   tl = { ...tl, overlays: [g('gforce', 'graph', 0.25, 0.3), g('speed', 'graph', 0.75, 0.3), g('gforce', 'needle', 0.25, 0.75), g('speed', 'dial', 0.75, 0.75)] };
   out.accel = m.telemetry.accelRange ? 'yes' : 'no';
+  // GS010083 has no GPS, so its speed gauges would never move: the speed checks read GS010004
+  // (GPS through the ride) from 400 s, where the rider is moving.
+  const gpsPath = all.find((f) => /max2\/GS010004\.360$/.test(f));
+  const mg = gpsPath ? await getMedia(gpsPath) : null;
+  ok('a clip with GPS for the speed gauges (fixtures/max2/GS010004.360)', !!mg?.telemetry.hasGps);
+  const gg = (kind: GaugeKind, style: GaugeStyle, x: number, y: number) => ({ ...newGaugeOverlay(kind, 0, mg!.durationUs), style, x, y, animation: 'none' as const });
+  const tlGps: Timeline | null = mg?.telemetry.hasGps ? { ...addClip(emptyTimeline(), newClip(mg.path, mg.durationUs, true)), overlays: [gg('speed', 'graph', 0.75, 0.3), gg('speed', 'dial', 0.75, 0.75)] } : null;
+  /** Which timeline, overlay and start time each moving check reads. */
+  const cases = (names: [number, string, number, string][]) => names.flatMap(([i, name, gi, kind]) => kind === 'speed' ? (tlGps ? [{ t: tlGps, i: gi, name, from: 400 * S }] : []) : [{ t: tl, i, name, from: 0 }]);
   // A gauge that has nothing to show says why (and one that has data says nothing).
   const speedNote = rideDataNote(tl, 15 * S, tl.overlays[1]!), gNote = rideDataNote(tl, 15 * S, tl.overlays[0]!);
   ok('an empty gauge says why', (m.telemetry.hasGps ? speedNote === null : /no GPS|no ride data/.test(speedNote ?? '')) && (m.telemetry.hasAccel ? gNote === null : !!gNote), { gps: m.telemetry.hasGps, speedNote, gNote });
@@ -38,15 +47,15 @@ export async function gaugesCheck(api: EditorApi) {
   // 1. A scrolling graph only slides: frame n+1 equals frame n moved left by the elapsed time.
   const graphBox = (o: (typeof tl.overlays)[number], W: number, H: number) => { const s = o.size * H, w = s * 3.2, h = s * 1.2; return { x: Math.round(o.x * W - w / 2 + s * 0.14), y: Math.round(o.y * H - h / 2 + s * 0.46), w: Math.round(w - s * 0.28), h: Math.round(h - s * 0.6) }; };
   const W = 1280, H = 720, dt = 1e6 / 60;
-  const only = (i: number): Timeline => ({ ...tl, overlays: [tl.overlays[i]!] });
-  for (const [i, name] of [[0, 'G-force graph'], [1, 'speed graph']] as const) {
-    const o = tl.overlays[i]!, b = graphBox(o, W, H), span = 10 * S;
+  const only = (t: Timeline, i: number): Timeline => ({ ...t, overlays: [t.overlays[i]!] });
+  for (const { t: tlx, i, name, from } of cases([[0, 'G-force graph', 0, 'gforce'], [1, 'speed graph', 0, 'speed']])) {
+    const o = tlx.overlays[i]!, b = graphBox(o, W, H), span = 10 * S;
     const errs: number[] = [];
     // A step of exactly one pixel, so a steady line is the same picture moved one pixel left.
     const pxDt = span / b.w;
     for (let k = 0; k < 40; k++) {
-      const T = 15 * S + k * 0.37 * S;
-      const a = draw(only(i), T), c = draw(only(i), T + pxDt);
+      const T = from + 15 * S + k * 0.37 * S;
+      const a = draw(only(tlx, i), T), c = draw(only(tlx, i), T + pxDt);
       const shift = 1;
       // Compare a's graph moved by `shift` px with c (bilinear in x), ignoring the newest 6 px.
       let d = 0, n = 0;
@@ -64,13 +73,14 @@ export async function gaugesCheck(api: EditorApi) {
   }
 
   // 2. Needles and numbers: no shiver at 60 fps, number changes at most 10 times a second.
-  for (const [i, name] of [[2, 'G-force needle'], [3, 'speed dial']] as const) {
-    const o = tl.overlays[i]!, shiver: number[] = [];
-    let changes = 0, last = '', avail = 0, flips = 0;
+  for (const { t: tlx, i, name, from } of cases([[2, 'G-force needle', 0, 'gforce'], [3, 'speed dial', 1, 'speed']])) {
+    const o = tlx.overlays[i]!, shiver: number[] = [];
+    let changes = 0, last = '', avail = 0, flips = 0, lo = Infinity, hi = -Infinity;
     for (let k = 0; k < 60 * 20; k++) {
-      const T = 5 * S + k * dt, r = [0, 1, 2].map((j) => gaugeReading(o, tl, T + j * dt));
+      const T = from + 5 * S + k * dt, r = [0, 1, 2].map((j) => gaugeReading(o, tlx, T + j * dt));
       if (r.every((x) => x.available)) {
         avail++;
+        lo = Math.min(lo, r[0]!.fraction); hi = Math.max(hi, r[0]!.fraction);
         // Shiver: how much the needle's movement changes from one frame to the next (a real
         // swing is smooth; shaking reverses every frame).
         shiver.push(Math.abs(r[2]!.fraction - 2 * r[1]!.fraction + r[0]!.fraction) * 270);
@@ -84,7 +94,9 @@ export async function gaugesCheck(api: EditorApi) {
     const p95 = shiver[Math.floor(shiver.length * 0.95)] ?? 0;
     // Shaking = the needle turning back and forth many times a second.
     const perSec = flips / (avail / 60 || 1);
-    ok(`${name} moves smoothly`, !avail || perSec < 4, { frames: avail, reversalsPerSecond: +perSec.toFixed(2), p95accelPx: +(p95 * tip).toFixed(3) });
+    // (It has to have something to show, and move, or the smoothness check means nothing.)
+    ok(`${name} has a reading and moves`, avail >= 60 * 20 * 0.9 && hi - lo > 0.02, { frames: avail, swing: +(hi - lo).toFixed(3) });
+    ok(`${name} moves smoothly`, avail > 0 && perSec < 4, { frames: avail, reversalsPerSecond: +perSec.toFixed(2), p95accelPx: +(p95 * tip).toFixed(3) });
     ok(`${name} number is readable`, changes / 20 <= 10.5, { changesPerSecond: changes / 20 });
   }
 

@@ -1,8 +1,13 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { onGpuError } from '@ace/media360';
 import { ace } from './api';
 import './styles.css';
+
+// GPU mistakes go straight to the problem log (the console route could miss them), and to the
+// console as a warning for anyone watching.
+onGpuError((message) => { ace.logError('gpu', message); console.warn(message); });
 
 /**
  * If drawing the editor ever fails, this shows what to do instead of leaving an empty window:

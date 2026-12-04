@@ -291,8 +291,8 @@ export async function uiCheck(api: EditorApi) {
     api.player.seek(2 * S);
     await sleep(300);
     const avg = async () => {
-      await api.nextRender();
-      await api.nextRender();
+      await Promise.race([api.nextRender(), sleep(1000)]);
+      await Promise.race([api.nextRender(), sleep(1000)]);
       const o = new OffscreenCanvas(16, 9), x = o.getContext('2d')!;
       const bmp = await createImageBitmap(canvas);
       x.drawImage(bmp, 0, 0, 16, 9);

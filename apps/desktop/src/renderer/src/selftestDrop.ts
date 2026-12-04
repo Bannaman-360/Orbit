@@ -4,6 +4,7 @@ import { addClip, emptyTimeline, newClip } from '@ace/project';
 import { ace } from './api';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
+import { generateTone } from './synth';
 import { sleep } from './sleep';
 
 const S = 1e6;
@@ -43,13 +44,14 @@ export async function dropCheck(api: EditorApi) {
   ok('dropped past the end: goes last', /GS010116/.test(api.getTimeline().clips.at(-1)!.mediaPath) && api.getTimeline().clips.length === 3);
 
   // Sound dropped on the timeline becomes music at that point.
-  const tone = all.find((f) => f.endsWith('test-tone.wav'));
+  // (Made here when the fixtures don't have it yet, so the check always runs.)
+  const tone = all.find((f) => f.endsWith('test-tone.wav')) ?? await generateTone(20).catch(() => undefined);
   if (tone) {
     await F('copy', tone, 'away/tone.wav');
     await api.dropPaths!([(await ace.selftestOut('away')) + '/tone.wav'], 2 * S);
     const mus = api.getTimeline().audio.at(-1);
     ok('music dropped on the timeline starts there', !!mus && Math.abs(mus.startUs - 2 * S) < 1000, mus?.startUs);
-  } else out['music drop'] = 'skipped (no test tone)';
+  } else ok('music dropped on the timeline starts there', false, 'no test tone, and it couldn’t be made');
 
   // Something that isn't a video: said so, and the file stays unreadable.
   await api.dropPaths!(['/etc/hosts']);

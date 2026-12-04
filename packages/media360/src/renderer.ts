@@ -117,6 +117,10 @@ export interface Lut3D {
  * destroying devices repeatedly is slow and can crash the GPU process.
  */
 let devicePromise: Promise<GPUDevice> | null = null;
+let reportGpuError: ((message: string) => void) | null = null;
+/** Where GPU mistakes and a lost device go (the app's problem log). Without it they go to the console. */
+export function onGpuError(report: (message: string) => void) { reportGpuError = report; }
+const gpuError = (message: string) => { if (reportGpuError) reportGpuError(message); else console.error(message); };
 export function sharedDevice(): Promise<GPUDevice> {
   if (!devicePromise) {
     devicePromise = (async () => {
@@ -126,10 +130,10 @@ export function sharedDevice(): Promise<GPUDevice> {
       const device = await adapter.requestDevice();
       void device.lost.then((info) => {
         devicePromise = null;
-        if (info.reason !== 'destroyed') console.error(`GPU device lost: ${info.message || info.reason}`);
+        if (info.reason !== 'destroyed') gpuError(`GPU device lost: ${info.message || info.reason}`);
       });
       // Shader and validation mistakes would otherwise only be a warning nobody sees.
-      device.addEventListener('uncapturederror', (e) => console.error(`GPU error: ${(e as GPUUncapturedErrorEvent).error.message}`));
+      device.addEventListener('uncapturederror', (e) => gpuError(`GPU error: ${(e as GPUUncapturedErrorEvent).error.message}`));
       return device;
     })();
     devicePromise.catch(() => (devicePromise = null));

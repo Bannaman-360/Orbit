@@ -13,6 +13,7 @@
 - Links can no longer open a web page inside the editor: they open in your browser. A video dropped outside the areas that take it is ignored instead of replacing the editor.
 - A gauge with nothing to show (a clip with no GPS, or no ride data at all) now says why in its Look section and what to do about it.
 - The problem report no longer leaves out an error when lots of notes were logged in the same minute, and nothing of the editor keeps running behind the "Something went wrong" screen.
+- Help → Report a Problem now always includes graphics errors (they sometimes went missing).
 
 ## 0.1.0-beta.27
 

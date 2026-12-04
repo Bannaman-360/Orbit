@@ -513,12 +513,32 @@ ipcMain.handle('selftest:files', async (_e, what: string, a: string, b: string |
   }
   return null;
 });
-ipcMain.handle('selftest:done', async (_e, report: unknown) => {
-  if (!SELFTEST) throw new Error('Only in self-tests');
+// The last lines the window printed, so a test that hangs or crashes says where it got to.
+const selftestTail: string[] = [];
+let selftestFinished = false;
+async function selftestReport(report: unknown) {
+  if (selftestFinished) return;
+  selftestFinished = true;
   await mkdir(SELFTEST_OUT, { recursive: true });
   await writeFile(path.join(SELFTEST_OUT, 'report.json'), JSON.stringify(report, null, 2));
+}
+ipcMain.handle('selftest:done', async (_e, report: unknown) => {
+  if (!SELFTEST) throw new Error('Only in self-tests');
+  await selftestReport(report);
   setTimeout(() => app.quit(), 200);
 });
+if (SELFTEST) {
+  // A test that never finishes writes what it was doing and stops (scripts/selftest.sh gives the
+  // limit; a bare run gets 30 minutes), instead of running on until something kills it.
+  const limit = Number(process.argv.find((a) => a.startsWith('--selftest-timeout='))?.split('=')[1]) || 1800;
+  setTimeout(() => {
+    void selftestReport({ error: `Timed out after ${limit} s: the test never finished. Last lines from the window are under lastLines.`, fails: [`timed out after ${limit} s`], lastLines: selftestTail }).finally(() => app.exit(1));
+  }, limit * 1000).unref();
+  app.on('render-process-gone', (_e, _wc, d) => {
+    if (d.reason === 'clean-exit') return;
+    void selftestReport({ error: `The window stopped (${d.reason}, exit code ${d.exitCode}) before the test finished.`, fails: [`window stopped: ${d.reason}`], lastLines: selftestTail }).finally(() => app.exit(1));
+  });
+}
 
 // --- Window appearance & menu bar ---------------------------------------------------------------
 
@@ -604,7 +624,11 @@ function createWindow() {
   win.on('enter-full-screen', () => win?.webContents.send('win:fullscreen', true));
   win.on('leave-full-screen', () => win?.webContents.send('win:fullscreen', false));
   win.webContents.on('console-message', (e) => {
-    if (SELFTEST) console.log(`[renderer] ${e.message}`);
+    if (SELFTEST) {
+      console.log(`[renderer] ${e.message}`);
+      selftestTail.push(e.message.slice(0, 400));
+      if (selftestTail.length > 40) selftestTail.shift();
+    }
     // Uncaught errors, failed promises and GPU errors in the window all arrive here.
     if (e.level === 'error') log('error', 'window', e.message);
   });

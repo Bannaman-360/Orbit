@@ -2,6 +2,7 @@
 // Prints no coordinates, only distances, so the output can be shared.
 //   npx -y tsx scripts/ride-data.ts <file.MP4|.360> [more files]
 import { open } from 'node:fs/promises';
+import goproTelemetry from '../packages/telemetry/node_modules/gopro-telemetry';
 import { openMedia } from '../packages/engine/src/source';
 import { extractOrientation } from '../packages/telemetry/src/gpmf-node';
 import { TelemetrySeries, type GpsSample } from '../packages/telemetry/src/metrics';
@@ -23,7 +24,7 @@ for (const path of process.argv.slice(2)) {
   const read = async (o: number, l: number) => { const b = Buffer.alloc(l); await fh.read(b, 0, l, o); return b; };
   const info = await openMedia({ size, read: async (o, l) => new Uint8Array(await read(o, l)) });
   console.log(`\n== ${path.split('/').pop()}  ${(size / 1e9).toFixed(2)} GB, ${f1(info.durationUs / 1e6)} s, ${info.videoTracks.map((v) => `${v.codec} ${v.width}x${v.height}`).join(' + ')}`);
-  if (!info.gpmfTrack) { console.log('no GPMF track'); continue; }
+  if (!info.gpmfTrack) { console.log('no GPMF track'); await fh.close(); continue; }
   const req = {
     samples: info.gpmfTrack.samples.map(({ offset, size, timestamp, duration }) => ({ offset, size, timestamp, duration })),
     durationUs: info.durationUs,
@@ -64,6 +65,29 @@ for (const path of process.argv.slice(2)) {
     }
     // A few raw samples (no coordinates) to see the field layout.
     for (const i of [0, Math.floor(gps.length / 2), gps.length - 1]) { const s = gps[i]!; console.log(`  sample ${i}: t ${f1(s.t / 1e6)} s, alt ${s.alt}, speed ${s.speed}, fix ${s.fix}`); }
+  }
+  if (process.env.RAW) {
+    // The GPS streams as the camera wrote them: every field but the position, and the sticky values.
+    const parts: Buffer[] = [];
+    for (const s of req.samples) parts.push(await read(s.offset, s.size));
+    const raw = (await goproTelemetry({ rawData: Buffer.concat(parts) }, { stream: ['GPS5', 'GPS9'], timeOut: 'cts', tolerant: true })) as unknown as Record<string, { 'device name'?: string; streams?: Record<string, { samples?: { cts: number; value: number[]; sticky?: Record<string, unknown> }[] }> }>;
+    for (const dev of Object.values(raw)) for (const [k, st] of Object.entries(dev.streams ?? {})) {
+      const ss = st.samples ?? [];
+      const sticky = new Map<string, number>();
+      for (const x of ss) if (x.sticky) sticky.set(JSON.stringify(x.sticky), (sticky.get(JSON.stringify(x.sticky)) ?? 0) + 1);
+      console.log(`raw ${dev['device name']} ${k}: ${ss.length} samples, ${ss[0]?.value.length} fields; sticky: ${[...sticky].slice(0, 8).map(([v, n]) => `${v}×${n}`).join(' ')}`);
+      for (let f = 2; f < (ss[0]?.value.length ?? 0); f++) {
+        const v = ss.map((x) => x.value[f]!).filter(Number.isFinite);
+        console.log(`  field ${f}: min ${Math.min(...v)}, p50 ${pct(v, 0.5)}, max ${Math.max(...v)}, distinct ${new Set(v).size}`);
+      }
+    }
+    // Jumps in position: steps faster than 30 m/s (108 km/h), with the reported speed there.
+    const bad: string[] = [];
+    for (let i = 1; i < gps.length; i++) {
+      const dt = (gps[i]!.t - gps[i - 1]!.t) / 1e6, m = metres(gps[i - 1]!, gps[i]!);
+      if (dt > 0 && m / dt > 30) bad.push(`${f1(gps[i]!.t / 1e6)} s: ${f1(m)} m in ${dt.toFixed(2)} s (reported ${kmh(gps[i]!.speed)} km/h, fix ${gps[i]!.fix})`);
+    }
+    console.log(`position jumps over 108 km/h: ${bad.length}${bad.length ? `\n  ${bad.slice(0, 15).join('\n  ')}` : ''}`);
   }
   const series = new TelemetrySeries(gps, d.accl);
   console.log(`app: hasGps ${series.hasGps}, max speed ${kmh(series.maxSpeed)} km/h, distance ${f1(series.totalDistance)} m, max G ${f1(series.maxG)}`);

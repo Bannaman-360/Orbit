@@ -86,7 +86,10 @@ async function lostDeviceCheck(api: EditorApi, ok: (n: string, pass: boolean, in
   const t0 = performance.now();
   while (performance.now() - t0 < 8000 && !(after.mean > 10 && diff(before.px, after.px) < 40)) after = await grab();
   out.lostDeviceRecoverMs = Math.round(performance.now() - t0);
-  ok('lost device: the preview draws again', after.mean > 10 && Math.abs(after.mean - before.mean) < 30, { before: +before.mean.toFixed(1), after: +after.mean.toFixed(1), diff: +diff(before.px, after.px).toFixed(1) });
+  /** What the problem log noted since the loss (for a failure). */
+  const noted = async () => { const t = await ace.reportText('selftest adapter'); const i = t.indexOf('GPU device lost'); return i < 0 ? [] : t.slice(i).split('\n').slice(0, 12).map((l) => l.slice(0, 300)); };
+  const drewAgain = after.mean > 10 && Math.abs(after.mean - before.mean) < 30;
+  ok('lost device: the preview draws again', drewAgain, { before: +before.mean.toFixed(1), after: +after.mean.toFixed(1), diff: +diff(before.px, after.px).toFixed(1), ...(drewAgain ? {} : { log: await noted() }) });
   const notice = document.querySelector('.notice')?.textContent ?? '';
   ok('lost device: the rider is told', /graphics card/i.test(notice), notice.slice(0, 80));
   // Playing goes on (the decoders were made again too).
@@ -99,7 +102,8 @@ async function lostDeviceCheck(api: EditorApi, ok: (n: string, pass: boolean, in
   api.player.pause();
   counting = false;
   const played = await grab();
-  ok('lost device: playback goes on', api.player.time - p0 > 1.0 * S && played.mean > 10, { movedS: +((api.player.time - p0) / S).toFixed(2), mean: +played.mean.toFixed(1), stalls: api.player.stalls - stalls0, renders, state: playingState });
+  const playedOn = api.player.time - p0 > 1.0 * S && played.mean > 10;
+  ok('lost device: playback goes on', playedOn, playedOn ? { movedS: +((api.player.time - p0) / S).toFixed(2) } : { movedS: +((api.player.time - p0) / S).toFixed(2), mean: +played.mean.toFixed(1), stalls: api.player.stalls - stalls0, renders, state: playingState, log: await noted() });
   // The film strip is made again.
   const stripped = await until(() => filmstripPending() === 0 && document.querySelectorAll('.clip-strip .strip-tile').length > 0 && [...document.querySelectorAll<HTMLElement>('.clip-strip .strip-tile')].every((t) => !!t.style.backgroundImage), 20000);
   ok('lost device: the film strip comes back', stripped, { pending: filmstripPending(), tiles: document.querySelectorAll('.clip-strip .strip-tile').length });

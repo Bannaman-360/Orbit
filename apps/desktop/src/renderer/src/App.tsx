@@ -580,7 +580,19 @@ export function App() {
         setError(`GPU: ${e}`);
         return;
       }
+      // A mistake while drawing one frame must not stop the preview for good: it is noted (once
+      // per kind) and the next frame is tried.
+      let lastFail = '';
       const loop = (now: number) => {
+        try {
+          frame(now);
+        } catch (e) {
+          const msg = e instanceof Error ? e.stack ?? e.message : String(e);
+          if (msg !== lastFail) { lastFail = msg; ace.logError('preview', msg); }
+          if (!stop) { cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }
+        }
+      };
+      const frame = (now: number) => {
         if (stop) return;
         // No preview on screen (after a drawing failure the editor is taken away a moment before this
         // loop is told to stop): wait for the next frame.

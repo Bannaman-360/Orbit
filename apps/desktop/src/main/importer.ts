@@ -114,6 +114,8 @@ export function setupImporter(o: ImporterOptions) {
   let worker: Worker | null = null, part = '', awake = 0;
   const finish = () => { worker = null; part = ''; powerSaveBlocker.stop(awake); void save(); };
   let slowMs = 0;
+  // Whether the window is playing: the copy steps aside for playback meanwhile.
+  let playing = false;
   const setSlow = (ms: number) => { slowMs = ms; };
 
   ipcMain.handle('card:import', async (_e, ids: string[]) => {
@@ -130,7 +132,7 @@ export function setupImporter(o: ImporterOptions) {
     const need = recs.reduce((s, r) => s + r.size, 0), free = (await destInfo()).free;
     if (free !== null && need > free - 200e6) throw new Error('There isn’t enough free space in that folder’s disk.');
     const job: ImportJob = { root, dest: to, recordings: recs };
-    const w = createWorker({ workerData: { job, slowMs } });
+    const w = createWorker({ workerData: { job, slowMs, playing } });
     worker = w;
     awake = powerSaveBlocker.start('prevent-app-suspension');
     let ended = false;
@@ -145,7 +147,10 @@ export function setupImporter(o: ImporterOptions) {
     w.on('error', (e) => died(e instanceof Error ? e.message : String(e)));
     w.on('exit', () => died('The import stopped unexpectedly.'));
   });
-  ipcMain.handle('card:control', (_e, what: 'pause' | 'resume' | 'stop') => { if (['pause', 'resume', 'stop'].includes(what)) worker?.postMessage(what); });
+  ipcMain.handle('card:control', (_e, what: 'pause' | 'resume' | 'stop' | 'playing' | 'still') => {
+    if (what === 'playing' || what === 'still') playing = what === 'playing';
+    if (['pause', 'resume', 'stop', 'playing', 'still'].includes(what)) worker?.postMessage(what);
+  });
 
   return {
     setDest, setSlow,

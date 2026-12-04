@@ -55,13 +55,43 @@ async function analyse(left: Float32Array, right: Float32Array | null, rate: num
 const fromHere = (n: number, first: number) => Array.from({ length: n }, (_, k) => (k + Math.max(0, Math.min(n - 1, first))) % n);
 
 /**
- * Starts reading a file's spectrum (once), from about `nearUs` (the playhead) on and then the rest;
- * resolves when all of it is known (null: no sound).
+ * A file being read: where its gauge last looked (media µs), whether an export is waiting for all
+ * of it, and how to wake the reader when either changes.
  */
-export function loadSpectrum(path: string, music: boolean, nearUs = 0): Promise<Columns | null> {
-  const key = `${music ? 'm' : 'c'}|${path}`;
+interface Job { want: number; urgent: boolean; wake: (() => void) | null }
+const jobs = new Map<string, Job>();
+let playing = false;
+/** For checks: blocks of sound read for spectrums, and how many of them while playing. */
+export const spectrumStats = { blocks: 0, whilePlaying: 0 };
+/** Within this many seconds of the next block's start, it is read during playback too. */
+const AHEAD_S = 4;
+
+/**
+ * While playing, only the sound at the playhead is read (playback is decoding it anyway); the rest
+ * waits for a pause. Reading a long ride's whole sound while it plays took the editor's time from
+ * the picture: frames came late on long rides.
+ */
+export function pauseSpectrum(p: boolean) {
+  if (p === playing) return;
+  playing = p;
+  if (!p) jobs.forEach((j) => j.wake?.());
+}
+
+const keyOf = (path: string, music: boolean) => `${music ? 'm' : 'c'}|${path}`;
+
+/**
+ * Starts reading a file's spectrum (once), from about `nearUs` (the playhead) on and then the rest;
+ * resolves when all of it is known (null: no sound). `urgent` (export) reads it all straight away,
+ * even while playing.
+ */
+export function loadSpectrum(path: string, music: boolean, nearUs = 0, urgent = false): Promise<Columns | null> {
+  const key = keyOf(path, music);
+  const job = jobs.get(key);
+  if (job && urgent && !job.urgent) { job.urgent = true; job.wake?.(); }
   let p = loading.get(key);
   if (!p) {
+    const j: Job = { want: nearUs, urgent, wake: null };
+    jobs.set(key, j);
     p = (async () => {
       const sound = await soundOf(path, music);
       if (!sound) return null;
@@ -70,15 +100,30 @@ export function loadSpectrum(path: string, music: boolean, nearUs = 0): Promise<
       kept.set(key, c);
       const blocked = Number.isFinite(sound.blockS);
       const blocks = blocked ? Math.ceil(sound.seconds / sound.blockS) : 1;
-      const near = Math.round(nearUs / SPECTRUM_STEP_US);
-      for (const i of fromHere(blocks, blocked ? Math.floor(nearUs / 1e6 / sound.blockS) : 0)) {
-        const buf = await (sound.peek ? sound.peek(i) : sound.fetch(i));
+      const done = new Uint8Array(blocks);
+      for (let left = blocks; left > 0; left--) {
+        // The block the gauge is looking at, or the nearest one after it not read yet.
+        let i = 0, fetchIt = false;
+        for (;;) {
+          const here = blocked ? Math.max(0, Math.min(blocks - 1, Math.floor(j.want / 1e6 / sound.blockS))) : 0;
+          i = fromHere(blocks, here).find((k) => !done[k])!;
+          const soon = i === here || (i === here + 1 && i * sound.blockS - j.want / 1e6 < AHEAD_S);
+          if (!playing || j.urgent || soon) { fetchIt = playing && soon; break; }
+          await new Promise<void>((res) => { j.wake = res; });
+          j.wake = null;
+        }
+        done[i] = 1;
+        spectrumStats.blocks++;
+        if (playing) spectrumStats.whilePlaying++;
+        // (While playing, the block is kept: playback wants the same one.)
+        const buf = await (fetchIt || !sound.peek ? sound.fetch(i) : sound.peek(i));
         if (!buf) continue;
         const sr = buf.sampleRate, start = blocked ? i * sound.blockS : 0;
         const l = buf.getChannelData(0), r = buf.numberOfChannels > 1 ? buf.getChannelData(1) : null;
         const end = blocked ? Math.min(sound.seconds, start + sound.blockS) : sound.seconds;
         const s0 = Math.ceil((start * 1e6) / SPECTRUM_STEP_US), s1 = Math.min(steps, Math.ceil((end * 1e6) / SPECTRUM_STEP_US));
         const chunks = Math.ceil((s1 - s0) / CHUNK);
+        const near = Math.round(j.want / SPECTRUM_STEP_US);
         for (const k of fromHere(chunks, near >= s0 && near < s1 ? Math.floor((near - s0) / CHUNK) : 0)) {
           const a = s0 + k * CHUNK, b = Math.min(s1, a + CHUNK);
           if (a >= b) continue;
@@ -92,7 +137,7 @@ export function loadSpectrum(path: string, music: boolean, nearUs = 0): Promise<
         }
       }
       return c;
-    })().catch(() => null);
+    })().catch(() => null).finally(() => { jobs.delete(key); });
     loading.set(key, p);
   }
   return p;
@@ -113,7 +158,8 @@ export function spectrumSource(tl: Timeline, T: number, o: Pick<Overlay, 'listen
 
 /** The columns of a source, when (some of) it is read; starts reading it the first time, from `nearUs`. */
 export function spectrumColumns(path: string, music: boolean, nearUs = 0): Columns | null {
-  const c = kept.get(`${music ? 'm' : 'c'}|${path}`);
+  const key = keyOf(path, music), c = kept.get(key), job = jobs.get(key);
+  if (job) { job.want = nearUs; job.wake?.(); }
   if (!c) void loadSpectrum(path, music, nearUs);
   return c ?? null;
 }
@@ -121,8 +167,8 @@ export function spectrumColumns(path: string, music: boolean, nearUs = 0): Colum
 /** Reads every source a timeline's spectrum gauges might show (for export). */
 export async function prepareSpectrum(tl: Timeline): Promise<void> {
   if (!tl.overlays.some((o) => o.kind === 'spectrum')) return;
-  const jobs: Promise<unknown>[] = [];
-  for (const c of [...tl.clips, ...tl.connected]) jobs.push(loadSpectrum(c.mediaPath, false));
-  for (const a of tl.audio) if (!a.linkedClipId) jobs.push(loadSpectrum(a.path, true));
-  await Promise.all(jobs);
+  const reads: Promise<unknown>[] = [];
+  for (const c of [...tl.clips, ...tl.connected]) reads.push(loadSpectrum(c.mediaPath, false, 0, true));
+  for (const a of tl.audio) if (!a.linkedClipId) reads.push(loadSpectrum(a.path, true, 0, true));
+  await Promise.all(reads);
 }

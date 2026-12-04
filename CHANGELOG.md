@@ -6,6 +6,7 @@
 - Your own bit rate (Pro). In Export, set Quality to Your own bit rate and type the Mbit/s you want, from 1 to 400, for H.264, HEVC and 10-bit HEVC (ProRes keeps its own). It's saved with your own export settings. The export holds to that rate rather than saving bits on simple shots. On a Mac, H.264 and HEVC stop at about 240 Mbit/s; 10-bit HEVC reaches 300 on busy footage (about 250 on a smooth sky).
 
 **Fixes**
+- Speed, distance, map and jump distance now work on rides where the camera never marked a GPS fix but still recorded a usable track (a MAX 2 clip read as "no GPS" although it measured 52 km/h). Position glitches that a weak signal brings are left out, so the map and distance don't jump around.
 - Airtime no longer counts picking up or putting down a camera that was standing still as a jump. When GPS shows you weren't moving, a dip and a knock aren't a jump (a 15-minute clip from a camera left standing used to show one 0.4 s "jump" at the very end).
 - Holding the left arrow on big clips (like a HERO's 4000×3000 10-bit video) now steps back smoothly, one frame after another, instead of stopping for about half a second every few frames. While the key is held the picture is a little softer; the sharp frame comes up as soon as you let go.
 - Subject tracking on 360 clips when you come right up to the camera: riding past it at arm's length used to lose you for good. Now the tracking follows you through the pass (from tiny, to filling the view, to riding off the other way) and picks you up again as you ride away. Auto zoom opens up as far as it needs while you're close (up to the Widest zoom, which now goes up on its own for a track like this), then closes back in. It keeps the size you framed instead of zooming in tight all along, and when you ride out of sight the view holds still instead of drifting.
@@ -15,6 +16,11 @@
 - The problem report no longer leaves out an error when lots of notes were logged in the same minute, and nothing of the editor keeps running behind the "Something went wrong" screen.
 - Help → Report a Problem now always includes graphics errors (they sometimes went missing).
 - When the graphics card crashes or resets (it happens on some Macs under heavy load), the preview no longer stays black or frozen until you restart. The preview, the film strip, the scopes, backward scrubbing and preview copies start again on their own within a second or two, and a short note tells you what happened. An export that was running stops and says so, instead of saving blank frames.
+- Pinching on a trackpad (or Ctrl/⌘ + scroll) over the timeline now only zooms it; it used to scroll the timeline sideways at the same time. Scrolling over the picture no longer scrolls anything else either.
+- Playing while recordings are being copied from a card stays smooth even when the computer is busy: the copy now steps aside while something plays (it runs a bit slower meanwhile, and back at full speed when you stop).
+- The problem log no longer fills with an error line on every AI run: the AI engine's own notes ("some nodes were not assigned to the preferred execution providers") are kept as notes.
+- Subject tracking at the very closest moment: as you passed right by a 360 camera, the view aimed at your legs and bike and your head went off the top of the picture. It now keeps your head and body in and lets the lowest part of the bike go first.
+- Subject tracking started with the box a little off the rider: it now settles onto the rider within the first second instead of staying on their feet or the ground beside them.
 
 ## 0.1.0-beta.27
 

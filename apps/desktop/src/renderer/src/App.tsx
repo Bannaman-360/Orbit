@@ -1261,9 +1261,11 @@ export function App() {
     if (cur?.clip.id !== id && i >= 0) seek(clipStarts(t)[i]! + 1);
   };
 
+  /** The key being handled is a repeat (held down). */
+  const keyRepeat = useRef(false);
   const step = (frames: number) => {
     stopShuttle();
-    player.step(frames, media?.fps ?? 30);
+    player.step(frames, media?.fps ?? 30, keyRepeat.current);
   };
 
   // --- Overlays, transitions, audio ------------------------------------------------------------
@@ -2011,7 +2013,7 @@ export function App() {
       if (e.type === 'keydown' && !e.repeat) togglePlay();
       return;
     }
-    if (e.type === 'keyup') { matcher.current.release(e).forEach((c) => c !== 'compare' && run[c]?.()); setCompare(false); return; }
+    if (e.type === 'keyup') { player.releaseHold(); matcher.current.release(e).forEach((c) => c !== 'compare' && run[c]?.()); setCompare(false); return; }
     if (typing) return;
     // Behind the import window, keys must not edit the timeline.
     if (cardOpen) { if (e.key === 'Escape') setCardOpen(false); return; }
@@ -2030,7 +2032,9 @@ export function App() {
     if (slider && /^(Arrow\w+|Home|End)$/.test(pressed) && !mods.includes('Mod') && !mods.includes('Alt')) return;
     const r = matcher.current.press(e, shortcuts, performance.now());
     if (r.known) e.preventDefault();
+    keyRepeat.current = e.repeat;
     r.run.forEach((c) => run[c]?.());
+    keyRepeat.current = false;
     if (r.wait) setTimeout(() => matcher.current.flush(performance.now()).forEach((c) => runRef.current[c]?.()), Math.max(0, r.wait - performance.now()) + 5);
   };
   useEffect(() => {

@@ -73,6 +73,13 @@ const tooFast = new WeakMap<PreviewSource, number>();
 const RESTART_WAIT_MS = 150;
 /** No new seek for this long = the user stopped dragging. */
 const DRAG_PAUSE_MS = 120;
+/**
+ * Pictures this big (pixels, one lens) take long to decode from a keyframe: holding the left arrow
+ * there shows the kept smaller pictures (as when dragging back), and the sharp one once let go.
+ */
+const BIG_PICTURE = 9e6;
+/** A held key that hasn't repeated for this long has been let go of (in case its keyup was missed). */
+const HOLD_GONE_MS = 400;
 
 export class TimelinePlayer {
   /** Keeps pictures for dragging backward (off: only keyframes, as before; for comparing). */
@@ -88,6 +95,8 @@ export class TimelinePlayer {
   private lastSeekAt = 0;
   /** Got here by the arrow keys (not a drag): only the exact frame is shown. */
   private stepping = false;
+  /** When the last repeat of a held step back came (0: not holding). */
+  private holdAt = 0;
   /** How long a screen refresh takes (ms). */
   private refreshMs = 1000 / 60;
   /** Called when playback starts, stops, seeks or crosses a cut (audio follows). */
@@ -103,6 +112,7 @@ export class TimelinePlayer {
     if (this.time >= this.duration - 20_000) this.seek(0);
     this.playing = true;
     this.stepping = false;
+    this.holdAt = 0;
     this.lastTick = null;
     this.onTransport?.(true, this.time);
   }
@@ -115,6 +125,7 @@ export class TimelinePlayer {
   seek(T: number) {
     this.lastSeekAt = performance.now();
     this.stepping = false;
+    this.holdAt = 0;
     this.time = Math.max(0, Math.min(T, Math.max(0, this.duration - 1)));
     this.resync();
     this.onTransport?.(this.playing, this.time);
@@ -124,14 +135,34 @@ export class TimelinePlayer {
    * Steps `frames` frames (arrow keys). Not a drag: the exact frame comes up, nothing on the way
    * (no keyframe or small stand-in while going back). Presses quicker than the frames can be
    * decoded add up; the picture catches up to where they lead.
+   * `held`: a repeat of a held key. Holding the left arrow on big pictures steps through the
+   * kept smaller ones (each a whole run from the keyframe would take half a second); the sharp
+   * frame comes up once the key is let go of.
    */
-  step(frames: number, fps: number) {
+  step(frames: number, fps: number, held = false) {
     this.pause();
     this.lastSeekAt = 0;
     this.stepping = true;
+    this.holdAt = held && frames < 0 ? performance.now() : 0;
     this.time = Math.max(0, Math.min(this.time + (frames * 1e6) / fps, Math.max(0, this.duration - 1)));
     this.resync();
     this.onTransport?.(this.playing, this.time);
+  }
+
+  /** A key was let go of: a held step back ends (the sharp frame comes up). */
+  releaseHold() {
+    this.holdAt = 0;
+  }
+
+  /** Holding the left arrow (and the key still repeating). */
+  private get holdingBack() {
+    return this.holdAt > 0 && this.stepping && !this.playing && performance.now() - this.holdAt < HOLD_GONE_MS;
+  }
+
+  /** Holding the left arrow on this clip steps through the kept smaller pictures. */
+  private heldBack(s: Slot) {
+    const t = s.media.tracks[0];
+    return this.holdingBack && s.source.level === 1 && TimelinePlayer.keepBackward && !!t && t.width * t.height > BIG_PICTURE;
   }
 
   /** Re-sync after the timeline was edited (clip trimmed, moved, removed…). */
@@ -165,7 +196,13 @@ export class TimelinePlayer {
       // (No need to wait when the decoders are on their way there anyway: stepping back a frame
       // while the last step is still being decoded just aims a little lower.)
       const reached = !dragging && s.decoders.every((d) => d.reaches(mediaUs));
-      if (reached || !(settling > 0 && settling < RESTART_WAIT_MS && !this.playing)) {
+      if (this.heldBack(s) && s.reverse?.has(mediaUs)) {
+        // Holding the left arrow, and the kept picture is there: the decoders wait for the key to be
+        // let go of (a run from the keyframe on every step would only slow the kept pictures down).
+        s.seekedTo = mediaUs;
+        s.refineTo = mediaUs;
+        s.lastTarget = mediaUs;
+      } else if (reached || !(settling > 0 && settling < RESTART_WAIT_MS && !this.playing)) {
         // Which way is the pointer moving? (Not compared with the picture: while dragging
         // backward the picture is a keyframe behind the pointer.)
         const backward = Number.isFinite(s.lastTarget) && mediaUs < s.lastTarget - 1000;
@@ -190,8 +227,9 @@ export class TimelinePlayer {
           s.lastTarget = mediaUs;
         }
       }
-    } else if (s.refineTo !== undefined && !dragging) {
-      // The drag paused: now get the exact frame (the keyframe stays up until it's ready).
+    } else if (s.refineTo !== undefined && !dragging && !this.heldBack(s)) {
+      // The drag paused (or the held key was let go of): now get the exact frame (the picture that
+      // is up stays until it's ready).
       for (const d of s.decoders) d.seek(s.refineTo, false);
       s.seekedTo = s.refineTo;
       s.refineTo = undefined;
@@ -258,8 +296,19 @@ export class TimelinePlayer {
       // while decoding catches up. Playing: only the exact frame.
       // While dragging backward, stay on the keyframe (frames decoded after it would creep forward).
       const at = slot.refineTo !== undefined ? Math.min(v.mediaUs, slot.seekedTo) : v.mediaUs;
-      // Dragging backward through the original: the pictures kept for that, when they are there.
-      if (slot.refineTo !== undefined && slot.source.level === 1 && TimelinePlayer.keepBackward) {
+      // Holding the left arrow on big pictures: the kept picture for this very frame when it's there,
+      // else the exact frame from the decoders, as for a single step.
+      const held = this.heldBack(slot);
+      if (held) {
+        slot.reverse ??= new ReverseCache(media);
+        const kept = slot.reverse.frameAt(v.mediaUs);
+        if (kept && (slot.shownTs < 0 || kept[0]!.timestamp <= slot.shownTs + 500)) {
+          slot.shownTs = kept[0]!.timestamp;
+          return { clip: v.clip, index: v.index, track: v.track, role: v.role, media, mediaUs: v.mediaUs, frames: kept, layout: slot.reverse.layout, level: slot.reverse.level };
+        }
+        // (Gone meanwhile, with the decoders not aimed here: aim them, and keep what is up until then.)
+        if (slot.refineTo !== undefined) { slot.refineTo = undefined; slot.seekedTo = Number.NaN; holding = true; return null; }
+      } else if (slot.refineTo !== undefined && slot.source.level === 1 && TimelinePlayer.keepBackward) {
         slot.reverse ??= new ReverseCache(media);
         const now = performance.now();
         if (slot.backLast && now > slot.backLast.t) slot.backSpeed = (slot.backSpeed ?? 0) * 0.8 + (Math.max(0, slot.backLast.us - v.mediaUs) / (now - slot.backLast.t)) * 0.2;

@@ -55,6 +55,16 @@ export class ReverseCache {
     return best === null ? null : s.frames.get(best)!;
   }
 
+  /** The kept picture for this very frame is there (nothing is asked to be made). */
+  has(us: number): boolean {
+    const key = this.keys[this.keyBefore(us)]!;
+    const s = this.stretches.find((x) => x.key === key);
+    if (!s) return false;
+    const frameUs = 1e6 / (this.media.fps || 30);
+    for (const t of s.frames.keys()) if (t <= us + 500 && us - t < frameUs) return true;
+    return false;
+  }
+
   /** Makes sure the stretch from keyframe k is (being) made, and the one before it next. */
   private want(k: number) {
     if (this.closed) return;

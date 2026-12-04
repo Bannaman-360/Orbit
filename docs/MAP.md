@@ -70,7 +70,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 | interface only | `ui tour` |
 | subject tracking (`tracker.ts`, `track.ts`) | `follow rider zoom closetrack` |
 | licence, Pro | `licence` |
-| before a release | `scripts/regress.sh` |
+| before a release | `scripts/regress.sh --quick` (the user runs the full one) |
 
 ## Other
 - Website: `site/` (`site.config.json` for name and prices; `site/README.md`). Workflows: `.github/workflows/installers.yml` (checks every push; releases), `site.yml`.

@@ -911,8 +911,6 @@ export async function runSelftest(api: EditorApi) {
       const starts: [number, number, [number, number]?][] = [[4.42, 6], [4.42, 10], [5.42, 8], [6.42, 18], [7.42, 26], [8.43, 10], [4.42, 8, [0.2, 0.2]], [5.42, 10, [-0.2, 0.15]], [8.43, 12, [0.2, -0.2]]];
       const variants: [string, Partial<typeof TRACKER>][] = [
         ['default', {}],
-        ['recentre .2', { recentre: 0.2 }],
-        ['recentre .3', { recentre: 0.3 }],
       ];
       for (const [name, cfg] of variants) {
         Object.assign(TRACKER, defaults, cfg);
@@ -925,7 +923,7 @@ export async function runSelftest(api: EditorApi) {
           res[`${t}s box ${size}${off ? ' off' : ''}`] = `${a.score.onRider}  ${a.probe}  ${a.score.errs}  ${a.speed}`;
         }
         out[`${name} ${tot}/${n}`] = res;
-        if (name === 'default') fails.push(...(tot < 121 ? [`rider followed at ${tot} of ${n} points (at least 121)`] : []));
+        if (name === 'default' && tot < 122) fails.push(`rider followed at ${tot} of ${n} points (at least 122)`);
       }
       Object.assign(TRACKER, defaults);
       await ace.selftestDone({ fails, ...out });

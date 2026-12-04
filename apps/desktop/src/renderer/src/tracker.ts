@@ -59,7 +59,8 @@ export const TRACKER = {
   movingFocus: 1.6,
   /** The same without motion data (still things measured up to 1.45 there, the rider from 1.58). */
   movingFocusBlind: 1.5,
-  recentre: 0.1,
+  /** 0.2 (was 0.1): a box started a little off the rider settles back on them (rider test 121 → 123 of 123; 0.3 lost one start). */
+  recentre: 0.2,
   /** Weight of the appearance (brightness) channel. */
   appearance: 1,
   /**
@@ -108,7 +109,7 @@ export const TRACKER = {
    * movement (degrees), so a subject taller than the view keeps its head in it (0 = the middle of
    * the movement). The followed view at its widest (170°, 16:9) reaches about 48° above and below.
    */
-  headRoom: 30,
+  headRoom: 25,
   /** How much a match where nothing moves still counts (1 = motion doesn't veto at all). */
   priorFloor: 1,
   /**
@@ -233,6 +234,8 @@ export interface TrackOutcome {
   confidence?: number[];
   /** Raw motion-blob size per step (degrees; -1 = nothing moving), for diagnostics. */
   blobs?: number[];
+  /** While following what moves past the camera: middle → top of the movement per step ('t:yaw/pitch→yaw/pitch'), for diagnostics. */
+  tops?: string[];
   /** How often the wide view was searched / its result taken, for diagnostics. */
   wide?: { searched: number; taken: number };
   /** Movement inside the box ÷ outside it at the start, for diagnostics. */
@@ -380,6 +383,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
   let motionSized = false;
   let lastPsr = 99, wideUsed = 0, wideTaken = 0;
   const blobLog: number[] | undefined = debugPatches ? [] : undefined;
+  const topLog: string[] = [];
   let vel = { yaw: 0, pitch: 0 };
   /** How fast the subject's size is changing (natural log per second), smoothed. */
   let zoomRate = 0;
@@ -595,18 +599,19 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       let total = 0;
       const rows = new Float64Array(N), rowX = new Float64Array(N);
       for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
-        const v = m[yy * N + xx]! - thr;
+        const v = m[yy * N + xx]! - thr / 2;
         if (v <= 0 || Math.abs(xx - cx) > band || Math.abs(yy - cy) > 2 * band) continue;
         rows[yy] += v; rowX[yy] += v * xx; total += v;
       }
-      // The top: where the highest 5% of the movement ends.
+      // The top: where the highest 3% of the movement ends.
       let acc = 0, ty = -1;
-      for (let yy = 0; yy < N && ty < 0; yy++) { acc += rows[yy]!; if (acc >= total * 0.05) ty = yy; }
+      for (let yy = 0; yy < N && ty < 0; yy++) { acc += rows[yy]!; if (acc >= total * 0.03) ty = yy; }
       if (ty >= 0 && ty < cy) {
         let w = 0, sx = 0;
         for (let yy = ty; yy <= Math.min(N - 1, ty + 2); yy++) { w += rows[yy]!; sx += rowX[yy]!; }
         const top = directionAt(lk, 1, (w > 0 ? sx / w - N / 2 : cx - N / 2) / (N / 2), -(ty - N / 2) / (N / 2));
         const span = top ? angleBetweenDirs(top, d) : 0;
+        if (top) topLog.push(`${(t / 1e6).toFixed(2)}:${d.yaw.toFixed(0)}/${d.pitch.toFixed(0)}→${top.yaw.toFixed(0)}/${top.pitch.toFixed(0)}`);
         if (top && span > TRACKER.headRoom) d = slerpDir(top, d, TRACKER.headRoom / span);
       }
     }
@@ -642,7 +647,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
     const last = points[cs.index - 1] ?? points[0]!;
     const spot = placeAt(last.t)?.(last.yaw, last.pitch);
     const left = !!spot && (Math.abs(spot.x) > 0.85 || Math.abs(spot.y) > 0.85 || !recorded(t, yaw, pitch));
-    return { left, points: points.slice(0, cs.index), lostAt: cs.t, confidence, blobs: blobLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog };
+    return { left, points: points.slice(0, cs.index), lostAt: cs.t, confidence, blobs: blobLog, tops: topLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog };
   };
   let probeLog: number[] = [];
   const framesFor = async (t: number): Promise<VideoFrame[]> => {
@@ -914,7 +919,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       points.push({ t, yaw, pitch, size: sizeNow() });
       if (i % 5 === 0) onProgress(i / times.length);
     }
-    return { points, confidence, blobs: blobLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog };
+    return { points, confidence, blobs: blobLog, tops: topLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog };
   } finally {
     wideR.destroy();
     decs.forEach((d) => d.close());

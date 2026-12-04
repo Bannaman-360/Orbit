@@ -111,7 +111,8 @@ export async function frameStepCheck(api: EditorApi) {
     if (heldMs < 0) res.holdDecoders = api.player.debug();
     ok(`${name}: holding the key lands exactly where the presses add up to`, heldMs >= 0 && shown() === f - presses, res.hold);
     // (When it does: each picture and where the playhead was, in frames from the start, and when.)
-    if (backJumps) res.holdSeen = seen.map((x) => [x.i - f, x.want - f, Math.round(x.t - h0)]);
+    const bigPic = lvl === 1 && m.tracks[0]!.width * m.tracks[0]!.height > 9e6;
+    if (backJumps || bigPic) res.holdSeen = seen.map((x) => [x.i - f, x.want - f, Math.round(x.t - h0)]);
     ok(`${name}: holding the key never moves the picture forward`, backJumps === 0, backJumps);
     // (Pictures over 9 MP at full quality, like GX010149's 4000×3000 10-bit: each step back past the
     // few frames kept is a new run from the keyframe, which takes this Mac about half a second. Not

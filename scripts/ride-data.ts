@@ -90,7 +90,7 @@ for (const path of process.argv.slice(2)) {
     console.log(`position jumps over 108 km/h: ${bad.length}${bad.length ? `\n  ${bad.slice(0, 15).join('\n  ')}` : ''}`);
   }
   const series = new TelemetrySeries(gps, d.accl);
-  console.log(`app: hasGps ${series.hasGps}, max speed ${kmh(series.maxSpeed)} km/h, distance ${f1(series.totalDistance)} m, max G ${f1(series.maxG)}`);
+  console.log(`app: hasGps ${series.hasGps}${series.weakGps ? " (weak, no fix marked)" : ""}, max speed ${kmh(series.maxSpeed)} km/h, distance ${f1(series.totalDistance)} m, max G ${f1(series.maxG)}`);
   const jumps = series.jumps();
   console.log(`jumps: ${jumps.length}`);
   for (const j of jumps.slice(0, 40)) console.log(`  ${f1(j.startUs / 1e6)} s, ${j.airMs} ms, landing ${j.landingG} G${j.speedMs !== undefined ? `, ${kmh(j.speedMs)} km/h, ${j.distanceM} m` : ''}`);

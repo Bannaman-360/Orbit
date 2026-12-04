@@ -28,11 +28,12 @@ export const TRACKER = {
   /** Narrowest tracking view (degrees): small subjects still get some room to move. */
   minFov: 12,
   /**
-   * Widest tracking view (degrees). Views wider than `bendFrom` bend towards an even-angle
-   * (fisheye) lens, so a subject right next to a 360 camera still gets a view `context` times
-   * its size with the same detail per degree everywhere (a flat lens can't go past ~120°).
+   * Widest tracking view (degrees). Wider makes following less precise on real footage (a
+   * moving camera's background takes over), so a subject bigger than maxFov / context is
+   * followed by what moves instead while it passes the camera (see `chase`), in a view bent
+   * towards an even-angle (fisheye) lens: flat up to `bendFrom`, even-angle from `bendFull`.
    */
-  maxFov: 330,
+  maxFov: 80,
   /** Regular clips: only part of the sphere was recorded, so the view stays flat and narrower. */
   maxFovFlat: 80,
   /** The tracking view starts bending towards fisheye above this (degrees) and is fully even-angle at `bendFull`. */
@@ -80,7 +81,9 @@ export const TRACKER = {
    * more than `zoomFast` (×e per second) or the match gets unsure, the size is checked every step
    * with these bigger steps, and the view keeps zooming at the measured rate before looking.
    */
-  zoomFast: 0.5,
+  zoomFast: 1,
+  /** Size change measured over this long (µs). */
+  zoomOver: 300_000,
   /** The above (fast size changes, wider rescue views) on 360 clips; off = as before (for comparing). */
   closeRange: true,
   scaleStepsFast: [0.72, 0.84, 0.92, 1.09, 1.19, 1.38],
@@ -404,7 +407,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       const sx = Math.round(wrapDeg(y - pv.yaw) * Math.cos(p * RAD) * pxPerDeg);
       const sy = Math.round(-(p - pv.pitch) * pxPerDeg);
       // (Pixels per degree in the middle of the previous view ÷ this one's.)
-      const scale = edgeR(pv.fov) / edgeR(f);
+      const scale = flat || (trackBend(pv.fov) === 0 && trackBend(f) === 0) ? pv.fov / f : edgeR(pv.fov) / edgeR(f);
       // No motion data: the camera's own movement shows as everything moving. Take it out.
       let bg = STILL;
       if (blind) {
@@ -510,7 +513,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
   type Chase = { yaw: number; pitch: number; prev: Prev | null; seen: number; last: { yaw: number; pitch: number } | null };
   let chase: Chase | null = null;
   /** Re-learned after a chase: since when nothing has moved where it is aimed (null = it moves). */
-  let relocked = false, stillSince: number | null = null;
+  let relocked = false, stillSince: number | null = null, activity = 1;
   /** Pixel of a direction in an n×n view (null = behind it). */
   const pixelOf = (lk: Look, n: number, y: number, p: number): [number, number] | null => {
     const l = effectiveLens({ fov: lk.fov, fisheye: lk.fisheye, autoLens: true });
@@ -685,6 +688,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
           zoomRate = 0;
           relocked = true;
           stillSince = null;
+          activity = 1;
           const p0 = await patchAt(t, fr, yaw, pitch, fov);
           mosse.init(p0);
           remember(p0, yaw, pitch, fov);
@@ -698,7 +702,6 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       }
       // Coming closer or going away fast: keep zooming at that rate before looking.
       const lastT = points[points.length - 1]?.t ?? t;
-      const fovBefore = fov;
       let rescued = false;
       // (Half of it: the size check below confirms the rest, so a wrong rate dies away.)
       if (close && Math.abs(zoomRate) > TRACKER.zoomFast && !coastStart) setFov(fov * Math.exp(0.5 * zoomRate * ((t - lastT) / 1e6)));
@@ -741,7 +744,9 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
         // Re-learned after passing the camera, and nothing moves there any more: it has gone
         // (ridden off into the trees) and the filter is holding on to the background.
         if (relocked) {
-          stillSince = max > 8 ? null : stillSince ?? t;
+          // (Mostly still: one speck of noise now and then doesn't count as movement.)
+          activity = activity * 0.85 + (max > 8 ? 0.15 : 0);
+          stillSince = activity > 0.25 ? null : stillSince ?? t;
           if (stillSince !== null && t - stillSince > TRACKER.relockStill) {
             const from = points.findIndex((q) => q.t >= stillSince!);
             coastStart = { index: from < 0 ? points.length : from, t: stillSince };
@@ -849,7 +854,13 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
         setFov(fov + (best.f - fov) * TRACKER.scaleAdopt);
       }
       // How fast the size is changing (only from sure steps, so a lost stretch doesn't count).
-      if (close && lastT < t && !rescued) zoomRate = zoomRate * 0.5 + Math.max(-4, Math.min(4, Math.log(fov / fovBefore) / ((t - lastT) / 1e6))) * 0.5;
+      // (Over the last zoomOver of sure points, so one size check doesn't look like a fast change.)
+      if (close && !rescued) {
+        let k = points.length - 1;
+        while (k > 0 && t - points[k]!.t < TRACKER.zoomOver) k--;
+        const p0 = points[k];
+        zoomRate = p0 && t - p0.t >= TRACKER.zoomOver && p0.size ? Math.log(sizeEst / p0.size) / ((t - p0.t) / 1e6) : 0;
+      }
       // Learn the subject's new appearance (only when confident, so we don't learn background).
       {
         const patch = await patchAt(t, fr, yaw, pitch, fov);

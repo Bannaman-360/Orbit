@@ -9,6 +9,7 @@ import { grabFrame } from './exporter';
 import { getMedia, getMusic, soundStats } from './media';
 import { drawGaugePreview, drawOverlays, overlayBox } from './overlayRender';
 import type { EditorApi } from './selftest';
+import { loadSoundLevels } from './soundLevels';
 import { loadSpectrum, spectrumColumns, spectrumSource, spectrumStats } from './soundSpectrum';
 import { BANDS, bandEdges, barsAt, SPECTRUM_STEP_US } from './spectrum';
 import type { LayerFrame } from './timelinePlayer';
@@ -149,6 +150,7 @@ export async function spectrumPlay(api: EditorApi): Promise<{ fails: string[] } 
   out.ride = `${ride.split(/[\\/]/).pop()} ${Math.round(m.durationUs / S)} s, sound: ${m.info.audioTracks[0]?.codec} ${m.info.audioTracks[0]?.channels} ch`;
   const base: Timeline = addClip(emptyTimeline(), newClip(ride, m.durationUs, m.is360));
   const withSp: Timeline = { ...base, overlays: [{ ...newGaugeOverlay('spectrum', 0, m.durationUs), id: 'sp' }] };
+  const withLevel: Timeline = { ...base, overlays: [{ ...newGaugeOverlay('sound', 0, m.durationUs), id: 'lv' }] };
 
   const play = async (name: string, tl: Timeline, atS: number) => {
     api.setTimeline(tl);
@@ -180,6 +182,11 @@ export async function spectrumPlay(api: EditorApi): Promise<{ fails: string[] } 
     };
   };
   await play('without a spectrum', base, 120);
+  // The sound level gauge, its sound not read yet.
+  await play('sound level, first play', withLevel, 160);
+  const tl0 = performance.now();
+  await loadSoundLevels(ride);
+  out['rest of the sound levels read in (ms)'] = Math.round(performance.now() - tl0);
   // The gauge's sound hasn't been read yet: it is read while this plays.
   await play('spectrum, first play', withSp, 200);
   const t0 = performance.now();
@@ -189,7 +196,7 @@ export async function spectrumPlay(api: EditorApi): Promise<{ fails: string[] } 
   await play('without a spectrum again', base, 360);
   type Run = { speed: number; slowFrames: number };
   const plain = out['without a spectrum'] as Run, plain2 = out['without a spectrum again'] as Run;
-  for (const name of ['spectrum, first play', 'spectrum, sound read']) {
+  for (const name of ['sound level, first play', 'spectrum, first play', 'spectrum, sound read']) {
     const r = out[name] as Run;
     ok(`${name}: plays in real time, as smoothly as without one`, r.speed > 0.95 && r.slowFrames <= Math.max(plain.slowFrames, plain2.slowFrames) + 12, { speed: r.speed, slowFrames: r.slowFrames, without: [plain.slowFrames, plain2.slowFrames] });
   }

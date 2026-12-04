@@ -111,6 +111,10 @@ export class ReverseCache {
 
   private async decode(s: Stretch) {
     const { media } = this;
+    // (The graphics device was lost since they were made: they draw nothing, so they are made again.)
+    // (Or they couldn't be made, say just after the crash: tried again.)
+    const old = await this.renderers?.catch(() => null);
+    if (old === null || old?.some((r) => r.lost)) { old?.forEach((r) => r.destroy()); this.renderers = null; }
     const rs = await (this.renderers ??= Promise.all(media.tracks.map(async () => {
       const t = media.tracks[0]!;
       return ReframeRenderer.create(new OffscreenCanvas(Math.round(t.width / this.level / 2) * 2, Math.round(t.height / this.level / 2) * 2));
@@ -132,6 +136,8 @@ export class ReverseCache {
           const p = parts.get(f.timestamp) ?? new Array<VideoFrame | null>(media.tracks.length).fill(null);
           p[i] = small;
           parts.set(f.timestamp, p);
+          // (Drawn on a device lost meanwhile: blank, so not kept.)
+          if (r.lost) { p.forEach((x) => x?.close()); parts.delete(f.timestamp); this.free(s); return; }
           if (p.every(Boolean) && !s.stop) { s.frames.set(f.timestamp, p as VideoFrame[]); parts.delete(f.timestamp); }
         } finally {
           f.close();

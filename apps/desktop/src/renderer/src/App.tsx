@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { MIN_FISHEYE, parseCube, ReframeRenderer } from '@ace/media360';
+import { gpuLosses, MIN_FISHEYE, onDeviceLost, parseCube, ReframeRenderer } from '@ace/media360';
 import {
   addClip, designFor, GAUGE_DESIGNS, gaugeSet, clipDuration, clipStarts, localAt, deleteSideAt, detachAudio, duplicateClip, emptyTimeline, FRAMINGS, framingAspect, GAUGES, keyframeNear, loadTimeline, locate,
   mediaToTimeline, moveClip, newAudioClip, newClip, newGaugeOverlay, newTextOverlay, nextKeyTime, prevKeyTime, reattachAudio, removeAudio,
@@ -535,26 +535,47 @@ export function App() {
     // Per renderer: which clip it shows and what it last drew.
     const state = Array.from({ length: MAX_LAYERS }, () => ({ clipKey: '', lastTs: -1, lastSig: '' }));
     const making = new Set<number>();
+    /** After the graphics device was lost: failed tries at a new one, and when to try next. */
+    let fails = 0, retryAt = 0;
     /** Renderer `ri`, or null while it is being made (the first two are made up front). */
     const rendererAt = (ri: number): ReframeRenderer | null => {
       const r = renderersRef.current[ri];
       if (r) return r;
-      if (!making.has(ri)) {
+      if (!making.has(ri) && performance.now() >= retryAt) {
         making.add(ri);
         void ReframeRenderer.create(canvasEls.current[ri]!).then(async (made) => {
           made.skipUnchanged = true;
           await loadLut(made, tlRef.current.lutPath).catch(() => {});
+          // (Lost again while it was being made: made once more on the next try.)
+          if (made.lost || stop) { made.destroy(); return; }
           renderersRef.current[ri] = made;
-        }).catch((e) => setError(`GPU: ${e}`));
+          fails = 0;
+        }).catch((e) => {
+          // Right after a graphics crash a new device can take a moment: try again for a while.
+          if (gpuLosses() > 0 && ++fails < 12) { retryAt = performance.now() + 250 * fails; return; }
+          setError(`The preview can’t draw: the graphics card isn’t answering (${e}). Quit and reopen the app.`);
+        }).finally(() => making.delete(ri));
       }
       return null;
     };
+    // The graphics card crashed or was reset: every renderer (and the decoders' pictures) belonged
+    // to the lost device, so the preview would stay black or frozen. Make them again on a new one.
+    const offLost = onDeviceLost(() => {
+      const old = renderersRef.current;
+      renderersRef.current = old.map(() => null);
+      for (const r of old) r?.destroy();
+      for (const st of state) { st.clipKey = ''; st.lastTs = -1; st.lastSig = ''; }
+      fails = 0;
+      retryAt = 0;
+      player.restart();
+      setNotice('The graphics card stopped for a moment, so the preview was restarted. If something still looks wrong, quit and reopen the app.');
+    });
     (async () => {
       try {
         const first = await Promise.all([0, 1].map((ri) => ReframeRenderer.create(canvasEls.current[ri]!)));
         for (const r of first) r.skipUnchanged = true;
         for (const r of first) await loadLut(r, tlRef.current.lutPath).catch(() => {});
-        renderersRef.current = [...first, ...Array.from({ length: MAX_LAYERS - 2 }, () => null)];
+        renderersRef.current = [...first.map((r) => (r.lost ? null : r)), ...Array.from({ length: MAX_LAYERS - 2 }, () => null)];
       } catch (e) {
         setError(`GPU: ${e}`);
         return;
@@ -621,7 +642,7 @@ export function App() {
             applyMasks(r, l.clip, l.media, look, ts);
             r.showMatte = compareRef.current ? -1 : matteFor(l.clip);
             const sc = gradeView.scopes;
-            const scoped = !!sc && performance.now() - gradeView.last > SCOPE_EVERY_MS && (gradeView.clipId === l.clip.id || (li === 0 && !res.layers!.some((x) => x.clip.id === gradeView.clipId)));
+            const scoped = !!sc && sc.device === r.device && performance.now() - gradeView.last > SCOPE_EVERY_MS && (gradeView.clipId === l.clip.id || (li === 0 && !res.layers!.some((x) => x.clip.id === gradeView.clipId)));
             if (scoped) r.tap = sc.analyse;
             // Something waits to read this picture (it can only be read in the frame it is drawn).
             if (renderWaiters.current.length) r.invalidate();
@@ -651,7 +672,7 @@ export function App() {
       };
       raf = requestAnimationFrame(loop);
     })();
-    return () => { stop = true; cancelAnimationFrame(raf); };
+    return () => { stop = true; cancelAnimationFrame(raf); offLost(); };
   }, [player]);
 
   // Have the sound at the playhead ready before play is pressed.

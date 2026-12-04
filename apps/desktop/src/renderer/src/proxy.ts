@@ -4,7 +4,7 @@
 
 import { CanvasSource, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_MEDIUM, StreamTarget, type StreamTargetChunk } from 'mediabunny';
 import { find360Pair, openMedia, TrackDecoder, type ByteReader, type VideoTrackInfo } from '@ace/engine';
-import { equirectLayout, goproMaxLayout, ReframeRenderer, layoutForSize, type EacLayout } from '@ace/media360';
+import { equirectLayout, goproMaxLayout, gpuLosses, ReframeRenderer, layoutForSize, type EacLayout } from '@ace/media360';
 import { ace, ipcReader } from './api';
 import { copyInput, specialColor } from './color';
 import type { Media } from './media';
@@ -75,6 +75,12 @@ async function openProxy(m: Media, file: string, l: PreviewLevel): Promise<Previ
   return src;
 }
 
+class GpuLostError extends Error {
+  constructor() { super('The graphics card stopped while the preview copy was being made'); this.name = 'GpuLostError'; }
+}
+/** Preview copies started again after a graphics crash, per file (a few tries, not forever). */
+const gpuRetries = new Map<string, number>();
+
 /** Encodes a proxy of `m` at 1/l size into `file`. */
 async function build(m: Media, l: PreviewLevel, file: string, signal: AbortSignal) {
   const even = (v: number) => Math.max(2, Math.round(v / 2) * 2);
@@ -92,6 +98,9 @@ async function build(m: Media, l: PreviewLevel, file: string, signal: AbortSigna
   const sources = canvases.map((c) => new CanvasSource(c, { codec, bitrate: QUALITY_MEDIUM, keyFrameInterval: KEYFRAME_S }));
   for (const s of sources) output.addVideoTrack(s, { frameRate: m.fps });
   const decs = m.tracks.map((t) => new TrackDecoder(m.reader, t));
+  // A graphics crash during the build leaves blank or broken pictures in the copy: start it again.
+  const losses = gpuLosses();
+  const checkGpu = () => { if (gpuLosses() !== losses) throw new GpuLostError(); };
   const times = m.tracks[0]!.samples.map((s) => s.timestamp).sort((a, b) => a - b);
   const frameS = 1 / m.fps;
   decs.forEach((d) => { d.maxAhead = 6; d.seek(times[0] ?? 0); });
@@ -99,6 +108,7 @@ async function build(m: Media, l: PreviewLevel, file: string, signal: AbortSigna
     await output.start();
     for (let i = 0; i < times.length; i++) {
       if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+      checkGpu();
       const t = times[i]!;
       let frames: (VideoFrame | null)[] = [];
       for (let tries = 0; ; tries++) {
@@ -121,7 +131,9 @@ async function build(m: Media, l: PreviewLevel, file: string, signal: AbortSigna
         notify();
       }
     }
+    checkGpu();
     await output.finalize();
+    checkGpu();
     await ace.closeFile(part);
     await ace.proxyFinish(file);
   } catch (e) {
@@ -160,7 +172,13 @@ async function runQueue() {
       await openProxy(m, file, l);
       proxyErrors.delete(m.path);
     } catch (e) {
-      if ((e as Error).name !== 'AbortError') proxyErrors.set(m.path, String(e));
+      const tries = gpuRetries.get(m.path) ?? 0;
+      if ((e as Error).name === 'GpuLostError' && tries < 3) {
+        gpuRetries.set(m.path, tries + 1);
+        queue.unshift(m);
+        // (A moment for the graphics card to come back.)
+        await sleep(1000);
+      } else if ((e as Error).name !== 'AbortError') proxyErrors.set(m.path, String(e));
     } finally {
       proxyProgress.delete(m.path);
       running = null;

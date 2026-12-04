@@ -4,7 +4,7 @@
 
 import { AudioBufferSource, canEncodeAudio, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_HIGH, QUALITY_MEDIUM, QUALITY_VERY_HIGH, StreamTarget, VideoSample, VideoSampleSource, type StreamTargetChunk } from 'mediabunny';
 import { TrackDecoder } from '@ace/engine';
-import { parseCube, ReframeRenderer, sharedDevice } from '@ace/media360';
+import { gpuLosses, parseCube, ReframeRenderer, sharedDevice } from '@ace/media360';
 import { normalizeLoudness, type LoudnessResult } from './loudness';
 import { enhanceOn, framingAspect, overlayState, stackAt, timelineDuration, withOff, type Look, type Timeline, type TimelineClip, type TransitionLook } from '@ace/project';
 import { ace } from './api';
@@ -506,10 +506,14 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
     return look ?? withOff(clipLookAt(clip, slot.times[Math.max(0, slot.next - 1)] ?? clip.inUs), clip.off);
   };
 
+  // A graphics crash midway leaves blank or broken pictures in the file: stop and say so.
+  const losses = gpuLosses();
+  const gpuGone = 'The graphics card stopped during the export, so the file would have blank frames. Export again.';
   try {
     for (let n = 0; n * step < total - step * 0.01; n++) {
       const T = n * step;
       if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
+      if (gpuLosses() !== losses) throw new Error(gpuGone);
       const L = stackAt(tl, T)!;
       const visible = L.layers;
       // Clips that are finished free their decoders and renderers.
@@ -564,6 +568,7 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
       if (signal.aborted) throw new DOMException('Export cancelled', 'AbortError');
       onProgress({ fraction: Math.min(0.99, T / total), stage: `Rendering clip ${visible[0]!.index + 1} of ${tl.clips.length}${aiHere ? ' with AI (slower)' : ''}`, fps: written / ((performance.now() - t0) / 1000) });
     }
+    if (gpuLosses() !== losses) throw new Error(gpuGone);
   } finally {
     ai.dispose();
     Object.assign(exportAiStats, { frames: aiFrames, made: ai.made, ms: performance.now() - t0, decodeMs, aiMs, readMs: ai.cost.read, putMs: ai.cost.put, composeMs, takeMs });

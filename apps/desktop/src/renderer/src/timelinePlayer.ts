@@ -184,6 +184,17 @@ export class TimelinePlayer {
     return this.backAt > 0 && this.stepping && !this.playing && performance.now() - this.backAt < WARM_MS && this.bigOriginal(s);
   }
 
+  /**
+   * Starts every clip's decoding again (after the graphics device was lost: the decoders and the
+   * pictures they hold may belong to it). For a few seconds after, a decoder that fails is
+   * replaced too, since the crash can reach it a moment later.
+   */
+  restart() {
+    for (const id of [...this.slots.keys()]) this.drop(id);
+    this.healUntil = performance.now() + 5000;
+  }
+  private healUntil = 0;
+
   /** Re-sync after the timeline was edited (clip trimmed, moved, removed…). */
   invalidate() {
     this.resync();
@@ -197,7 +208,9 @@ export class TimelinePlayer {
   private slotFor(clip: TimelineClip, media: Media, mediaUs: number): Slot {
     let s = this.slots.get(clip.id);
     const source = previewSource(media);
-    if (s && (s.media !== media || s.source !== source)) {
+    // (Shortly after a graphics crash a decoder can fail: it is made again.)
+    const healing = !!s && this.healUntil > performance.now() && s.decoders.some((d) => d.failed);
+    if (s && (s.media !== media || s.source !== source || healing)) {
       this.drop(clip.id);
       s = undefined;
     }

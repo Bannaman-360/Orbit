@@ -121,22 +121,55 @@ let reportGpuError: ((message: string) => void) | null = null;
 /** Where GPU mistakes and a lost device go (the app's problem log). Without it they go to the console. */
 export function onGpuError(report: (message: string) => void) { reportGpuError = report; }
 const gpuError = (message: string) => { if (reportGpuError) reportGpuError(message); else console.error(message); };
+/** Devices the GPU process lost (it crashed or was reset): everything made on them draws nothing any more. */
+const lostDevices = new WeakSet<GPUDevice>();
+const lostSubs = new Set<() => void>();
+let losses = 0;
+let simulateNextLoss = false;
+/** True once `device` was lost: what was made on it has to be made again on sharedDevice(). */
+export const deviceLost = (device: GPUDevice) => lostDevices.has(device);
+/** How many times the device was lost since the app started. */
+export const gpuLosses = () => losses;
+/**
+ * Called after the shared device was lost (not when it was destroyed on purpose). The next
+ * sharedDevice() asks for a new one. Returns a function that stops the calls.
+ */
+export function onDeviceLost(f: () => void): () => void {
+  lostSubs.add(f);
+  return () => { lostSubs.delete(f); };
+}
+/** For tests: loses the shared device as a GPU process crash would. */
+export async function loseDeviceForTest() {
+  const d = await devicePromise?.catch(() => null);
+  if (!d) return;
+  simulateNextLoss = true;
+  d.destroy();
+}
 export function sharedDevice(): Promise<GPUDevice> {
   if (!devicePromise) {
-    devicePromise = (async () => {
+    const made: Promise<GPUDevice> = (async () => {
       if (!('gpu' in navigator)) throw new Error('WebGPU is not available');
       const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
       if (!adapter) throw new Error('No WebGPU adapter');
       const device = await adapter.requestDevice();
       void device.lost.then((info) => {
-        devicePromise = null;
-        if (info.reason !== 'destroyed') gpuError(`GPU device lost: ${info.message || info.reason}`);
+        if (devicePromise === made) devicePromise = null;
+        const crashed = info.reason !== 'destroyed' || simulateNextLoss;
+        simulateNextLoss = false;
+        if (!crashed) return;
+        lostDevices.add(device);
+        losses++;
+        gpuError(`GPU device lost: ${info.message || info.reason}`);
+        for (const f of [...lostSubs]) {
+          try { f(); } catch (e) { console.error(e); }
+        }
       });
       // Shader and validation mistakes would otherwise only be a warning nobody sees.
       device.addEventListener('uncapturederror', (e) => gpuError(`GPU error: ${(e as GPUUncapturedErrorEvent).error.message}`));
       return device;
     })();
-    devicePromise.catch(() => (devicePromise = null));
+    devicePromise = made;
+    made.catch(() => { if (devicePromise === made) devicePromise = null; });
   }
   return devicePromise;
 }
@@ -225,6 +258,9 @@ export class ReframeRenderer {
 
   /** Draws at more than 8 bits (half floats), for 10-bit export. */
   deep = false;
+
+  /** The device this draws with was lost: make a new renderer (this one draws nothing any more). */
+  get lost() { return lostDevices.has(this.device); }
 
   static async create(canvas: HTMLCanvasElement | OffscreenCanvas, opts: { deep?: boolean } = {}): Promise<ReframeRenderer> {
     const device = await sharedDevice();

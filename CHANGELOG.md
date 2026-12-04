@@ -14,6 +14,7 @@
 - A gauge with nothing to show (a clip with no GPS, or no ride data at all) now says why in its Look section and what to do about it.
 - The problem report no longer leaves out an error when lots of notes were logged in the same minute, and nothing of the editor keeps running behind the "Something went wrong" screen.
 - Help → Report a Problem now always includes graphics errors (they sometimes went missing).
+- When the graphics card crashes or resets (it happens on some Macs under heavy load), the preview no longer stays black or frozen until you restart. The preview, the film strip, the scopes, backward scrubbing and preview copies start again on their own within a second or two, and a short note tells you what happened. An export that was running stops and says so, instead of saving blank frames.
 
 ## 0.1.0-beta.27
 

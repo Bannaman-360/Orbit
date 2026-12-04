@@ -4,7 +4,7 @@
 
 export const gradeView = {
   /** The scopes want a new picture (the Scopes panel is open). */
-  scopes: null as null | { analyse: (tex: GPUTexture, enc: GPUCommandEncoder) => void; drawn: () => void },
+  scopes: null as null | { device: GPUDevice; analyse: (tex: GPUTexture, enc: GPUCommandEncoder) => void; drawn: () => void },
   /** When the scopes last got one (ms). */
   last: 0,
   /** The clip the scopes read (the one being graded); missing = the bottom layer. */

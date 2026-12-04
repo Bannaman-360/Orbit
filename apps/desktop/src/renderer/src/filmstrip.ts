@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { decoderConfig, type VideoTrackInfo } from '@ace/engine';
-import { ReframeRenderer } from '@ace/media360';
+import { gpuLosses, onDeviceLost, ReframeRenderer } from '@ace/media360';
 import { DEFAULT_LOOK, NO_EFFECTS, type TimelineClip } from '@ace/project';
 import { clipLookAt, presentLook, pushClipFrame, reframeSignature } from './frameRender';
 import type { Media } from './media';
@@ -13,10 +13,19 @@ export const STRIP_W = 160, STRIP_H = 90;
 
 const pictures = new Map<string, string>();
 const wanted = new Map<string, { clip: TimelineClip; media: Media; key: number; near: number }>();
-let version = 0, busy = false, paused = false, renderer: Promise<ReframeRenderer> | null = null;
+let version = 0, busy = false, paused = false, renderer: Promise<ReframeRenderer> | null = null, makeFails = 0;
 const subs = new Set<() => void>();
 const changed = () => { version++; subs.forEach((f) => f()); };
 export const useFilmstrip = () => useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => version);
+
+// The graphics device was lost: its renderer draws nothing, and pictures made just before may be
+// blank. All are made again on a new device.
+onDeviceLost(() => {
+  renderer = null;
+  for (const url of pictures.values()) URL.revokeObjectURL(url);
+  pictures.clear();
+  changed();
+});
 
 /** While playing nothing is made (decoding must go to playback). */
 export function pauseFilmstrip(p: boolean) {
@@ -72,10 +81,21 @@ async function decodeKey(track: VideoTrackInfo, reader: ReturnType<typeof previe
 async function work() {
   if (busy || paused) return;
   busy = true;
+  let again = false;
   try {
     renderer ??= ReframeRenderer.create(new OffscreenCanvas(STRIP_W, STRIP_H));
-    const r = await renderer;
-    while (wanted.size && !paused) {
+    let r: ReframeRenderer;
+    try {
+      r = await renderer;
+    } catch {
+      // (Right after a graphics crash there may be no device for a moment: tried again shortly.)
+      renderer = null;
+      again = gpuLosses() > 0 && ++makeFails < 12;
+      return;
+    }
+    makeFails = 0;
+    if (r.lost) { renderer = null; again = true; return; }
+    while (wanted.size && !paused && !r.lost) {
       let pick: [string, { clip: TimelineClip; media: Media; key: number; near: number }] | null = null;
       for (const e of wanted) if (!pick || e[1].near < pick[1].near) pick = e;
       const [k, w] = pick!;
@@ -92,6 +112,8 @@ async function work() {
         const look = pushClipFrame(r, w.clip, w.media, frames[0]!.timestamp, frames);
         presentLook(r, { ...look, motionBlur: 0, fx: { ...NO_EFFECTS, bars: look.fx?.bars ?? DEFAULT_LOOK.fx.bars } });
         const blob = await (r.canvas as OffscreenCanvas).convertToBlob({ type: 'image/jpeg', quality: 0.75 });
+        // (Drawn on a device that was lost meanwhile: blank. Made again on the new one.)
+        if (r.lost) { wanted.set(k, w); break; }
         pictures.set(k, URL.createObjectURL(blob));
         // (Old pictures of edited clips are let go, keeping the last few hundred.)
         if (pictures.size > 600) for (const [old, url] of pictures) { if (pictures.size <= 500) break; URL.revokeObjectURL(url); pictures.delete(old); }
@@ -102,8 +124,10 @@ async function work() {
       // A breath between pictures, so the interface never waits on this.
       await new Promise((res) => setTimeout(res, 4));
     }
+    if (r.lost) { renderer = null; again = true; }
   } finally {
     busy = false;
+    if (again) setTimeout(() => void work(), 250 * Math.max(1, makeFails));
   }
 }
 

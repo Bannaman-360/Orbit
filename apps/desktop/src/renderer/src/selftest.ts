@@ -931,6 +931,8 @@ export async function runSelftest(api: EditorApi) {
         // set has to stay at 95 %, and no start may lose the rider most of the time.
         if (name === 'default') {
           if (tot < 0.95 * n) fails.push(`rider kept ${tot}/${n} (under 95 %)`);
+          // 123/123 since the off-centre start settles on the rider (2026-12-04): allow one miss.
+          if (tot < n - 1) fails.push(`rider kept ${tot}/${n} (at least ${n - 1})`);
           for (const [k, v] of Object.entries(res)) {
             const [o, m] = String(v).split(/\s+/)[0]!.split('/').map(Number);
             if (m && o! / m < 0.6) fails.push(`${k}: rider kept only ${o}/${m}`);

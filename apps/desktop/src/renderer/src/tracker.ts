@@ -60,6 +60,13 @@ export const TRACKER = {
   /** The same without motion data (still things measured up to 1.45 there, the rider from 1.58). */
   movingFocusBlind: 1.5,
   recentre: 0.1,
+  /**
+   * Stronger for the first `recentreStartUs`, so a box started a little off the subject settles
+   * onto it before its look is learned. (0.2 all along also did that, but then the view clung to
+   * the trees above a rider passing the camera instead of losing them and following what moves.)
+   */
+  recentreStart: 0.25,
+  recentreStartUs: 1_000_000,
   /** Weight of the appearance (brightness) channel. */
   appearance: 1,
   /**
@@ -103,6 +110,12 @@ export const TRACKER = {
   relockSteps: 4,
   /** After that, a subject that stops showing any movement for this long (µs) has gone: chase again (and end if nothing moves). */
   relockStill: 600_000,
+  /**
+   * While following what moves past the camera: aim at most this far below the top of the
+   * movement (degrees), so a subject taller than the view keeps its head in it (0 = the middle of
+   * the movement). The followed view at its widest (170°, 16:9) reaches about 48° above and below.
+   */
+  headRoom: 25,
   /** How much a match where nothing moves still counts (1 = motion doesn't veto at all). */
   priorFloor: 1,
   /**
@@ -184,6 +197,14 @@ const angleBetweenDirs = (a: { yaw: number; pitch: number }, b: { yaw: number; p
   return Math.acos(Math.max(-1, Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2]))) / RAD;
 };
 const toYawPitch = (d: Vec3) => ({ yaw: Math.atan2(d[0], d[2]) / RAD, pitch: Math.asin(Math.max(-1, Math.min(1, d[1]))) / RAD });
+/** The direction a share `u` of the way from a to b along the great circle between them. */
+const slerpDir = (a: { yaw: number; pitch: number }, b: { yaw: number; pitch: number }, u: number) => {
+  const p = dirVec(a), q = dirVec(b);
+  const om = Math.acos(Math.max(-1, Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])));
+  if (om < 1e-6) return { ...a };
+  const ka = Math.sin((1 - u) * om) / Math.sin(om), kb = Math.sin(u * om) / Math.sin(om);
+  return toYawPitch([ka * p[0] + kb * q[0], ka * p[1] + kb * q[1], ka * p[2] + kb * q[2]]);
+};
 
 /** Angle in degrees between two view points (for the size of the selection box). */
 export function angleBetween(look: Look, aspect: number, a: [number, number], b: [number, number]): number {
@@ -219,6 +240,8 @@ export interface TrackOutcome {
   confidence?: number[];
   /** Raw motion-blob size per step (degrees; -1 = nothing moving), for diagnostics. */
   blobs?: number[];
+  /** While following what moves past the camera: middle → top of the movement per step ('t:yaw/pitch→yaw/pitch'), for diagnostics. */
+  tops?: string[];
   /** How often the wide view was searched / its result taken, for diagnostics. */
   wide?: { searched: number; taken: number };
   /** Movement inside the box ÷ outside it at the start, for diagnostics. */
@@ -366,6 +389,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
   let motionSized = false;
   let lastPsr = 99, wideUsed = 0, wideTaken = 0;
   const blobLog: number[] | undefined = debugPatches ? [] : undefined;
+  const topLog: string[] = [];
   let vel = { yaw: 0, pitch: 0 };
   /** How fast the subject's size is changing (natural log per second), smoothed. */
   let zoomRate = 0;
@@ -570,9 +594,33 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       if (d <= 2 * spread + 2) { inS += v; inC++; } else { outS += v; outC++; }
     }
     if (inS / Math.max(1, inC) < 3 * Math.max(0.5, outS / Math.max(1, outC))) return null;
-    const d = directionAt(lk, 1, (cx - N / 2) / (N / 2), -(cy - N / 2) / (N / 2));
+    let d = directionAt(lk, 1, (cx - N / 2) / (N / 2), -(cy - N / 2) / (N / 2));
     // (The movement covers where it was and where it is now: take the step out of its size.)
     const smear = c.last && d ? angleBetweenDirs(c.last, d) : 0;
+    // Right by the camera the subject is taller than any view, and the middle of the movement is
+    // the legs and bike (they move most): aim no further than `headRoom` below its top instead,
+    // so the head and body stay in the picture and only the lowest part is left out.
+    if (d && TRACKER.headRoom > 0) {
+      const band = 2 * spread + 2;
+      let total = 0;
+      const rows = new Float64Array(N), rowX = new Float64Array(N);
+      for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
+        const v = m[yy * N + xx]! - thr / 2;
+        if (v <= 0 || Math.abs(xx - cx) > band || Math.abs(yy - cy) > 2 * band) continue;
+        rows[yy] += v; rowX[yy] += v * xx; total += v;
+      }
+      // The top: where the highest 3% of the movement ends.
+      let acc = 0, ty = -1;
+      for (let yy = 0; yy < N && ty < 0; yy++) { acc += rows[yy]!; if (acc >= total * 0.03) ty = yy; }
+      if (ty >= 0 && ty < cy) {
+        let w = 0, sx = 0;
+        for (let yy = ty; yy <= Math.min(N - 1, ty + 2); yy++) { w += rows[yy]!; sx += rowX[yy]!; }
+        const top = directionAt(lk, 1, (w > 0 ? sx / w - N / 2 : cx - N / 2) / (N / 2), -(ty - N / 2) / (N / 2));
+        const span = top ? angleBetweenDirs(top, d) : 0;
+        if (top) topLog.push(`${(t / 1e6).toFixed(2)}:${d.yaw.toFixed(0)}/${d.pitch.toFixed(0)}→${top.yaw.toFixed(0)}/${top.pitch.toFixed(0)}`);
+        if (top && span > TRACKER.headRoom) d = slerpDir(top, d, TRACKER.headRoom / span);
+      }
+    }
     return d && { ...d, size: Math.max(3, Math.min(150, 4 * spread * (f / N) - smear)) };
   };
 
@@ -605,7 +653,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
     const last = points[cs.index - 1] ?? points[0]!;
     const spot = placeAt(last.t)?.(last.yaw, last.pitch);
     const left = !!spot && (Math.abs(spot.x) > 0.85 || Math.abs(spot.y) > 0.85 || !recorded(t, yaw, pitch));
-    return { left, points: points.slice(0, cs.index), lostAt: cs.t, confidence, blobs: blobLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog };
+    return { left, points: points.slice(0, cs.index), lostAt: cs.t, confidence, blobs: blobLog, tops: topLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog };
   };
   let probeLog: number[] = [];
   const framesFor = async (t: number): Promise<VideoFrame[]> => {
@@ -769,7 +817,10 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
             const v = m[y * N + x]! - max * 0.3;
             if (v > 0) { w += v; sx += v * (x - N / 2); sy += v * (y - N / 2); }
           }
-          if (w > 0) reaim((sx / w) * TRACKER.recentre, (sy / w) * TRACKER.recentre);
+          if (w > 0) {
+            const k = t - (times[warmup] ?? t) < TRACKER.recentreStartUs ? Math.max(TRACKER.recentre, TRACKER.recentreStart) : TRACKER.recentre;
+            reaim((sx / w) * k, (sy / w) * k);
+          }
         }
       }
       // Out of the picture: nothing there to follow.
@@ -877,7 +928,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       points.push({ t, yaw, pitch, size: sizeNow() });
       if (i % 5 === 0) onProgress(i / times.length);
     }
-    return { points, confidence, blobs: blobLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog };
+    return { points, confidence, blobs: blobLog, tops: topLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog };
   } finally {
     wideR.destroy();
     decs.forEach((d) => d.close());

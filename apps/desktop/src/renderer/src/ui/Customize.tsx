@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ace } from '../api';
 import { Lock, Range, Seg, Slider } from '../ui';
+import { ALT_KEY, MOD_KEY } from './keys';
 import { addCombo, comboLabel, combosOf, COMMANDS, joinCombo, keyOf, removeCombo } from './commands';
 import { activate, closePanel, dockAtEdge, dockPanel, floatPanel, groupsOf, groupWith, isFloating, openPanels, type DockLayout } from './dockModel';
 import { Icon } from './Icon';
@@ -233,7 +234,7 @@ function LayoutPage() {
         <div className="cz-chips">{LEVELS.map((l) => <button key={l.id} className={level === l.id ? 'on' : ''} title={l.note} onClick={() => setLevel(l.id)}>{l.name}</button>)}</div>
         {level && <p className="hint">{LEVELS.find((l) => l.id === level)!.note}</p>}
       </Group>
-      <Group title="Ready-made layouts" note="Drag any panel's tab (or the small handle at the top of the preview and timeline) to move it. Hold ⌥ while dropping to float it.">
+      <Group title="Ready-made layouts" note={`Drag any panel's tab (or the small handle at the top of the preview and timeline) to move it. Hold ${ALT_KEY} while dropping to float it.`}>
         <div className="cz-chips">{LAYOUTS.map(([n, f]) => <button key={n} onClick={() => setPrefs({ layout: f() })}>{n}</button>)}</div>
       </Group>
       <Group title="Your workspaces" note="A workspace remembers the panel layout and toolbars.">
@@ -268,7 +269,7 @@ function ToolbarsPage({ items }: { items: Record<string, ToolItem> }) {
   return (
     <>
       <Group title="Show"><Seg value={labels} options={[['both', 'Icon and text'], ['beside', 'Text beside'], ['icon', 'Icon only'], ['text', 'Text only']]} onChange={(v) => setTheme({ toolbarLabels: v })} /></Group>
-      <Group note="Opens arrange mode: drag items between toolbars, in from the palette, or out to remove them. You can also ⌘-drag any item at any time."><div className="cz-row"><span>Drag items around</span><button className="primary" onClick={() => setArranging(true)}>Arrange…</button></div></Group>
+      <Group note={`Opens arrange mode: drag items between toolbars, in from the palette, or out to remove them. You can also ${MOD_KEY}-drag any item at any time.`}><div className="cz-row"><span>Drag items around</span><button className="primary" onClick={() => setArranging(true)}>Arrange…</button></div></Group>
       {(Object.keys(bars) as BarId[]).map((b) => (
         <Group key={b} title={BAR_NAMES[b]}>
           <Row label="Position"><Seg value={bars[b].position} options={[['top', 'Top'], ['bottom', 'Bottom']]} onChange={(v) => setBar(b, { position: v })} /></Row>
@@ -381,7 +382,7 @@ function ShortcutsPage() {
   const live = held ? `${comboLabel(held) || '…'}` : 'Press keys…';
   return (
     <>
-      <p className="cz-note">Click a shortcut to change it, or + to add another for the same action. Hold several keys at once to record a combination (K + D, ⌘K + D, ⇧⌥X…), then let go. Esc cancels.</p>
+      <p className="cz-note">Click a shortcut to change it, or + to add another for the same action. Hold several keys at once to record a combination ({comboLabel('K+D')}, {comboLabel('Mod+K+D')}, {comboLabel('Shift+Alt+X')}…), then let go. Esc cancels.</p>
       {msg && <p className="cz-warn">{msg}</p>}
       {[...new Set(COMMANDS.map((c) => c.group))].map((g) => (
         <Group key={g} title={g}>

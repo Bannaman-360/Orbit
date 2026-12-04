@@ -531,6 +531,8 @@ export function App() {
   // Render loop.
   useEffect(() => {
     let raf = 0, stop = false;
+    /** When the window last asked for a frame, and one step of the loop (set once it starts). */
+    let lastRafAt = performance.now(), run = (_now: number) => {};
     let frames = 0, pictures = 0, lastPicture = -1, fpsT = performance.now(), uiT = 0;
     // Per renderer: which clip it shows and what it last drew.
     const state = Array.from({ length: MAX_LAYERS }, () => ({ clipKey: '', lastTs: -1, lastSig: '' }));
@@ -584,6 +586,10 @@ export function App() {
       // per kind) and the next frame is tried.
       let lastFail = '';
       const loop = (now: number) => {
+        lastRafAt = performance.now();
+        run(now);
+      };
+      run = (now: number) => {
         try {
           frame(now);
         } catch (e) {
@@ -684,7 +690,14 @@ export function App() {
       };
       raf = requestAnimationFrame(loop);
     })();
-    return () => { stop = true; cancelAnimationFrame(raf); offLost(); };
+    // After the graphics process crashed, the window can stop asking for frames for a while (a
+    // hidden window may never again): until it does, frames are drawn from a timer instead.
+    const fallback = setInterval(() => {
+      if (stop || !renderersRef.current.length || gpuLosses() === 0 || performance.now() - lastRafAt < 250) return;
+      cancelAnimationFrame(raf);
+      run(performance.now());
+    }, 33);
+    return () => { stop = true; cancelAnimationFrame(raf); clearInterval(fallback); offLost(); };
   }, [player]);
 
   // Have the sound at the playhead ready before play is pressed.

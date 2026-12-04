@@ -50,22 +50,23 @@ fn main(@builtin(global_invocation_id) g : vec3u, @builtin(num_workgroups) nw : 
 }
 `;
 
-let pipe: GPUComputePipeline | null = null;
+/** Made once per device (a new one after the graphics card was lost). */
+let pipe: { device: GPUDevice; p: GPUComputePipeline } | null = null;
 
 /** Reads one picture at a time; keep a few of these to overlap reading with drawing. */
 export class YuvReader {
   private busy: Promise<unknown> = Promise.resolve();
-  private constructor(private device: GPUDevice, private tex: GPUTexture, private out: GPUBuffer, private map: GPUBuffer, private bind: GPUBindGroup, private w: number, private h: number, private bytes: number) {}
+  private constructor(private device: GPUDevice, private tex: GPUTexture, private out: GPUBuffer, private map: GPUBuffer, private bind: GPUBindGroup, private w: number, private h: number, private bytes: number, private pipeline: GPUComputePipeline) {}
   static async create(w: number, h: number, layout: YuvLayout) {
     if (w % 2) throw new Error('10-bit export needs an even width');
     const device = await sharedDevice();
-    if (!pipe) {
+    if (pipe?.device !== device) {
       // A mistake here must stop the export, not quietly write black pictures.
       device.pushErrorScope('validation');
       const p = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code: WGSL }), entryPoint: 'main' } });
       const err = await device.popErrorScope();
       if (err) throw new Error(`10-bit conversion: ${err.message}`);
-      pipe = p;
+      pipe = { device, p };
     }
     const bytes = yuvBytes(w, h, layout);
     const tex = device.createTexture({ size: [w, h], format: 'rgba16float', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
@@ -73,8 +74,8 @@ export class YuvReader {
     const map = device.createBuffer({ size: bytes, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
     const uni = device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     device.queue.writeBuffer(uni, 0, new Uint32Array([w, h, layout === 'p010le' ? 0 : 1, bytes / 4]));
-    const bind = device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: tex.createView() }, { binding: 1, resource: { buffer: out } }, { binding: 2, resource: { buffer: uni } }] });
-    return new YuvReader(device, tex, out, map, bind, w, h, bytes);
+    const bind = device.createBindGroup({ layout: pipe.p.getBindGroupLayout(0), entries: [{ binding: 0, resource: tex.createView() }, { binding: 1, resource: { buffer: out } }, { binding: 2, resource: { buffer: uni } }] });
+    return new YuvReader(device, tex, out, map, bind, w, h, bytes, pipe.p);
   }
   async read(src: OffscreenCanvas): Promise<Uint8Array> {
     await this.busy;
@@ -82,7 +83,7 @@ export class YuvReader {
     device.queue.copyExternalImageToTexture({ source: src }, { texture: this.tex }, [this.w, this.h]);
     const enc = device.createCommandEncoder();
     const pass = enc.beginComputePass();
-    pass.setPipeline(pipe!);
+    pass.setPipeline(this.pipeline);
     pass.setBindGroup(0, this.bind);
     const groups = Math.ceil(this.bytes / 4 / 256);
     const gx = Math.min(groups, 65535);

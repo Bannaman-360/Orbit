@@ -2,7 +2,7 @@
 // worked out on the GPU from the finished preview picture (see gradeView.ts).
 
 import { useEffect, useRef, useState } from 'react';
-import { ScopeRenderer, SCOPE_KINDS, type ScopeKind } from '@ace/media360';
+import { onDeviceLost, ScopeRenderer, SCOPE_KINDS, type ScopeKind } from '@ace/media360';
 import { gradeView } from './gradeView';
 import { Seg } from './ui';
 
@@ -61,13 +61,30 @@ export function ScopesPanel({ clipId }: { clipId: string | null }) {
   useEffect(() => {
     let gone = false;
     const c = canvas.current!;
-    void ScopeRenderer.create(c).then((s) => {
-      if (gone) { s.destroy(); return; }
+    let tries = 0, retry = 0;
+    const make = () => void ScopeRenderer.create(c).then((s) => {
+      if (gone || s.lost) { s.destroy(); if (!gone) retry = window.setTimeout(make, 250); return; }
+      tries = 0;
       scope.current = s;
       gradeView.scopes = {
+        device: s.device,
         analyse: (tex, enc) => s.analyse(tex, enc),
         drawn: () => { s.draw(kindRef.current); if (s.analysed === 1) setSeen(true); },
       };
+    }, () => {
+      // (Right after a graphics crash there may be no device for a moment.)
+      if (!gone && ++tries < 12) retry = window.setTimeout(make, 250 * tries);
+    });
+    make();
+    // The graphics device was lost: the scopes are made again on the new one.
+    const offLost = onDeviceLost(() => {
+      gradeView.scopes = null;
+      scope.current?.destroy();
+      scope.current = null;
+      setSeen(false);
+      clearTimeout(retry);
+      tries = 0;
+      make();
     });
     // Drawn at the panel's own pixel size.
     const ro = new ResizeObserver(() => {
@@ -80,6 +97,8 @@ export function ScopesPanel({ clipId }: { clipId: string | null }) {
     ro.observe(box.current!);
     return () => {
       gone = true;
+      offLost();
+      clearTimeout(retry);
       ro.disconnect();
       gradeView.scopes = null;
       scope.current?.destroy();

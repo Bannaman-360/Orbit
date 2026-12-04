@@ -39,7 +39,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 ## Self-tests
 - Dispatch: `renderer/src/selftest.ts` (`api.mode === '…'`, around line 850). Mode `x` lives in `selftestX.ts` (e.g. `beta8` → `selftestBeta8.ts`, `scrubback` → `selftestScrub.ts`, `tenbitexport` → `selftestTenbit.ts`, `seamcheck` → `selftestSeam.ts`); `ui`, `zoom`, `perf`, `rider` are in `selftest.ts`/`selftestUi.ts`.
 - What each mode checks:
-  - interface: `ui`, `tour`, `drop`, `report` (problem log, GPU errors), `startup`, `compat` (newer projects, the error screen and nothing failing after it)
+  - interface: `ui`, `tour`, `drop`, `report` (problem log, GPU errors, recovering from a lost graphics device), `startup`, `compat` (newer projects, the error screen and nothing failing after it)
   - `edits`: copy/paste attributes (its window), undo/redo (keys and menu), session autosave. `projects`: Projects page, saving into a project as you go. `cardquit`: quitting mid-import leaves no half-copied file (checked by `selftest.sh` after the app quits). `sync`: gyro-to-video sync on a real .360.
   - playback and editing: `perf`, `full`, `speed`, `scrubback`, `framestep` (one frame per arrow press, and holding it), `strip`, `zoom`, `follow`, `closetrack` (a rider passing a 360 camera at arm's length; needs local `fixtures/max2/GS010023.MP4`), `stab`, `flat`, `protrim` (roll/slip/slide, JKL, Source view), `snap` (snapping, beats), `markers` (markers, project v2, missing files), `keys` (keyframes)
   - colour, lens, 360: `color`, `lens`, `lenslook`, `equirect`, `seamcheck`, `cameras`
@@ -60,6 +60,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 | timeline editing, trims | `protrim snap markers keys edits` |
 | undo, copy/paste attributes, autosave, projects | `edits projects` |
 | problem report, error screen, self-test scripts | `report compat` |
+| lost graphics device (`onDeviceLost`, renderer `lost`) | `report strip` |
 | gauges, overlays, telemetry | `gauges airtime rider spectrum` |
 | grading, effects (`finish.ts`, `Grading.tsx`) | `finish` |
 | layers, masks | `layers masks` |

@@ -5,7 +5,7 @@
 //              a second one finds the fullest histogram bin, to scale it.
 //   draw()     turns the counts into the scope picture.
 
-import { sharedDevice } from './renderer';
+import { deviceLost, sharedDevice } from './renderer';
 
 export type ScopeKind = 'waveform' | 'parade' | 'vector' | 'histogram';
 export const SCOPE_KINDS: [ScopeKind, string][] = [['waveform', 'Waveform'], ['parade', 'Parade'], ['vector', 'Vectorscope'], ['histogram', 'Histogram']];
@@ -143,6 +143,9 @@ export class ScopeRenderer {
       primitive: { topology: 'triangle-list' },
     });
   }
+
+  /** The device was lost: make a new one. */
+  get lost() { return deviceLost(this.device); }
 
   static async create(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<ScopeRenderer> {
     return new ScopeRenderer(await sharedDevice(), canvas);

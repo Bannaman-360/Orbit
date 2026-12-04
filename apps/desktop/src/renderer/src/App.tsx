@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { MIN_FISHEYE, parseCube, ReframeRenderer } from '@ace/media360';
+import { gpuLosses, MIN_FISHEYE, onDeviceLost, parseCube, ReframeRenderer } from '@ace/media360';
 import {
   addClip, designFor, GAUGE_DESIGNS, gaugeSet, clipDuration, clipStarts, localAt, deleteSideAt, detachAudio, duplicateClip, emptyTimeline, FRAMINGS, framingAspect, GAUGES, keyframeNear, loadTimeline, locate,
   mediaToTimeline, moveClip, newAudioClip, newClip, newGaugeOverlay, newTextOverlay, nextKeyTime, prevKeyTime, reattachAudio, removeAudio,
@@ -299,6 +299,10 @@ export function App() {
   const stageRef = useRef<HTMLDivElement>(null);
   /** Renderer per slot (made when first needed), and the clip each one draws. */
   const renderersRef = useRef<(ReframeRenderer | null)[]>([]);
+  /** Bumped after the graphics device was lost: the preview's canvases are made anew (see the render loop). */
+  const [canvasGen, setCanvasGen] = useState(0);
+  const canvasGenRef = useRef(0);
+  canvasGenRef.current = canvasGen;
   const slotClip = useRef<(string | null)[]>(Array.from({ length: MAX_LAYERS }, () => null));
   // (Playback sees compound clips as the clips they hold.)
   const player = useMemo(() => new TimelinePlayer(() => sourceRef.current?.tl ?? flattenTimeline(tlRef.current)), []);
@@ -390,7 +394,7 @@ export function App() {
     const ro = new ResizeObserver(fit);
     ro.observe(stage);
     return () => ro.disconnect();
-  }, [aspect, level]);
+  }, [aspect, level, canvasGen]);
 
   /**
    * Positions the video layers: the main row (moved by its transition), the colour dip, then
@@ -531,35 +535,84 @@ export function App() {
   // Render loop.
   useEffect(() => {
     let raf = 0, stop = false;
+    /** When the window last asked for a frame, and one step of the loop (set once it starts). */
+    let lastRafAt = performance.now(), run = (_now: number) => {};
     let frames = 0, pictures = 0, lastPicture = -1, fpsT = performance.now(), uiT = 0;
     // Per renderer: which clip it shows and what it last drew.
     const state = Array.from({ length: MAX_LAYERS }, () => ({ clipKey: '', lastTs: -1, lastSig: '' }));
     const making = new Set<number>();
+    /** After the graphics device was lost: failed tries at a new one, and when to try next. */
+    let fails = 0, retryAt = 0;
+    /** Canvases the lost device drew on (they are replaced). */
+    let oldCanvases = new Set<HTMLCanvasElement | null>();
     /** Renderer `ri`, or null while it is being made (the first two are made up front). */
     const rendererAt = (ri: number): ReframeRenderer | null => {
       const r = renderersRef.current[ri];
       if (r) return r;
-      if (!making.has(ri)) {
+      const canvas = canvasEls.current[ri];
+      // (After a loss, only on the new canvas: the old one may never show anything again.)
+      if (!canvas || oldCanvases.has(canvas)) return null;
+      if (!making.has(ri) && performance.now() >= retryAt) {
         making.add(ri);
-        void ReframeRenderer.create(canvasEls.current[ri]!).then(async (made) => {
+        void ReframeRenderer.create(canvas).then(async (made) => {
           made.skipUnchanged = true;
           await loadLut(made, tlRef.current.lutPath).catch(() => {});
+          // (Lost again while it was being made, or its canvas was replaced: made once more on the next try.)
+          if (made.lost || stop || canvasEls.current[ri] !== canvas) { made.destroy(); return; }
           renderersRef.current[ri] = made;
-        }).catch((e) => setError(`GPU: ${e}`));
+          fails = 0;
+        }).catch((e) => {
+          // Right after a graphics crash a new device can take a moment: try again for a while.
+          if (gpuLosses() > 0 && ++fails < 12) { retryAt = performance.now() + 250 * fails; return; }
+          setError(`The preview can’t draw: the graphics card isn’t answering (${e}). Quit and reopen the app.`);
+        }).finally(() => making.delete(ri));
       }
       return null;
     };
+    // The graphics card crashed or was reset: every renderer (and the decoders' pictures) belonged
+    // to the lost device, so the preview would stay black or frozen. Make them again on a new one.
+    const offLost = onDeviceLost(() => {
+      const old = renderersRef.current;
+      renderersRef.current = old.map(() => null);
+      for (const r of old) r?.destroy();
+      for (const st of state) { st.clipKey = ''; st.lastTs = -1; st.lastSig = ''; }
+      // After a crash of the graphics process a canvas the old device drew on can stay black for
+      // good, whatever draws on it next: the preview gets new ones.
+      oldCanvases = new Set(canvasEls.current.filter(Boolean));
+      setCanvasGen((g) => g + 1);
+      overlayLast.current = null;
+      fails = 0;
+      retryAt = 0;
+      player.restart();
+      setNotice('The graphics card stopped for a moment, so the preview was restarted. If something still looks wrong, quit and reopen the app.');
+    });
     (async () => {
       try {
         const first = await Promise.all([0, 1].map((ri) => ReframeRenderer.create(canvasEls.current[ri]!)));
         for (const r of first) r.skipUnchanged = true;
         for (const r of first) await loadLut(r, tlRef.current.lutPath).catch(() => {});
-        renderersRef.current = [...first, ...Array.from({ length: MAX_LAYERS - 2 }, () => null)];
+        renderersRef.current = [...first.map((r) => (r.lost ? null : r)), ...Array.from({ length: MAX_LAYERS - 2 }, () => null)];
       } catch (e) {
         setError(`GPU: ${e}`);
         return;
       }
+      // A mistake while drawing one frame must not stop the preview for good: it is noted (once
+      // per kind) and the next frame is tried.
+      let lastFail = '';
       const loop = (now: number) => {
+        lastRafAt = performance.now();
+        run(now);
+      };
+      run = (now: number) => {
+        try {
+          frame(now);
+        } catch (e) {
+          const msg = e instanceof Error ? e.stack ?? e.message : String(e);
+          if (msg !== lastFail) { lastFail = msg; ace.logError('preview', msg); }
+          if (!stop) { cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }
+        }
+      };
+      const frame = (now: number) => {
         if (stop) return;
         // No preview on screen (after a drawing failure the editor is taken away a moment before this
         // loop is told to stop): wait for the next frame.
@@ -621,7 +674,7 @@ export function App() {
             applyMasks(r, l.clip, l.media, look, ts);
             r.showMatte = compareRef.current ? -1 : matteFor(l.clip);
             const sc = gradeView.scopes;
-            const scoped = !!sc && performance.now() - gradeView.last > SCOPE_EVERY_MS && (gradeView.clipId === l.clip.id || (li === 0 && !res.layers!.some((x) => x.clip.id === gradeView.clipId)));
+            const scoped = !!sc && sc.device === r.device && performance.now() - gradeView.last > SCOPE_EVERY_MS && (gradeView.clipId === l.clip.id || (li === 0 && !res.layers!.some((x) => x.clip.id === gradeView.clipId)));
             if (scoped) r.tap = sc.analyse;
             // Something waits to read this picture (it can only be read in the frame it is drawn).
             if (renderWaiters.current.length) r.invalidate();
@@ -653,7 +706,14 @@ export function App() {
       };
       raf = requestAnimationFrame(loop);
     })();
-    return () => { stop = true; cancelAnimationFrame(raf); };
+    // After the graphics process crashed, the window can stop asking for frames for a while (a
+    // hidden window may never again): until it does, frames are drawn from a timer instead.
+    const fallback = setInterval(() => {
+      if (stop || !renderersRef.current.length || gpuLosses() === 0 || performance.now() - lastRafAt < 250) return;
+      cancelAnimationFrame(raf);
+      run(performance.now());
+    }, 33);
+    return () => { stop = true; cancelAnimationFrame(raf); clearInterval(fallback); offLost(); };
   }, [player]);
 
   // Have the sound at the playhead ready before play is pressed.
@@ -1747,6 +1807,7 @@ export function App() {
           restore: (text) => restoreRef.current(text),
           relink: (folder) => relinkRef.current(folder),
           crashForTest: () => setCrashTest(true),
+          previewState: () => ({ canvasGen: canvasGenRef.current, renderers: renderersRef.current.map((r) => (r ? (r.lost ? 'lost' : r.canvas === canvasEls.current[renderersRef.current.indexOf(r)] ? 'ok' : 'other canvas') : null)) }),
         };
         // (The self-tests are only loaded when they run: they are a large part of the code.)
         void import('./selftest').then(({ runSelftest }) => runSelftest(api));
@@ -2639,7 +2700,7 @@ export function App() {
             {Array.from({ length: MAX_LAYERS }, (_, i) => (
               <div key={i} className="layer-slot" ref={(el) => { slotEls.current[i] = el; }}>
                 <div className="layer-box" ref={(el) => { boxEls.current[i] = el; }}>
-                  <canvas className="layer" ref={(el) => { canvasEls.current[i] = el; }} />
+                  <canvas key={canvasGen} className="layer" ref={(el) => { canvasEls.current[i] = el; }} />
                 </div>
               </div>
             ))}

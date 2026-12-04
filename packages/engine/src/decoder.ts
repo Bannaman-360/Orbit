@@ -134,6 +134,10 @@ export class TrackDecoder {
     this.decoder = this.createDecoder();
   }
 
+  /** The decoder stopped by itself (an error, say the graphics process crashed); seek() makes a new one. */
+  get failed() { return this.decoder.state === 'closed' && !this.shut; }
+  private shut = false;
+
   private createDecoder() {
     const d = new VideoDecoder({
       // reset() discards everything queued, so frames arriving belong to the current run.
@@ -215,7 +219,8 @@ export class TrackDecoder {
     const k = this.keyframeBefore(us);
     if (this.fromBehind(us)) this.discardBefore = Math.min(this.discardBefore, us);
     const head = this.frames[0]?.timestamp ?? this.discardBefore;
-    const sameRun = this.sameRun(k);
+    // (A decoder that failed has to be made again, from the keyframe.)
+    const sameRun = !this.failed && this.sameRun(k);
     if (sameRun && !this.skimming && us < head - 1000 && this.notYetOut(us)) {
       // Back a little, to a frame this run hasn't reached yet (stepping back while the decoder
       // is still on its way from the keyframe): aim lower instead of starting over.
@@ -464,6 +469,7 @@ export class TrackDecoder {
 
   /** Releases frames and closes the decoder. */
   close() {
+    this.shut = true;
     this.wake();
     this.generation++;
     for (const f of this.frames) f.close();

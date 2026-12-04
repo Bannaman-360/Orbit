@@ -89,6 +89,10 @@ export const MIN_TRACK_US = 100_000;
 
 const wrap = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
 
+/** A momentary peak in size keeps the zoom open this long either side (µs): frame-to-frame noise
+ *  taken out first (PEAK_NOISE_US), the result smoothed over PEAK_SMOOTH_US. */
+const PEAK_US = 300_000, PEAK_NOISE_US = 40_000, PEAK_SMOOTH_US = 100_000;
+
 /** Gaussian-smoothed copy of the path (yaw unwrapped first so ±180° doesn't jump). */
 export function smoothTrack(points: TrackPoint[], sigmaS: number): TrackPoint[] {
   const n = points.length;
@@ -99,6 +103,23 @@ export function smoothTrack(points: TrackPoint[], sigmaS: number): TrackPoint[] 
   const sigma = sigmaS * 1e6;
   // Size is smoothed more (zoom changes should be calm) and in log terms (×2 and ÷2 are symmetric).
   const sizeSigma = Math.max(sigma, 600_000);
+  // ...but a subject that is big for a moment (passing right by the camera) must still fit: the
+  // size never drops below the biggest it gets within PEAK_US, lightly smoothed (so the zoom also
+  // starts opening a little before it comes close).
+  const logs = points.map((p) => (p.size !== undefined ? Math.log(p.size) : NaN));
+  const gauss = (vals: number[], s: number) => vals.map((_, i) => {
+    let a = 0, w = 0;
+    for (let j = i; j >= 0 && points[i]!.t - points[j]!.t <= 3 * s; j--) if (!Number.isNaN(vals[j]!)) { const g = Math.exp(-0.5 * ((points[i]!.t - points[j]!.t) / s) ** 2); a += g * vals[j]!; w += g; }
+    for (let j = i + 1; j < n && points[j]!.t - points[i]!.t <= 3 * s; j++) if (!Number.isNaN(vals[j]!)) { const g = Math.exp(-0.5 * ((points[j]!.t - points[i]!.t) / s) ** 2); a += g * vals[j]!; w += g; }
+    return w ? a / w : NaN;
+  });
+  const light = gauss(logs, PEAK_NOISE_US);
+  const envelope = gauss(light.map((_, i) => {
+    let m = -Infinity;
+    for (let j = i; j >= 0 && points[i]!.t - points[j]!.t <= PEAK_US; j--) if (!Number.isNaN(light[j]!)) m = Math.max(m, light[j]!);
+    for (let j = i + 1; j < n && points[j]!.t - points[i]!.t <= PEAK_US; j++) if (!Number.isNaN(light[j]!)) m = Math.max(m, light[j]!);
+    return m === -Infinity ? NaN : m;
+  }), PEAK_SMOOTH_US);
   return points.map((p, i) => {
     let sy = 0, sp = 0, sw = 0;
     for (let j = i; j >= 0 && p.t - points[j]!.t <= 3 * sigma; j--) {
@@ -119,6 +140,7 @@ export function smoothTrack(points: TrackPoint[], sigmaS: number): TrackPoint[] 
         ls += w * Math.log(q.size); lw += w;
       }
       size = lw ? Math.exp(ls / lw) : p.size;
+      if (!Number.isNaN(envelope[i]!)) size = Math.max(size, Math.exp(envelope[i]!));
     }
     return { t: p.t, yaw: wrap(sy / sw), pitch: sp / sw, size };
   });
@@ -298,12 +320,40 @@ export const MAX_ZOOM_FOV = 170;
 export const COMFORT_FOV = 105;
 
 /**
- * The share of the frame the subject should fill: as framed when tracking started, but big
- * enough that its closest moment still fits a normal lens (holding a distant, tiny subject's
- * size through a close pass would need an absurdly wide, stretched view).
+ * Auto zoom's default target never frames the subject bigger than this share of the frame width
+ * to spare a wide view: a subject that comes closer still is shown by zooming out further.
  */
-export function fitSubjectFrac(tr: ClipTrack, framed: number, ownFisheye = 0, share: ShareOf = linearShare, comfort = COMFORT_FOV): number {
+export const COMFORT_FRAC_MAX = 0.4;
+
+/** The subject's biggest size along the track (degrees; 0 = unknown). */
+export function trackMaxSize(tr: ClipTrack): number {
   let max = 0;
   for (const p of smoothTrack(tr.points, 0.25)) if (p.size !== undefined && p.size > max) max = p.size;
-  return Math.max(0.03, Math.min(0.9, Math.max(framed, max ? share(max, comfort, trackFisheye(tr, comfort, ownFisheye)) : 0)));
+  return max;
+}
+
+/**
+ * The share of the frame the subject should fill: as framed when tracking started, but big
+ * enough that its closest moment still fits a normal lens (holding a distant, tiny subject's
+ * size through a close pass would need an absurdly wide, stretched view). Not when that would
+ * take more than COMFORT_FRAC_MAX, though: someone riding right past a 360 camera would be framed
+ * huge the whole time; it stays as framed and the view zooms out as they come close (see
+ * fitTrackMaxFov).
+ */
+export function fitSubjectFrac(tr: ClipTrack, framed: number, ownFisheye = 0, share: ShareOf = linearShare, comfort = COMFORT_FOV): number {
+  const max = trackMaxSize(tr);
+  const needed = max ? share(max, comfort, trackFisheye(tr, comfort, ownFisheye)) : 0;
+  // Too close for that (it would have to be framed huge all along): keep it as framed and zoom out instead.
+  if (needed > COMFORT_FRAC_MAX) return Math.max(0.03, Math.min(0.9, framed));
+  return Math.max(0.03, Math.min(0.9, Math.max(framed, needed)));
+}
+
+/**
+ * The widest zoom a track needs so its subject keeps `frac` of the frame at its closest
+ * (at least the default; at most MAX_ZOOM_FOV).
+ */
+export function fitTrackMaxFov(tr: ClipTrack, frac: number, ownFisheye: OwnLens = 0, share: ShareOf = linearShare): number {
+  const max = trackMaxSize(tr);
+  if (!max) return DEFAULT_TRACK_MAX_FOV;
+  return Math.max(DEFAULT_TRACK_MAX_FOV, Math.min(MAX_ZOOM_FOV, Math.ceil(fovForShare({ ...tr, maxFov: MAX_ZOOM_FOV }, max, frac, ownFisheye, share))));
 }

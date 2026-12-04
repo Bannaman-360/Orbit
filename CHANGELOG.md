@@ -5,6 +5,9 @@
 **Export**
 - Your own bit rate (Pro). In Export, set Quality to Your own bit rate and type the Mbit/s you want, from 1 to 400, for H.264, HEVC and 10-bit HEVC (ProRes keeps its own). It's saved with your own export settings. The export holds to that rate rather than saving bits on simple shots. On a Mac, H.264 and HEVC stop at about 240 Mbit/s; 10-bit HEVC reaches 300 on busy footage (about 250 on a smooth sky).
 
+**Fixes**
+- Subject tracking on 360 clips when you come right up to the camera: riding past it at arm's length used to lose you for good. Now the tracking follows you through the pass (from tiny, to filling the view, to riding off the other way) and picks you up again as you ride away. Auto zoom opens up as far as it needs while you're close (up to the Widest zoom, which now goes up on its own for a track like this), then closes back in. It keeps the size you framed instead of zooming in tight all along, and when you ride out of sight the view holds still instead of drifting.
+
 ## 0.1.0-beta.27
 
 **Editing**

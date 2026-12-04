@@ -1,0 +1,133 @@
+// Subject tracking when the subject comes right up to a 360 camera (GS010023.MP4, a GoPro
+// cloud export with no motion data: the rider walks past the camera at arm's length).
+// Runs the tracker the old way (flat view capped at 80°) and the current way, and draws both
+// paths on wide views of the scene plus what the followed view shows, for checking by eye.
+
+import { DEFAULT_LOOK, fitSubjectFrac, newClip, type ClipTrack, type Look, type TimelineClip } from '@ace/project';
+import { effectiveLens, lensForward, mulVec, ReframeRenderer, transpose, viewRotation, type Vec3 } from '@ace/media360';
+import { ace } from './api';
+import { framesAt } from './calib';
+import { presentLook, pushClipFrame, shareOf, WORLD_STABILIZE } from './frameRender';
+import { getMedia } from './media';
+import { TRACKER, trackSubject } from './tracker';
+
+const S = 1_000_000, RAD = Math.PI / 180;
+const look = (o: Partial<Look>): Look => ({ ...DEFAULT_LOOK, ...o });
+const dirOf = (yaw: number, pitch: number): Vec3 => [Math.cos(pitch * RAD) * Math.sin(yaw * RAD), Math.sin(pitch * RAD), Math.cos(pitch * RAD) * Math.cos(yaw * RAD)];
+const angle = (a: Vec3, b: Vec3) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) / RAD;
+const png = async (c: OffscreenCanvas) => new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+
+/** The rider's direction (s, world yaw°, pitch°), labelled by eye on closetrack-paths.png. */
+const RIDER: [number, number, number][] = [[89.49, 58, 13], [90.02, 67, 15], [90.82, -60, -7], [91.36, -75, -24], [92.16, -78, -19], [93.23, -80, -14]];
+/** The user's own pick: tracking started at 87.32 s on the rider (world yaw/pitch, size). */
+const CASE = { file: 'GS010023.MP4', inS: 87.253685, outS: 95.540949, startS: 87.321, yaw: 53.635, pitch: 14.833, size: 5.604 };
+
+export async function closeTrackCheck() {
+  const file = (await ace.listFixtures()).find((f) => f.toUpperCase().endsWith(CASE.file));
+  if (!file) return { fails: [`fixture ${CASE.file} missing`] };
+  const media = await getMedia(file);
+  const base: TimelineClip = { ...newClip(media.path, media.durationUs, true), inUs: CASE.inS * S, outUs: CASE.outS * S, stabilize: { smoothing: 'off', horizon: false } };
+  const t0 = media.tracks[0]!.samples.map((x) => x.timestamp).sort((a, b) => a - b).find((t) => t >= CASE.startS * S - 1)!;
+  const saved = { ...TRACKER };
+  const runs: Record<string, { t: number; yaw: number; pitch: number; size?: number }[]> = {};
+  const out: Record<string, unknown> = {};
+  for (const variant of ['before', 'after'] as const) {
+    Object.assign(TRACKER, saved, variant === 'before' ? { maxFov: 80, bendFrom: 1000, bendFull: 1001, closeRange: false } : {});
+    const tA = performance.now();
+    const res = await trackSubject({ clip: base, media, startUs: t0, yaw: CASE.yaw, pitch: CASE.pitch, sizeDeg: CASE.size, world: true }, () => {}, new AbortController().signal);
+    const ms = performance.now() - tA;
+    Object.assign(TRACKER, saved);
+    runs[variant] = res.points;
+    const steps = res.points.slice(1).map((p, i) => angle(dirOf(p.yaw, p.pitch), dirOf(res.points[i]!.yaw, res.points[i]!.pitch)));
+    const every = (k: number) => res.points.filter((_, i) => i % k === 0);
+    out[variant] = {
+      trackedTo: +((res.points.at(-1)?.t ?? t0) / S).toFixed(2),
+      lostAt: res.lostAt ? +(res.lostAt / S).toFixed(2) : null,
+      biggestStepDeg: +Math.max(0, ...steps).toFixed(1),
+      path: every(8).map((p) => `${(p.t / S).toFixed(2)}:${p.yaw.toFixed(0)}/${p.pitch.toFixed(0)}/${(p.size ?? 0).toFixed(0)}`).join(' '),
+      psr: res.confidence?.filter((_, i) => i % 4 === 0).join(' '),
+      // Every step around the close pass: time:yaw/pitch/size/confidence.
+      pass: res.points.map((p, i) => [p, res.confidence?.[i - 1]] as const).filter(([p]) => p.t >= 90 * S && p.t <= 92.4 * S).map(([p, c]) => `${(p.t / S).toFixed(2)}:${p.yaw.toFixed(0)}/${p.pitch.toFixed(0)}/${(p.size ?? 0).toFixed(0)}/${c ?? '-'}`).join(' '),
+      focus: res.motionFocus?.toFixed(2),
+      speed: `${(((res.points.at(-1)?.t ?? t0) - t0) / 1e3 / ms).toFixed(2)}× realtime`,
+    };
+  }
+
+  // Wide even-angle views of the scene with both paths marked (red: before, cyan: after).
+  const W = 320, FOV = 250, AIM = { yaw: -15, pitch: -5 };
+  const times = media.tracks[0]!.samples.map((x) => x.timestamp).sort((a, b) => a - b).filter((t) => t >= t0 && t <= CASE.outS * S && Math.round((t - t0) / (S / 30)) % 8 === 0);
+  const cols = 6, sheet = new OffscreenCanvas(cols * W, Math.ceil(times.length / cols) * W), sc = sheet.getContext('2d')!;
+  const cv = new OffscreenCanvas(W, W), r = await ReframeRenderer.create(cv);
+  r.setLayout(media.layout);
+  const wide = look({ ...AIM, fov: FOV, fisheye: 2 / 3 });
+  const lens = effectiveLens({ fov: FOV, fisheye: 2 / 3, autoLens: true }), edge = lensForward(lens.k, (lens.fov * RAD) / 2);
+  const back = transpose(viewRotation(AIM.yaw * RAD, AIM.pitch * RAD, 0));
+  const toPx = (yaw: number, pitch: number) => {
+    const c = mulVec(back, dirOf(yaw, pitch));
+    const th = Math.acos(Math.max(-1, Math.min(1, c[2]))), ph = Math.atan2(c[1], c[0]), rr = lensForward(lens.k, th) / edge;
+    return [W / 2 + rr * Math.cos(ph) * (W / 2), W / 2 - rr * Math.sin(ph) * (W / 2), (lensForward(lens.k, Math.min(th + 0.01, Math.PI)) / edge - rr) / 0.01 * (W / 2) * RAD] as const;
+  };
+  const bare: TimelineClip = { ...base, stabilize: WORLD_STABILIZE };
+  for (const [k, t] of times.entries()) {
+    const { frames, close } = await framesAt(media, t);
+    r.resetHistory();
+    pushClipFrame(r, { ...bare, look: wide }, media, t, frames);
+    presentLook(r, { ...wide, motionBlur: 0 });
+    close();
+    const ox = (k % cols) * W, oy = Math.floor(k / cols) * W;
+    sc.drawImage(await createImageBitmap(cv), ox, oy);
+    for (const [variant, colour] of [['before', '#ff4040'], ['after', '#35e0ff']] as const) {
+      const p = runs[variant]!.find((q) => q.t >= t - 1);
+      if (!p || p.t - t > 40_000) continue;
+      const [x, y, perDeg] = toPx(p.yaw, p.pitch);
+      sc.strokeStyle = colour; sc.lineWidth = 2;
+      sc.beginPath(); sc.arc(ox + x, oy + y, Math.max(3, ((p.size ?? 5) / 2) * perDeg), 0, Math.PI * 2); sc.stroke();
+    }
+    sc.fillStyle = '#ff0'; sc.font = 'bold 14px sans-serif';
+    sc.fillText(`${(t / S).toFixed(2)}s`, ox + 6, oy + 16);
+  }
+  r.destroy();
+  await ace.writeFile(await ace.selftestOut('closetrack-paths.png'), await png(sheet));
+
+  // What the followed view shows (the user's settings: auto zoom up to 170°, bent lens).
+  const VW = 256, VH = 144, vc = new OffscreenCanvas(VW, VH), vr = await ReframeRenderer.create(vc);
+  vr.setLayout(media.layout);
+  const views = new OffscreenCanvas(2 * cols * VW, Math.ceil(times.length / cols) * VH), vs = views.getContext('2d')!;
+  for (const [j, variant] of (['before', 'after'] as const).entries()) {
+    const track: ClipTrack = { space: 'world', points: runs[variant]!, smoothing: 0.06, offsetYaw: 0, offsetPitch: 0, autoZoom: 1, maxFov: 170, lens: 0.6, ease: 0.6 };
+    const clip: TimelineClip = { ...base, look: look({ yaw: -4.4, pitch: -10.3, fov: 100 }), track };
+    track.subjectFrac = fitSubjectFrac(track, 0.135, 0, shareOf(media, clip));
+    const fovs: string[] = [];
+    for (const [k, t] of times.entries()) {
+      const { frames, close } = await framesAt(media, t);
+      vr.resetHistory();
+      const lk = pushClipFrame(vr, clip, media, t, frames);
+      presentLook(vr, { ...lk, motionBlur: 0 });
+      close();
+      fovs.push(lk.fov.toFixed(0));
+      const ox = (j * cols + (k % cols)) * VW, oy = Math.floor(k / cols) * VH;
+      vs.drawImage(await createImageBitmap(vc), ox, oy);
+      vs.fillStyle = '#ff0'; vs.font = '12px sans-serif';
+      vs.fillText(`${variant} ${(t / S).toFixed(2)}s ${lk.fov.toFixed(0)}°`, ox + 4, oy + 14);
+    }
+    (out[variant] as Record<string, unknown>).subjectFrac = +track.subjectFrac.toFixed(3);
+    (out[variant] as Record<string, unknown>).zoomFov = fovs.join(' ');
+  }
+  vr.destroy();
+  await ace.writeFile(await ace.selftestOut('closetrack-views.png'), await png(views));
+  // Where the rider really is (checked by eye on the wide views), before, through and after the pass.
+  const fails: string[] = [];
+  const after = runs.after!;
+  for (const [ts, y, p] of RIDER) {
+    const q = after.find((x) => x.t >= ts * S - 1);
+    const e = q ? angle(dirOf(q.yaw, q.pitch), dirOf(y, p)) : Infinity;
+    if (!(e < 8)) fails.push(`rider at ${ts}s: ${q ? `${e.toFixed(0)}° off` : 'not tracked'}`);
+  }
+  const widestAtPass = Math.max(...((out.after as Record<string, string>).zoomFov ?? '').split(' ').map(Number));
+  if (!(widestAtPass >= 160)) fails.push(`zoom only opened to ${widestAtPass}° as the rider passed the camera`);
+  // Gone into the trees from about 94 s: the view may end or hold there, but must not wander off.
+  const gone = after.filter((q) => q.t >= 94.2 * S);
+  const wander = gone.length ? Math.max(...gone.map((q) => angle(dirOf(q.yaw, q.pitch), dirOf(gone[0]!.yaw, gone[0]!.pitch)))) : 0;
+  if (!(wander < 5)) fails.push(`the view wandered ${wander.toFixed(0)}° after the rider had gone`);
+  return { fails, ...out };
+}

@@ -20,8 +20,11 @@ const png = async (c: OffscreenCanvas) => new Uint8Array(await (await c.convertT
 
 /** The rider's direction (s, world yaw°, pitch°), labelled by eye on closetrack-paths.png. */
 const RIDER: [number, number, number][] = [[89.49, 58, 13], [90.02, 67, 15], [90.82, -60, -7], [91.36, -75, -24], [92.16, -78, -19], [93.23, -80, -14]];
-/** The rider's head (s, world yaw°, pitch°) while passing the camera, labelled by eye on closetrack-label.png. */
-const HEAD: [number, number, number][] = [[90.39, 43, 29], [90.49, 26, 38], [90.69, -27, 24], [90.79, -52, 6]];
+/**
+ * The rider's head, or the hips where the head can't be seen (s, world yaw°, pitch°), while passing
+ * the camera: labelled by eye on closetrack-label.png. From below the rider spans about −30° to +40°.
+ */
+const HEAD: [number, number, number][] = [[90.39, 43, 29], [90.49, 22, 38], [90.56, 17, 28], [90.59, 2, 27], [90.62, -11, 25], [90.69, -36, 15], [90.79, -52, 6]];
 /** The user's own pick: tracking started at 87.32 s on the rider (world yaw/pitch, size). */
 const CASE = { file: 'GS010023.MP4', inS: 87.253685, outS: 95.540949, startS: 87.321, yaw: 53.635, pitch: 14.833, size: 5.604 };
 
@@ -173,8 +176,8 @@ export async function closeTrackCheck() {
     const th = Math.acos(Math.max(-1, Math.min(1, c[2]))), ph = Math.atan2(c[1], c[0]);
     const rr = th * 2 >= lens.fov * RAD ? Infinity : lensForward(lens.k, th) / lensForward(lens.k, (lens.fov * RAD) / 2);
     const x = rr * Math.cos(ph), yy = rr * Math.sin(ph) * (16 / 9);
-    heads.push(`${ts}:${x.toFixed(2)},${yy.toFixed(2)}`);
-    if (!(Math.abs(x) < 0.97 && Math.abs(yy) < 0.95)) fails.push(`head out of the picture at ${ts}s (x ${x.toFixed(2)}, y ${yy.toFixed(2)}; ±1 = edge)`);
+    heads.push(`${ts}:${x.toFixed(2)},${yy.toFixed(2)}@${lk.yaw.toFixed(0)}/${lk.pitch.toFixed(0)}/${lk.fov.toFixed(0)}`);
+    if (!(Math.abs(x) < 0.97 && Math.abs(yy) < 0.95)) fails.push(`rider's head or hips out of the picture at ${ts}s (x ${x.toFixed(2)}, y ${yy.toFixed(2)}; ±1 = edge)`);
   }
   (out.after as Record<string, unknown>).headInView = heads.join(' ');
   const widestAtPass = Math.max(...((out.after as Record<string, string>).zoomFov ?? '').split(' ').map(Number));

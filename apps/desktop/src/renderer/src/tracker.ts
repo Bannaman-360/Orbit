@@ -59,8 +59,14 @@ export const TRACKER = {
   movingFocus: 1.6,
   /** The same without motion data (still things measured up to 1.45 there, the rider from 1.58). */
   movingFocusBlind: 1.5,
-  /** 0.2 (was 0.1): a box started a little off the rider settles back on them (rider test 121 → 123 of 123; 0.3 lost one start). */
-  recentre: 0.2,
+  recentre: 0.1,
+  /**
+   * Stronger for the first `recentreStartUs`, so a box started a little off the subject settles
+   * onto it before its look is learned. (0.2 all along also did that, but then the view clung to
+   * the trees above a rider passing the camera instead of losing them and following what moves.)
+   */
+  recentreStart: 0.25,
+  recentreStartUs: 1_000_000,
   /** Weight of the appearance (brightness) channel. */
   appearance: 1,
   /**
@@ -811,7 +817,10 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
             const v = m[y * N + x]! - max * 0.3;
             if (v > 0) { w += v; sx += v * (x - N / 2); sy += v * (y - N / 2); }
           }
-          if (w > 0) reaim((sx / w) * TRACKER.recentre, (sy / w) * TRACKER.recentre);
+          if (w > 0) {
+            const k = t - (times[warmup] ?? t) < TRACKER.recentreStartUs ? Math.max(TRACKER.recentre, TRACKER.recentreStart) : TRACKER.recentre;
+            reaim((sx / w) * k, (sy / w) * k);
+          }
         }
       }
       // Out of the picture: nothing there to follow.

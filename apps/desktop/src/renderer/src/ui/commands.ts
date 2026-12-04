@@ -1,6 +1,8 @@
 // Everything that can have a keyboard shortcut. The app supplies what each one does; the user
 // can change the keys in Customize.
 
+import { IS_MAC, MOD_KEY } from './keys';
+
 export interface Command { id: string; label: string; group: string; keys: string; locked?: boolean }
 const c = (id: string, label: string, group: string, keys = '', locked = false): Command => ({ id, label, group, keys, locked });
 
@@ -15,7 +17,7 @@ export const COMMANDS: Command[] = [
   c('multicam', 'New multicam clip…', 'Editing'), c('subtitles', 'Auto subtitles…', 'Editing'), c('saveSrt', 'Save subtitles as .srt…', 'Files'), c('aiModels', 'AI models on this computer…', 'Interface'), c('angle1', 'Multicam: cut to angle 1', 'Editing', '1'), c('angle2', 'Multicam: cut to angle 2', 'Editing', '2'), c('angle3', 'Multicam: cut to angle 3', 'Editing', '3'), c('angle4', 'Multicam: cut to angle 4', 'Editing', '4'),
   c('marker', 'Add marker', 'Editing', 'M'), c('delMarker', 'Delete marker at the playhead', 'Editing', 'Shift+M'), c('prevMarker', 'Previous marker', 'Playback', 'Alt+ArrowLeft'), c('nextMarker', 'Next marker', 'Playback', 'Alt+ArrowRight'), c('markersPanel', 'Show / hide Markers', 'Interface'), c('scopesPanel', 'Show / hide Scopes', 'Interface'),
   c('text', 'Add text', 'Editing', 'T'), c('titles', 'Add a motion title', 'Editing'), c('track', 'Track subject', 'Editing'), c('detach', 'Detach / reattach audio', 'Editing'), c('duplicate', 'Duplicate clip', 'Editing', 'Mod+D'), c('copyAttrs', 'Copy clip attributes (color, view, effects…)', 'Editing', 'Mod+Alt+C'), c('pasteAttrs', 'Paste attributes onto clips…', 'Editing', 'Mod+Alt+V'), c('connect', 'Add over the main row at the playhead (track above)', 'Editing', 'E'),
-  c('speedline', 'Show speed lines on the timeline', 'Editing', 'R'), c('jumps', 'Show jumps on the timeline', 'Editing'), c('snap', 'Snapping (hold ⌘ to drag freely)', 'Editing', 'N'), c('source', 'View a Media clip on its own (Source)', 'Editing'), c('markIn', 'Mark in (Source)', 'Editing', 'I'), c('markOut', 'Mark out (Source)', 'Editing', 'O'), c('insertEdit', 'Insert at the playhead', 'Editing', ','), c('overwriteEdit', 'Overwrite at the playhead', 'Editing', '.'), c('toolSelect', 'Select tool', 'Editing', 'A'), c('toolRoll', 'Roll tool', 'Editing', 'Shift+N'), c('toolSlip', 'Slip tool', 'Editing', 'Y'), c('toolSlide', 'Slide tool', 'Editing', 'U'), c('delete', 'Delete selected item', 'Editing', 'Backspace'), c('undo', 'Undo', 'Editing', 'Mod+Z'), c('redo', 'Redo', 'Editing', 'Mod+Shift+Z'),
+  c('speedline', 'Show speed lines on the timeline', 'Editing', 'R'), c('jumps', 'Show jumps on the timeline', 'Editing'), c('snap', `Snapping (hold ${MOD_KEY} to drag freely)`, 'Editing', 'N'), c('source', 'View a Media clip on its own (Source)', 'Editing'), c('markIn', 'Mark in (Source)', 'Editing', 'I'), c('markOut', 'Mark out (Source)', 'Editing', 'O'), c('insertEdit', 'Insert at the playhead', 'Editing', ','), c('overwriteEdit', 'Overwrite at the playhead', 'Editing', '.'), c('toolSelect', 'Select tool', 'Editing', 'A'), c('toolRoll', 'Roll tool', 'Editing', 'Shift+N'), c('toolSlip', 'Slip tool', 'Editing', 'Y'), c('toolSlide', 'Slide tool', 'Editing', 'U'), c('delete', 'Delete selected item', 'Editing', 'Backspace'), c('undo', 'Undo', 'Editing', 'Mod+Z'), c('redo', 'Redo', 'Editing', 'Mod+Shift+Z'),
   c('import', 'Import media', 'Files', 'Mod+I'), c('card', 'Import from memory card', 'Files', 'Mod+Shift+I'), c('music', 'Add music', 'Files'), c('projects', 'Projects', 'Files', 'Mod+Shift+P'), c('newProject', 'New project', 'Files', 'Mod+N'), c('open', 'Open project', 'Files', 'Mod+O'), c('save', 'Save project', 'Files', 'Mod+S'), c('saveAs', 'Save project as', 'Files', 'Mod+Shift+S'), c('export', 'Export video', 'Files', 'Mod+E'), c('grab', 'Frame grab', 'Files'),
   c('customize', 'Customize…', 'Interface', 'Mod+,'), c('arrange', 'Arrange interface', 'Interface', 'Mod+Shift+L'), c('undoUi', 'Undo interface change', 'Interface', 'Mod+Alt+Z'), c('toggleMedia', 'Show / hide Media', 'Interface', 'Mod+1'),
   c('toggleInspector', 'Show / hide Inspector', 'Interface', 'Mod+2'), c('toggleTimeline', 'Show / hide Timeline', 'Interface', 'Mod+3'), c('sections', 'Open / close all sections', 'Interface'), c('shortcuts', 'Keyboard shortcuts', 'Interface', '?'), c('tour', 'Show the tour', 'Interface'), c('welcome', 'Welcome screen', 'Interface'), c('report', 'Report a problem', 'Interface'), c('checkUpdates', 'Check for updates', 'Interface'),
@@ -33,7 +35,7 @@ export const combosOf = (id: string, over: Record<string, string>): string[] => 
 /** The first shortcut for a command ('' = none). */
 export const comboOf = (id: string, over: Record<string, string>) => combosOf(id, over)[0] ?? '';
 
-const mac = typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac');
+const mac = IS_MAC;
 const MODS = ['Mod', 'Ctrl', 'Alt', 'Shift'];
 interface KeyLike { key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }
 
@@ -151,12 +153,18 @@ export class KeyMatcher {
   }
 }
 
-const SYM: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Backspace: '⌫', Enter: '↩', Escape: 'esc', Tab: '⇥', Plus: '+', ...(mac ? { Mod: '⌘', Shift: '⇧', Alt: '⌥', Ctrl: '⌃' } : { Mod: 'Ctrl' }) };
-/** "⌘⇧Z", "K + D", "⌘K + D". */
-export function comboLabel(combo: string): string {
+const SYM: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', Escape: 'esc', Plus: '+' };
+const MAC_SYM: Record<string, string> = { ...SYM, Backspace: '⌫', Enter: '↩', Tab: '⇥', Mod: '⌘', Shift: '⇧', Alt: '⌥', Ctrl: '⌃' };
+// On Windows the delete key is named Delete (Backspace does the same), and the rest are spelled out.
+const PC_SYM: Record<string, string> = { ...SYM, Backspace: 'Delete', Mod: 'Ctrl' };
+/** "⌘⇧Z", "K + D", "⌘K + D" on a Mac; "Ctrl+Shift+Z", "Ctrl+K + D" elsewhere. */
+export function comboLabelOn(combo: string, onMac: boolean): string {
   if (!combo) return '';
+  const sym = onMac ? MAC_SYM : PC_SYM;
   const parts = combo.split('+').filter(Boolean);
-  const mods = parts.filter((p) => MODS.includes(p)).map((k) => SYM[k] ?? k);
-  const keys = parts.filter((p) => !MODS.includes(p)).map((k) => SYM[k] ?? k);
-  return (mac ? mods.join('') : mods.map((x) => `${x}+`).join('')) + keys.join(' + ');
+  const mods = parts.filter((p) => MODS.includes(p)).map((k) => sym[k] ?? k);
+  const keys = parts.filter((p) => !MODS.includes(p)).map((k) => sym[k] ?? k);
+  return (onMac ? mods.join('') : mods.map((x) => `${x}+`).join('')) + keys.join(' + ');
 }
+/** A shortcut as this computer's keyboard shows it. */
+export const comboLabel = (combo: string) => comboLabelOn(combo, mac);

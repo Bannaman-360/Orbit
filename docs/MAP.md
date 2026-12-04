@@ -39,7 +39,8 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 ## Self-tests
 - Dispatch: `renderer/src/selftest.ts` (`api.mode === '…'`, around line 850). Mode `x` lives in `selftestX.ts` (e.g. `beta8` → `selftestBeta8.ts`, `scrubback` → `selftestScrub.ts`, `tenbitexport` → `selftestTenbit.ts`, `seamcheck` → `selftestSeam.ts`); `ui`, `zoom`, `perf`, `rider` are in `selftest.ts`/`selftestUi.ts`.
 - What each mode checks:
-  - interface: `ui`, `tour`, `drop`, `report`, `startup`
+  - interface: `ui`, `tour`, `drop`, `report` (problem log, GPU errors), `startup`, `compat` (newer projects, the error screen and nothing failing after it)
+  - `edits`: copy/paste attributes (its window), undo/redo (keys and menu), session autosave. `projects`: Projects page, saving into a project as you go. `cardquit`: quitting mid-import leaves no half-copied file (checked by `selftest.sh` after the app quits). `sync`: gyro-to-video sync on a real .360.
   - playback and editing: `perf`, `full`, `speed`, `scrubback`, `framestep` (one frame per arrow press, and holding it), `strip`, `zoom`, `follow`, `closetrack` (a rider passing a 360 camera at arm's length; needs local `fixtures/max2/GS010023.MP4`), `stab`, `flat`, `protrim` (roll/slip/slide, JKL, Source view), `snap` (snapping, beats), `markers` (markers, project v2, missing files), `keys` (keyframes)
   - colour, lens, 360: `color`, `lens`, `lenslook`, `equirect`, `seamcheck`, `cameras`
   - files: `chapters`, `card`, `odd`, `long`, `pool` (ratings, folders, relink, preview copies), `highlights` (HiLight tags; makes a tagged copy of `GS010114.360`)
@@ -47,6 +48,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
   - milestones: `beta8` (m2: track headers, solo, compound, multicam, social presets), `motion` (m3: curves, titles, sound tools, queue), `finish` (m4: grading, effects, scopes; 4K grading playback), `ai` (m5: reframe, subtitles, slow motion; downloads models once; needs `fixtures/synthetic/speech.wav` from `scripts/make-speech-fixture.sh`)
   - ride data and export: `gauges`, `airtime`, `spectrum`, `export`, `tenbitexport`, `rider`
   - `licence`: runs on the free plan (limits, 1080p count, watermark, trial, keys); every other mode runs as Pro.
+- A mode that runs past its time is stopped by the app 20 s before `selftest.sh`'s limit: the report then has `error` and `lastLines` (the window's last lines). `regress.sh` keeps a failed first try as `report-<mode>.try1.json`.
 - Footage: `fixtures/max2/` (real rides), `fixtures/synthetic/` (generated), `fixtures/synthetic/odd/` (broken files).
 
 | Changed | Run (besides `scripts/check.sh`) |
@@ -55,7 +57,9 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 | `exporter`, encoder, export dialog | `export tenbitexport` (+ the feature's own mode) |
 | `media360` shaders, lens, colour | `color lens lenslook seamcheck equirect` |
 | regular clips, `sourceLens` | `regular flat` |
-| timeline editing, trims | `protrim snap markers keys` |
+| timeline editing, trims | `protrim snap markers keys edits` |
+| undo, copy/paste attributes, autosave, projects | `edits projects` |
+| problem report, error screen, self-test scripts | `report compat` |
 | gauges, overlays, telemetry | `gauges airtime rider spectrum` |
 | grading, effects (`finish.ts`, `Grading.tsx`) | `finish` |
 | layers, masks | `layers masks` |
@@ -69,4 +73,5 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 
 ## Other
 - Website: `site/` (`site.config.json` for name and prices; `site/README.md`). Workflows: `.github/workflows/installers.yml` (checks every push; releases), `site.yml`.
+- `scripts/ride-data.ts <file>` (run with `npx -y tsx`): a file's GPS lock, speeds per minute and jumps, without the app or coordinates. Use it first when a clip's speed or jumps look wrong.
 - Docs: `docs/ROADMAP.md` (milestones, decisions; read only for milestone work), `docs/LICENSING.md`, `docs/INSTALL.md`, `docs/BETA.md`, `CHANGELOG.md` (newest first: read the top only).

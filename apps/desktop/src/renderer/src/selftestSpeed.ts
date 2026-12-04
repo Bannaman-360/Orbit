@@ -193,7 +193,7 @@ export async function speedCheck(api: EditorApi) {
     api.player.play();
     let last = -1, pictures = 0, worst = 0, held = performance.now();
     while (performance.now() - w0 < ms && api.player.playing) {
-      await api.nextRender();
+      await Promise.race([api.nextRender(), sleep(1000)]);
       const ts = api.lastResult()?.layers?.[0]?.frames[0]?.timestamp ?? -1;
       if (ts !== last) { pictures++; last = ts; worst = Math.max(worst, performance.now() - held); held = performance.now(); }
       await sleep(0);

@@ -6,7 +6,14 @@
 - Your own bit rate (Pro). In Export, set Quality to Your own bit rate and type the Mbit/s you want, from 1 to 400, for H.264, HEVC and 10-bit HEVC (ProRes keeps its own). It's saved with your own export settings. The export holds to that rate rather than saving bits on simple shots. On a Mac, H.264 and HEVC stop at about 240 Mbit/s; 10-bit HEVC reaches 300 on busy footage (about 250 on a smooth sky).
 
 **Fixes**
+- Airtime no longer counts picking up or putting down a camera that was standing still as a jump. When GPS shows you weren't moving, a dip and a knock aren't a jump (a 15-minute clip from a camera left standing used to show one 0.4 s "jump" at the very end).
+- Holding the left arrow on big clips (like a HERO's 4000×3000 10-bit video) now steps back smoothly, one frame after another, instead of stopping for about half a second every few frames. While the key is held the picture is a little softer; the sharp frame comes up as soon as you let go.
 - Subject tracking on 360 clips when you come right up to the camera: riding past it at arm's length used to lose you for good. Now the tracking follows you through the pass (from tiny, to filling the view, to riding off the other way) and picks you up again as you ride away. Auto zoom opens up as far as it needs while you're close (up to the Widest zoom, which now goes up on its own for a track like this), then closes back in. It keeps the size you framed instead of zooming in tight all along, and when you ride out of sight the view holds still instead of drifting.
+- Windows: shortcuts, menus, tooltips and hints now show Ctrl, Alt and Delete instead of the Mac's ⌘, ⌥ and ⌫. Ctrl-dragging a clip or keyframe to move it freely, Ctrl-clicking jumps to pick several, and Ctrl-dragging a toolbar item now work there too.
+- Links can no longer open a web page inside the editor: they open in your browser. A video dropped outside the areas that take it is ignored instead of replacing the editor.
+- A gauge with nothing to show (a clip with no GPS, or no ride data at all) now says why in its Look section and what to do about it.
+- The problem report no longer leaves out an error when lots of notes were logged in the same minute, and nothing of the editor keeps running behind the "Something went wrong" screen.
+- Help → Report a Problem now always includes graphics errors (they sometimes went missing).
 - Subject tracking at the very closest moment: as you passed right by a 360 camera, the view aimed at your legs and bike and your head went off the top of the picture. It now keeps your head and body in and lets the lowest part of the bike go first.
 - Subject tracking started with the box a little off the rider: it now settles onto the rider within the first second instead of staying on their feet or the ground beside them.
 

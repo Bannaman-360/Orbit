@@ -71,7 +71,8 @@ export function ScopesPanel({ clipId }: { clipId: string | null }) {
     });
     // Drawn at the panel's own pixel size.
     const ro = new ResizeObserver(() => {
-      const r = box.current!.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio);
+      if (!box.current) return; // (the panel is being taken away)
+      const r = box.current.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio);
       c.width = Math.max(64, Math.round(r.width * dpr));
       c.height = Math.max(64, Math.round(r.height * dpr));
       if (scope.current?.analysed) scope.current.draw(kindRef.current);

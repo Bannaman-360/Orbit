@@ -182,9 +182,12 @@ async function beta8Steps(api: EditorApi, out: Record<string, unknown>, fails: s
     ok('a change switched off is left out of the export (and kept)', diff(plainPic, litPic) > 10 && diff(plainPic, offPic) < 2, { lit: +diff(plainPic, litPic).toFixed(1), off: +diff(plainPic, offPic).toFixed(2) });
     api.setTimeline(addClip(emptyTimeline(), lit));
     await settle(api, 2);
-    const sw = $('.slider-toggle[aria-label^="Exposure"]');
-    if (sw) { sw.click(); await sleep(150); ok('the switch beside Exposure turns it off', api.getTimeline().clips[0]!.off?.includes('grade.exposure') === true); }
-    else out['exposure switch'] = 'not on screen in this layout';
+    let sw = $('.slider-toggle[aria-label^="Exposure"]');
+    // (In some layouts the Color panel is behind another tab: bring it forward.)
+    if (!sw) { $('.dock-tab[data-panel="color"]')?.click(); await sleep(400); sw = $('.slider-toggle[aria-label^="Exposure"]'); }
+    sw?.click();
+    await sleep(150);
+    ok('the switch beside Exposure turns it off', !!sw && api.getTimeline().clips[0]!.off?.includes('grade.exposure') === true, sw ? api.getTimeline().clips[0]!.off : 'no Exposure switch on screen');
   }
 
   // --- Compound clips

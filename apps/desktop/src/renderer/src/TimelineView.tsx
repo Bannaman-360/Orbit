@@ -21,6 +21,7 @@ import { mediaNow, musicNow, type Media } from './media';
 import { fmtSpeed, SpeedLine } from './SpeedLine';
 import { STRIP_H, STRIP_W, stripPicture, useFilmstrip } from './filmstrip';
 import { fmtTime, useDrag } from './ui';
+import { DEL_KEY, macCtrlClick, modHeld } from './ui/keys';
 import { fmtJumpLength } from './gaugeMath';
 import { clipTags } from './Hilights';
 
@@ -135,7 +136,8 @@ export function TimelineView(p: Props) {
     return () => { el.removeEventListener('scroll', look); ro.disconnect(); cancelAnimationFrame(raf); };
   }, []);
   useEffect(() => {
-    const ro = new ResizeObserver(() => setTrackH(videoTrack.current!.clientHeight));
+    // (Also fires as the timeline is taken away, after the ref is gone.)
+    const ro = new ResizeObserver(() => { const el = videoTrack.current; if (el) setTrackH(el.clientHeight); });
     ro.observe(videoTrack.current!);
     return () => ro.disconnect();
   }, []);
@@ -411,7 +413,7 @@ function ClipBlock(p: Props & { index: number; left: number; widthPx: number; pp
       onDoubleClick={compound ? () => p.onOpenCompound(c.id) : undefined}
       style={{ left: p.left, width: Math.max(6, p.widthPx), zIndex: p.index + 1, transform: dragX !== null ? `translateX(${dragX}px)` : undefined, ...(media?.thumbnail ? ({ '--thumb': `url(${media.thumbnail})` } as CSSProperties) : {}) }}
       onPointerDown={(e) => {
-        if (e.button !== 0 || e.ctrlKey) return;
+        if (e.button !== 0 || macCtrlClick(e)) return;
         orig.current = c;
         p.onSelectClip(c.id);
         if (p.tool === 'slip' || p.tool === 'slide') { p.onProEdit(p.tool, c.id, 0, 'start'); pro(e); return; }
@@ -477,7 +479,7 @@ function ConnectedBlock(p: Props & { c: ConnectedClip; track: VideoTrack; left: 
     <div
       className={`clip vclip${selected ? ' selected' : ''}${media?.is360 ? ' is360' : ''}${media ? '' : ' offline'}${locked ? ' locked' : ''}`}
       style={{ left: p.left, width: p.widthPx, ...(media?.thumbnail ? ({ '--thumb': `url(${media.thumbnail})` } as CSSProperties) : {}) }}
-      onPointerDown={(e) => { if (e.button !== 0 || e.ctrlKey) return; pick(); if (!locked) move(e); }}
+      onPointerDown={(e) => { if (e.button !== 0 || macCtrlClick(e)) return; pick(); if (!locked) move(e); }}
       onContextMenu={(e) => {
         e.preventDefault();
         pick();
@@ -545,9 +547,9 @@ function ClipMarks(p: Props & { clip: TimelineClip; startUs: number; widthPx: nu
           key={k.id}
           className={`clip-kf${p.keyframe?.id === k.id ? ' selected' : ''}`}
           style={{ left: Math.max(7, Math.min(p.widthPx - 11, x)) }}
-          title={`Keyframe at ${fmtTime(k.t)} — click to go to it, drag to move, ⌫ or right-click to delete`}
+          title={`Keyframe at ${fmtTime(k.t)} — click to go to it, drag to move, ${DEL_KEY} or right-click to delete`}
           aria-label={`Keyframe at ${fmtTime(k.t)}`}
-          onPointerDown={(e) => { if (e.button !== 0 || e.ctrlKey) return; e.stopPropagation(); kfDrag.current = { id: k.id, t: k.t, moved: false }; p.onKeyframe(c.id, k.id); dragKf(e); }}
+          onPointerDown={(e) => { if (e.button !== 0 || macCtrlClick(e)) return; e.stopPropagation(); kfDrag.current = { id: k.id, t: k.t, moved: false }; p.onKeyframe(c.id, k.id); dragKf(e); }}
           onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); p.onKeyframeMenu(c.id, k.id, e.clientX, e.clientY); }}
         />
       ))}
@@ -571,10 +573,10 @@ function JumpMarks({ clip: c, media, pps, picked, onJump, onMenu }: { clip: Time
             key={j.startUs}
             className={`clip-jump${on ? ' selected' : ''}`}
             style={{ left, width }}
-            title={`Jump: ${(j.airMs / 1000).toFixed(2)} s in the air${j.distanceM !== undefined ? `, ${fmtJumpLength(j.distanceM)} long` : ''}, landing ${j.landingG.toFixed(1)} G — click to go there, ⌫ or right-click to remove it if it isn’t a jump`}
+            title={`Jump: ${(j.airMs / 1000).toFixed(2)} s in the air${j.distanceM !== undefined ? `, ${fmtJumpLength(j.distanceM)} long` : ''}, landing ${j.landingG.toFixed(1)} G — click to go there, ${DEL_KEY} or right-click to remove it if it isn’t a jump`}
             aria-label={`Jump, ${(j.airMs / 1000).toFixed(2)} seconds`}
             aria-pressed={on}
-            onPointerDown={(e) => { if (e.button !== 0 || e.ctrlKey) return; e.stopPropagation(); onJump(c.id, mid, Math.max(c.inUs, j.startUs), e.shiftKey || e.metaKey); }}
+            onPointerDown={(e) => { if (e.button !== 0 || macCtrlClick(e)) return; e.stopPropagation(); onJump(c.id, mid, Math.max(c.inUs, j.startUs), e.shiftKey || modHeld(e)); }}
             onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); onMenu(c.id, mid, e.clientX, e.clientY); }}
           ><span>{(j.airMs / 1000).toFixed(1)}s</span></button>
         );

@@ -26,6 +26,7 @@ import { ProBadge } from './Pro';
 import { CurvesSection, FilmSection, NoiseSection, QualifierSection, WheelsSection, type GradingProps } from './Grading';
 import { fmtSpeed } from './SpeedLine';
 import { CurveEditor } from './CurveEditor';
+import { DEL_KEY } from './ui/keys';
 import { SoundTools } from './SoundTools';
 import { TextPathControls, TitlePicker } from './TitlePicker';
 import { fmtTime, Lock, Section, SectionList, Seg, Slider, toggleAllSections, type Units } from './ui';
@@ -114,6 +115,8 @@ export interface InspectorProps {
   onPasteAttrs?: (() => void) | null;
   /** Clips on V2–V6 a gauge can read its ride data from. */
   gaugeSources: { id: string; label: string }[];
+  /** Why the selected gauge is empty at the playhead (no GPS, no motion data), or null. */
+  gaugeNote?: string | null;
   /** Gives every gauge this design. */
   onGaugeDesignAll: (design: GaugeDesign) => void;
   onTransition: (patch: Partial<Transition>, key: string) => void;
@@ -411,7 +414,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
     'Keyframes': (
         <Section title="Keyframes" badge={keyCount ? `${keyCount}${keyed ? ' · here' : ''}` : undefined}>{keyBar}
           {keyList}
-          <p className="hint">{keyCount ? 'Changes now set a keyframe at the playhead. Delete one with its bin, or click its ◆ on the timeline and press ⌫.' : 'Add a keyframe to animate the view, lens and color over time.'}</p>
+          <p className="hint">{keyCount ? `Changes now set a keyframe at the playhead. Delete one with its bin, or click its ◆ on the timeline and press ${DEL_KEY}.` : 'Add a keyframe to animate the view, lens and color over time.'}</p>
         </Section>
     ),
     'Curves': (
@@ -927,7 +930,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
           <button onClick={() => p.onMove(-1)} disabled={!!p.layerTrack || p.clipIndex === 0}>← Move earlier</button>
           <button onClick={() => p.onMove(1)} disabled={!!p.layerTrack || p.clipIndex === p.clipCount - 1}>Move later →</button>
         </div>
-        <div className="row-buttons"><button className="danger" onClick={p.onDelete}>Delete clip (⌫)</button></div>
+        <div className="row-buttons"><button className="danger" onClick={p.onDelete}>Delete clip ({DEL_KEY})</button></div>
       </Section>
     ),
   };
@@ -1248,6 +1251,7 @@ function OverlayPanel(p: InspectorProps & { overlay: Overlay }) {
             ),
             'Look': !isText && (
             <Section title="Look" defaultOpen>
+              {p.gaugeNote && <p className="hint gauge-note">{p.gaugeNote}</p>}
               <GaugeLookPicker o={o} onPick={(design, style) => p.onOverlay(lookPatch(design, style), 'ov-look')} />
               <div className="row-buttons"><button title="Gives every gauge this design (each in the closest type it comes in)" onClick={() => p.onGaugeDesignAll(o.design ?? 'classic')}>Use this design for all gauges</button></div>
               {o.kind !== 'timer' && (p.gaugeSources.length > 0 || o.sourceClipId) && (
@@ -1324,7 +1328,7 @@ function OverlayPanel(p: InspectorProps & { overlay: Overlay }) {
             ),
           }}
         />
-        <div className="row-buttons"><button className="danger" onClick={p.onRemoveSelected}>Delete overlay (⌫)</button></div>
+        <div className="row-buttons"><button className="danger" onClick={p.onRemoveSelected}>Delete overlay ({DEL_KEY})</button></div>
       </div>
     </aside>
   );

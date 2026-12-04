@@ -64,7 +64,9 @@ function regionDiff(a: Pic, r: { x: number; y: number; w: number; h: number }, b
 export async function layersCheck(api: EditorApi) {
   const out: Record<string, unknown> = {};
   const fails: string[] = [];
-  const ok = (n: string, pass: boolean, info: unknown = undefined) => { out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; if (!pass) fails.push(n); };
+  // Each check and section is printed, so a run that hangs shows where (selftest-out/log-layers.txt).
+  const step = (what: string) => console.log(`[layers] ${what}`);
+  const ok = (n: string, pass: boolean, info: unknown = undefined) => { step(`${pass ? 'ok' : 'FAILED'}: ${n}`); out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; if (!pass) fails.push(n); };
   const all = await ace.listFixtures();
   const fix = (end: string) => all.find((f) => f.endsWith(end));
   const paths = ['GX010133.MP4', 'virtual-ride.mp4', 'virtual-standing.mp4', 'slow-4k120.mp4'].map(fix).filter((p): p is string => !!p);
@@ -107,6 +109,7 @@ export async function layersCheck(api: EditorApi) {
   ok('preview places each clip in its cell (within 1 px)', boxes.length === 4 && off.every((o) => o <= 1.01), off.map((o) => +o.toFixed(2)));
   await ace.capture('layers-grid-preview');
 
+  step('grid export');
   // The export, cell by cell, against each clip grabbed on its own.
   const grid = await stackFrames(tl, T);
   const gridPath = await ace.selftestOut('layers-grid.png');
@@ -135,6 +138,7 @@ export async function layersCheck(api: EditorApi) {
   const pe = regionDiff(shown, { x: 0, y: 0, w: 64, h: 36 }, exported);
   ok('preview and export look the same', pe < 8, +pe.toFixed(2));
 
+  step('picture in picture');
   // --- Picture in picture: border, shadow, corners ------------------------------------------
   const pipXf = (xf: Partial<Transform>): Transform => ({ ...applyCell('pip-br'), ...xf });
   const one = (xf: Transform) => {
@@ -172,6 +176,7 @@ export async function layersCheck(api: EditorApi) {
   ok('the preview draws the same frame', !!box && /255, 0, 0|#ff0000/.test(box.style.boxShadow) && parseFloat(box.style.borderRadius) > 0, box && { shadow: box.style.boxShadow, radius: box.style.borderRadius });
   await ace.capture('layers-pip-preview');
 
+  step('hidden, locked, muted');
   // --- Hidden, locked, muted ------------------------------------------------------------------
   const pip = one(pipXf({}));
   const hidden = updateTrack(pip, pip.tracks[0]!.id, { hidden: true });
@@ -190,6 +195,7 @@ export async function layersCheck(api: EditorApi) {
   const vclip = document.querySelector<HTMLElement>('.vclip');
   ok('a locked track’s clips can’t be trimmed', !!vclip && !vclip.querySelector('.trim') && vclip.classList.contains('locked'));
 
+  step('saving');
   // --- Saving ----------------------------------------------------------------------------------
   api.setTimeline(applyLayout(tl, T, 'split-3'));
   await sleep(200);
@@ -201,6 +207,7 @@ export async function layersCheck(api: EditorApi) {
   const back = api.getTimeline();
   ok('and opens them again', back.connected.length === 3 && JSON.stringify(back.connected.map((x) => x.look.xf)) === JSON.stringify(loadTimeline(saved.timeline).connected.map((x) => x.look.xf)), back.connected.length);
 
+  step('layout buttons');
   // --- Layout buttons in the Inspector ----------------------------------------------------------
   // (Two clips, full frame, so the button has something to change.)
   let two = addClip(emptyTimeline(), clipOf(main, 10 * S));
@@ -223,6 +230,7 @@ export async function layersCheck(api: EditorApi) {
   ok('a layout button places what is on screen', !!sbs.clips[0]!.look.xf && Math.abs(shownRect(sbs.clips[0]!.look.xf).w - 0.5) < 1e-6 && Math.abs(shownRect(sbs.connected[0]!.look.xf!).x - 0.5) < 1e-6 && Math.abs(shownRect(sbs.connected[0]!.look.xf!).y) < 1e-6);
   await ace.capture('layers-inspector');
 
+  step('two 4K layers playing');
   // --- Performance: two 4K layers at Full ------------------------------------------------------
   const big = media.filter((m) => m.width >= 3800);
   if (big.length) {
@@ -238,7 +246,7 @@ export async function layersCheck(api: EditorApi) {
     await sleep(500);
     const t0 = performance.now(), p0 = api.player.time;
     while (performance.now() - t0 < 4000) {
-      await api.nextRender();
+      await Promise.race([api.nextRender(), sleep(1000)]);
       const ts = api.lastResult()?.layers?.[1]?.frames[0]?.timestamp;
       if (ts !== undefined) shownTs.add(ts);
     }

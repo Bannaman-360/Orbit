@@ -87,7 +87,7 @@ export function pauseSpectrum(p: boolean) {
 const keyOf = (path: string, music: boolean) => `${music ? 'm' : 'c'}|${path}`;
 
 /** For checks: whether a file's sound is kept on disk (off: always read it), and how often it was. */
-export const soundFiles = { use: true, loaded: 0, saved: 0 };
+export const soundFiles: { use: boolean; loaded: number; saved: number; missed: number; error?: string } = { use: true, loaded: 0, saved: 0, missed: 0 };
 const fileTag = (music: boolean) => `${music ? 'm' : 'c'}${SOUND_FILE_VERSION}`;
 
 async function loadKept(path: string, music: boolean) {
@@ -102,7 +102,7 @@ async function loadKept(path: string, music: boolean) {
 }
 async function saveKept(path: string, music: boolean, c: Columns, l: Float32Array | null) {
   if (!soundFiles.use) return;
-  try { const f = await ace.soundPath(path, fileTag(music)); await ace.writeFile(f.path, packSound(c, l)); soundFiles.saved++; } catch { /* worked out again next time */ }
+  try { const f = await ace.soundPath(path, fileTag(music)); await ace.writeFile(f.path, packSound(c, l)); soundFiles.saved++; } catch (e) { soundFiles.error = String(e); /* worked out again next time */ }
 }
 
 /**
@@ -176,7 +176,9 @@ export function loadSpectrum(path: string, music: boolean, nearUs = 0, urgent = 
         }
       }
       complete.add(key);
-      if (!missed) void saveKept(path, music, c, lv);
+      // (Saved before it counts as read, so reading it again finds it on disk.)
+      if (!missed) await saveKept(path, music, c, lv);
+      else soundFiles.missed++;
       return c;
     })().catch(() => null).finally(() => { jobs.delete(key); });
     loading.set(key, p);

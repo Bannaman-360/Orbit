@@ -217,7 +217,7 @@ export async function spectrumPlay(api: EditorApi): Promise<{ fails: string[] } 
   const again = await loadSpectrum(ride, false);
   const back = soundLevelsInfo(ride);
   out['read back from disk in (ms)'] = Math.round(performance.now() - k0);
-  ok('a ride’s spectrum and levels are kept on disk and read back the same', saved > 0 && soundFiles.loaded === l0 + 1 && !!again && !!cols && again.steps === cols.steps && again.data.every((v, i) => v === cols.data[i]) && !!back?.done && back.known === back.values, { saved, loaded: soundFiles.loaded - l0, levels: back });
+  ok('a ride’s spectrum and levels are kept on disk and read back the same', saved > 0 && soundFiles.loaded === l0 + 1 && !!again && !!cols && again.steps === cols.steps && again.data.every((v, i) => v === cols.data[i]) && !!back?.done && back.known === back.values, { saved, loaded: soundFiles.loaded - l0, missed: soundFiles.missed, error: soundFiles.error, levels: back });
   type Run = { speed: number; slowFrames: number };
   const plain = out['without a spectrum'] as Run, plain2 = out['without a spectrum again'] as Run;
   for (const name of ['sound level, first play', 'spectrum, first play', 'spectrum, sound read']) {

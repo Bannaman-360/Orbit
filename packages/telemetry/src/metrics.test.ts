@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TelemetrySeries, type GpsSample } from './metrics';
+import { dropPositionGlitches, TelemetrySeries, usableGps, type GpsSample } from './metrics';
 
 // 10 Hz GPS heading north at 10 m/s for 20 s, climbing 1 m/s.
 const track = (fix = 3): GpsSample[] =>
@@ -18,6 +18,36 @@ describe('TelemetrySeries', () => {
     const t = new TelemetrySeries(track(0));
     expect(t.hasGps).toBe(false);
     expect(Number.isNaN(t.speedAt(1e6))).toBe(true);
+  });
+  it('takes a ride the camera never marked as a fix when its precision is usable (GS010144)', () => {
+    const weak = track(0).map((s) => ({ ...s, dop: 6.3 }));
+    const t = new TelemetrySeries(weak);
+    expect(t.hasGps).toBe(true);
+    expect(t.weakGps).toBe(true);
+    expect(t.maxSpeed).toBeCloseTo(10, 5);
+    expect(t.distanceAt(20e6)).toBeCloseTo(200, -1);
+    // No signal at all (99.99), or no precision given: still no GPS.
+    expect(new TelemetrySeries(track(0).map((s) => ({ ...s, dop: 99.99 }))).hasGps).toBe(false);
+    // With a fix anywhere, only the fixes count, as before.
+    const mixed = weak.map((s, i) => (i < 100 ? s : { ...s, fix: 3 }));
+    expect(usableGps(mixed)).toMatchObject({ weak: false });
+    expect(usableGps(mixed).samples).toHaveLength(101);
+    expect(new TelemetrySeries(track()).weakGps).toBe(false);
+  });
+  it('a weak signal’s position glitches are left out', () => {
+    // Standing still, 10 Hz: a one-off 20 m jump, then the position moving 60 m away and staying.
+    const still = Array.from({ length: 100 }, (_, i) => ({ t: i * 100_000, lat: 45, lon: 7, alt: 100, speed: 0.3, fix: 0, dop: 6 }));
+    still[20] = { ...still[20]!, lat: 45 + 20 / 111_195 };
+    for (let i = 50; i < 100; i++) still[i] = { ...still[i]!, lat: 45 + 60 / 111_195 };
+    const kept = dropPositionGlitches(still);
+    expect(kept.some((s) => s.t === 2e6)).toBe(false);
+    // The move is believed once it has held for 2 s, and only then.
+    expect(kept.filter((s) => s.t >= 5e6 && s.t < 7e6)).toHaveLength(0);
+    expect(kept.filter((s) => s.t >= 7e6)).toHaveLength(30);
+    // Standing still, the distance doesn't count the jumps.
+    expect(new TelemetrySeries(still).totalDistance).toBeLessThan(1);
+    // Riding at 14 m/s, 1.4 m every 0.1 s, nothing is dropped.
+    expect(dropPositionGlitches(track(0).map((s, i) => ({ ...s, lat: 45 + (i * 1.4) / 111_195, speed: 14 })))).toHaveLength(201);
   });
   it('fits the track into the map square', () => {
     const t = new TelemetrySeries(track());

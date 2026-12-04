@@ -42,7 +42,7 @@ import { ensureProxies, forgetProxies, onProxyChange, PREVIEW_LEVELS, setPreview
 import { drawOverlays, hitOverlay, layerCss, overlayBox, placedCss, rideDataNote } from './overlayRender';
 import { alignBox, type Guides } from './alignGuides';
 import { onSoundLevels } from './soundLevels';
-import { onSpectrum } from './soundSpectrum';
+import { onSpectrum, pauseSpectrum } from './soundSpectrum';
 import type { EditorApi } from './selftest';
 import { applyMasks, maskPlaces, subjectInFrame } from './masksRender';
 import { TimelinePlayer, type TickResult } from './timelinePlayer';
@@ -641,6 +641,7 @@ export function App() {
           setPlaying(player.playing);
           pauseFilmstrip(player.playing);
           importMakeWayFor(player.playing);
+          pauseSpectrum(player.playing);
         }
         if (now - fpsT > 1000) {
           setRate({ video: (pictures * 1000) / (now - fpsT), screen: (frames * 1000) / (now - fpsT) });

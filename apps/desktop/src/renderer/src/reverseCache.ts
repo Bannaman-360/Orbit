@@ -65,6 +65,11 @@ export class ReverseCache {
     return false;
   }
 
+  /** Makes the pictures for here, and then the stretch before (nothing is shown yet). */
+  warm(us: number) {
+    this.want(this.keyBefore(us));
+  }
+
   /** Makes sure the stretch from keyframe k is (being) made, and the one before it next. */
   private want(k: number) {
     if (this.closed) return;

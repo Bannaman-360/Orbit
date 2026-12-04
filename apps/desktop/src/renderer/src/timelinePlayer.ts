@@ -80,6 +80,10 @@ const DRAG_PAUSE_MS = 120;
 const BIG_PICTURE = 9e6;
 /** A held key that hasn't repeated for this long has been let go of (in case its keyup was missed). */
 const HOLD_GONE_MS = 400;
+/** Holding the key: a run from the keyframe is let land (it takes longer on big pictures) before aiming again. */
+const HELD_RESTART_WAIT_MS = 600;
+/** After a step back on big pictures, the kept pictures are made for this long (in case the key is held). */
+const WARM_MS = 2000;
 
 export class TimelinePlayer {
   /** Keeps pictures for dragging backward (off: only keyframes, as before; for comparing). */
@@ -97,6 +101,8 @@ export class TimelinePlayer {
   private stepping = false;
   /** When the last repeat of a held step back came (0: not holding). */
   private holdAt = 0;
+  /** When the last step back came (0: the last move wasn't one). */
+  private backAt = 0;
   /** How long a screen refresh takes (ms). */
   private refreshMs = 1000 / 60;
   /** Called when playback starts, stops, seeks or crosses a cut (audio follows). */
@@ -113,6 +119,7 @@ export class TimelinePlayer {
     this.playing = true;
     this.stepping = false;
     this.holdAt = 0;
+    this.backAt = 0;
     this.lastTick = null;
     this.onTransport?.(true, this.time);
   }
@@ -126,6 +133,7 @@ export class TimelinePlayer {
     this.lastSeekAt = performance.now();
     this.stepping = false;
     this.holdAt = 0;
+    this.backAt = 0;
     this.time = Math.max(0, Math.min(T, Math.max(0, this.duration - 1)));
     this.resync();
     this.onTransport?.(this.playing, this.time);
@@ -144,6 +152,7 @@ export class TimelinePlayer {
     this.lastSeekAt = 0;
     this.stepping = true;
     this.holdAt = held && frames < 0 ? performance.now() : 0;
+    this.backAt = frames < 0 ? performance.now() : 0;
     this.time = Math.max(0, Math.min(this.time + (frames * 1e6) / fps, Math.max(0, this.duration - 1)));
     this.resync();
     this.onTransport?.(this.playing, this.time);
@@ -161,8 +170,18 @@ export class TimelinePlayer {
 
   /** Holding the left arrow on this clip steps through the kept smaller pictures. */
   private heldBack(s: Slot) {
+    return this.holdingBack && this.bigOriginal(s);
+  }
+  private bigOriginal(s: Slot) {
     const t = s.media.tracks[0];
-    return this.holdingBack && s.source.level === 1 && TimelinePlayer.keepBackward && !!t && t.width * t.height > BIG_PICTURE;
+    return s.source.level === 1 && TimelinePlayer.keepBackward && !!t && t.width * t.height > BIG_PICTURE;
+  }
+  /**
+   * Just stepped back on big pictures: the kept pictures for here are made meanwhile, so that
+   * holding the key (it repeats after a moment) doesn't start with a wait.
+   */
+  private warmBack(s: Slot) {
+    return this.backAt > 0 && this.stepping && !this.playing && performance.now() - this.backAt < WARM_MS && this.bigOriginal(s);
   }
 
   /** Re-sync after the timeline was edited (clip trimmed, moved, removed…). */
@@ -202,7 +221,7 @@ export class TimelinePlayer {
         s.seekedTo = mediaUs;
         s.refineTo = mediaUs;
         s.lastTarget = mediaUs;
-      } else if (reached || !(settling > 0 && settling < RESTART_WAIT_MS && !this.playing)) {
+      } else if (reached || !(settling > 0 && settling < (this.heldBack(s) ? HELD_RESTART_WAIT_MS : RESTART_WAIT_MS) && !this.playing)) {
         // Which way is the pointer moving? (Not compared with the picture: while dragging
         // backward the picture is a keyframe behind the pointer.)
         const backward = Number.isFinite(s.lastTarget) && mediaUs < s.lastTarget - 1000;
@@ -302,7 +321,8 @@ export class TimelinePlayer {
       if (held) {
         slot.reverse ??= new ReverseCache(media);
         const kept = slot.reverse.frameAt(v.mediaUs);
-        if (kept && (slot.shownTs < 0 || kept[0]!.timestamp <= slot.shownTs + 500)) {
+        // (Only the picture for this very frame, never the one before it while a stretch is made.)
+        if (kept && slot.reverse.has(v.mediaUs) && (slot.shownTs < 0 || kept[0]!.timestamp <= slot.shownTs + 500)) {
           slot.shownTs = kept[0]!.timestamp;
           return { clip: v.clip, index: v.index, track: v.track, role: v.role, media, mediaUs: v.mediaUs, frames: kept, layout: slot.reverse.layout, level: slot.reverse.level };
         }
@@ -331,7 +351,8 @@ export class TimelinePlayer {
         slot.backSince = 0;
         slot.backLast = undefined;
         slot.backSpeed = 0;
-        slot.reverse?.idle();
+        if (this.warmBack(slot)) (slot.reverse ??= new ReverseCache(media)).warm(v.mediaUs);
+        else slot.reverse?.idle();
       }
       const frames = slot.decoders.map((d) => (this.playing ? d.frameAt(at) : d.frameAtOrBefore(at)));
       // Stepping: never a frame before the one asked for (it would show the picture jumping back a

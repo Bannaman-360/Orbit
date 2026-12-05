@@ -28,6 +28,7 @@ Installers locally: `pnpm --filter action-cam-editor dist:mac`. Bundled ffmpeg: 
 
 ## Rules
 - **Tests run hidden.** Never use `--selftest-show` or anything that takes the user's screen, focus or sound.
+- **Research first:** for any feature or problem, see how established editors do it before building (README.md, "How features get built").
 - **Work on your own:** the user is busy and often away, so don't wait for them. Claude may, without asking: commit, push branches, open pull requests and merge them into main once checks pass, delete branches already merged, start workflows, run self-tests on the Mac, and download what the work needs (see Downloads).
 - **Still ask first only for:** publishing a release, force-pushing, rewriting main's history, deleting anything not already merged, spending money, and decisions about the product. Everything else goes ahead; say what was done afterwards.
 - **One self-test run at a time on the Mac:** runs share the `ace-selftest` user-data folder, so overlapping runs give false timing failures. `scripts/selftest.sh` waits for other runs; for a bare `--selftest` run, check `pgrep -fl selftest` first.

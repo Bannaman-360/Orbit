@@ -37,6 +37,7 @@ export async function closeTrackCheck() {
   const saved = { ...TRACKER };
   const runs: Record<string, { t: number; yaw: number; pitch: number; size?: number }[]> = {};
   const out: Record<string, unknown> = {};
+  let res2: Awaited<ReturnType<typeof trackSubject>> = { points: [] };
   for (const variant of ['before', 'after'] as const) {
     Object.assign(TRACKER, saved, variant === 'before' ? { maxFov: 80, bendFrom: 1000, bendFull: 1001, closeRange: false } : {});
     const tA = performance.now();
@@ -44,6 +45,7 @@ export async function closeTrackCheck() {
     const ms = performance.now() - tA;
     Object.assign(TRACKER, saved);
     runs[variant] = res.points;
+    if (variant === 'after') res2 = res;
     const steps = res.points.slice(1).map((p, i) => angle(dirOf(p.yaw, p.pitch), dirOf(res.points[i]!.yaw, res.points[i]!.pitch)));
     const every = (k: number) => res.points.filter((_, i) => i % k === 0);
     out[variant] = {
@@ -164,7 +166,8 @@ export async function closeTrackCheck() {
   for (const [ts, y, p] of RIDER) {
     const q = after.find((x) => x.t >= ts * S - 1);
     const e = q ? angle(dirOf(q.yaw, q.pitch), dirOf(y, p)) : Infinity;
-    if (!(e < 8)) fails.push(`rider at ${ts}s: ${q ? `${e.toFixed(0)}° off` : 'not tracked'}`);
+    // (Within 8°, or half the rider's size once they're big: the view aims at the middle of rider and bike.)
+    if (!(e < Math.max(8, 0.5 * (q?.size ?? 0)))) fails.push(`rider at ${ts}s: ${q ? `${e.toFixed(0)}° off` : 'not tracked'}`);
   }
   // Right by the camera the rider is taller than the view: the head must stay in the 16:9 picture.
   const heads: string[] = [];
@@ -186,5 +189,13 @@ export async function closeTrackCheck() {
   const gone = after.filter((q) => q.t >= 94.2 * S);
   const wander = gone.length ? Math.max(...gone.map((q) => angle(dirOf(q.yaw, q.pitch), dirOf(gone[0]!.yaw, gone[0]!.pitch)))) : 0;
   if (!(wander < 5)) fails.push(`the view wandered ${wander.toFixed(0)}° after the rider had gone`);
+  // Its size follows the rider: growing as they come up to the camera, shrinking as they ride away
+  // (the outline of what moves, not the tracker's zoomed views, which stuck to the helmet).
+  const sizeAt = (ts: number) => after.find((q) => q.t >= ts * S - 1)?.size ?? 0;
+  const grew = sizeAt(90.0) / sizeAt(88.0), shrank = sizeAt(93.0) / sizeAt(91.3);
+  (out.after as Record<string, unknown>).sizeChange = `×${grew.toFixed(1)} coming, ×${shrank.toFixed(2)} going (fit ${res2.fitRatio?.toFixed(2) ?? '-'}, re-aimed ${res2.reaims ?? 0}×)`;
+  if (!(grew > 2)) fails.push(`the rider's size only grew ×${grew.toFixed(1)} coming up to the camera (88 → 90 s)`);
+  if (!(shrank < 0.6)) fails.push(`the rider's size only went ×${shrank.toFixed(2)} riding away (91.3 → 93 s)`);
   return { fails, ...out };
 }
+

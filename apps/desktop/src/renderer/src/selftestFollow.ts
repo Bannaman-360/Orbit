@@ -358,7 +358,7 @@ export async function followCheck(api: EditorApi) {
   await sleep(300);
   for (const id of ['Subject tracking', 'Horizon', 'Crop']) { const s = document.querySelector<HTMLElement>(`[data-section="${id}"] .section-toggle`); if (s?.getAttribute('aria-expanded') === 'false') { s.click(); await sleep(150); } }
   const has = (l: string) => !!document.querySelector(`input[aria-label="${l}"]`);
-  ok('tracking controls are there', ['Auto zoom', 'Subject size', 'Widest zoom', 'Shift across', 'Smoothness'].every(has), ['Auto zoom', 'Subject size', 'Widest zoom', 'Shift across', 'Smoothness'].filter((l) => !has(l)));
+  ok('tracking controls are there', ['Auto zoom', 'Zoom on subject', 'Widest zoom', 'Shift across', 'Smoothness'].every(has), ['Auto zoom', 'Zoom on subject', 'Widest zoom', 'Shift across', 'Smoothness'].filter((l) => !has(l)));
   document.querySelector<HTMLElement>('.dock-tab[data-panel="stabilize"]')?.click();
   await sleep(300);
   for (const id of ['Horizon', 'Crop']) { const e = document.querySelector<HTMLElement>(`[data-section="${id}"] .section-toggle`); if (e?.getAttribute('aria-expanded') === 'false') { e.click(); await sleep(150); } }

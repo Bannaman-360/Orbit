@@ -3,6 +3,7 @@
 // for every frame. Because the view is re-aimed each frame the subject always sits near the
 // centre of a rectilinear patch, so 360 distortion and wrap-around never get in the way.
 
+import { fitToSelection, type Extent } from './subjectFit';
 import { TrackDecoder } from '@ace/engine';
 import { cameraRay, effectiveLens, lensForward, Mosse, mulVec, ReframeRenderer, transpose, viewRotation, type Vec3 } from '@ace/media360';
 import { DEFAULT_LOOK, NEUTRAL_GRADE, NO_EFFECTS, type Look, type TimelineClip, type TrackPoint } from '@ace/project';
@@ -124,6 +125,26 @@ export const TRACKER = {
    * past when both riders move).
    */
   blobSize: false,
+  /**
+   * Measure the outline of what moves around the subject (see subjectFit.ts) when it is clearly
+   * the only thing moving: movement inside its box ÷ outside at least this (0 = never). Its size
+   * then comes from that outline, not from the zoomed views above.
+   */
+  extentFocus: 3,
+  /** A pixel counts as moving when its brightness changed by more than this (0–255). */
+  extentThreshold: 15,
+  /**
+   * The two pictures compared are at least this far apart (µs); further (up to extentGapMaxUs)
+   * while nothing shows up, e.g. a rider going straight away barely changes between frames.
+   */
+  extentGapUs: 45_000,
+  extentGapMaxUs: 250_000,
+  /**
+   * After a close pass the tracker learns the subject's look again; if it learned the background
+   * instead, the outline of what moves shows the subject elsewhere. Two measurements in a row that
+   * agree, more than this many outline sizes from the aim, move the tracker back onto it.
+   */
+  extentReaim: 1,
   /** Fade the background outside the subject's box (strength 0–1; 0 = off). */
   focus: 0.85,
   /** Track every frame when the subject moves faster than this fraction of the view per step (else every other frame on 50/60 fps). */
@@ -247,6 +268,12 @@ export interface TrackOutcome {
   /** Movement inside the box ÷ outside it at the start, for diagnostics. */
   motionFocus?: number;
   probe?: number[];
+  /** Outlines of what moved, as measured (see subjectFit.ts), for diagnostics. */
+  extents?: Extent[];
+  /** The selection ÷ the outline of what moves (1 ≈ the whole subject); unset = sizes as tracked. */
+  fitRatio?: number;
+  /** Times the outline of what moves put the tracker back onto the subject, for diagnostics. */
+  reaims?: number;
   cancelled?: boolean;
 }
 
@@ -653,7 +680,103 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
     const last = points[cs.index - 1] ?? points[0]!;
     const spot = placeAt(last.t)?.(last.yaw, last.pitch);
     const left = !!spot && (Math.abs(spot.x) > 0.85 || Math.abs(spot.y) > 0.85 || !recorded(t, yaw, pitch));
-    return { left, points: points.slice(0, cs.index), lostAt: cs.t, confidence, blobs: blobLog, tops: topLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog };
+    return finish({ left, points: points.slice(0, cs.index), lostAt: cs.t, confidence, blobs: blobLog, tops: topLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog });
+  };
+  // --- The outline of what moves (see subjectFit.ts): the same view at two moments, compared.
+  /** Points that keep the tracker's own values (following what moves past the camera, or guessed while lost). */
+  const keptIdx = new Set<number>();
+  const extents: Extent[] = [];
+  /** The first picture of a pair: where it was aimed and how wide. */
+  let mBase: { t: number; i: number; y: number; p: number; f: number; gray: Float64Array } | null = null;
+  /** Size of the outline last measured (sets how wide the next view is). */
+  let mSize = s.sizeDeg;
+  let mGap = TRACKER.extentGapUs;
+  const measuring = () => TRACKER.extentFocus > 0 && TRACKER.motion > 0 && moving && motionFocus >= TRACKER.extentFocus;
+  const grayAt = async (t: number, fr: VideoFrame[], y: number, p: number, f: number) => {
+    const keep = lastMask;
+    const g = (await renderView(r, canvas, read, N, t, fr, y, p, f, null))[0]!;
+    lastMask = keep;
+    return g;
+  };
+  const measure = async (t: number, fr: VideoFrame[], i: number) => {
+    if (!mBase) {
+      // (After a close pass, at least as wide as the tracking view: the subject may be anywhere in it.)
+      const f = Math.max(16, Math.min(120, Math.max(4 * mSize, relocked && TRACKER.extentReaim > 0 ? fov : 0)));
+      mBase = { t, i, y: yaw, p: pitch, f, gray: await grayAt(t, fr, yaw, pitch, f) };
+      return;
+    }
+    if (t - mBase.t < mGap) return;
+    const b = mBase;
+    mBase = null;
+    const g = await grayAt(t, fr, b.y, b.p, b.f);
+    const e = outlineOf(g, b.gray);
+    if (e === 'clipped') { mSize = Math.min(60, mSize * 1.6); return; }
+    // Nothing moved enough: compare pictures further apart, in a narrower view.
+    if (!e) { mGap = Math.min(TRACKER.extentGapMaxUs, mGap * 1.5); mSize = Math.max(2, mSize * 0.85); return; }
+    mGap = Math.max(TRACKER.extentGapUs, mGap * 0.85);
+    const lk = viewLook(b.y, b.p, b.f);
+    const at = (x: number, y: number) => directionAt(lk, 1, ((x + 0.5) / N) * 2 - 1, 1 - ((y + 0.5) / N) * 2);
+    const cx = (e.x0 + e.x1) / 2, cy = (e.y0 + e.y1) / 2;
+    const l = at(e.x0 - 0.5, cy), rr = at(e.x1 + 0.5, cy), tp = at(cx, e.y0 - 0.5), bt = at(cx, e.y1 + 0.5), mid = at(cx, cy);
+    if (!l || !rr || !tp || !bt || !mid) return;
+    // The outline covers where it was and where it is now: take the step in between out of it.
+    const from = points[b.i] ?? { yaw: b.y, pitch: b.p };
+    const sx = Math.abs(wrapDeg(yaw - from.yaw)) * Math.cos(pitch * RAD), sy = Math.abs(pitch - from.pitch);
+    const w0 = angleBetweenDirs(l, rr), h0 = angleBetweenDirs(tp, bt);
+    const w = Math.max(0.5 * w0, w0 - sx), h = Math.max(0.5 * h0, h0 - sy);
+    extents.push({ i, t, w, h, yaw: mid.yaw, pitch: mid.pitch });
+    mSize = Math.max(2, Math.min(40, Math.max(w, h)));
+    const E = Math.max(3, w, h);
+    if (relocked && TRACKER.extentReaim > 0 && angleBetweenDirs(mid, { yaw, pitch }) > TRACKER.extentReaim * E) {
+      if (reaimAt && angleBetweenDirs(reaimAt, mid) < E) {
+        // Learn the subject's look again where it really is.
+        yaw = mid.yaw; pitch = mid.pitch;
+        vel = { yaw: 0, pitch: 0 };
+        sizeEst = E;
+        fov = Math.max(TRACKER.minFov, Math.min(widest, E * TRACKER.context));
+        prev = null;
+        const p0 = await patchAt(t, fr, yaw, pitch, fov);
+        mosse.init(p0);
+        remember(p0, yaw, pitch, fov);
+        reaimAt = null;
+        reaims++;
+      } else reaimAt = mid;
+    } else reaimAt = null;
+  };
+  let reaimAt: { yaw: number; pitch: number } | null = null, reaims = 0;
+  /** Pixels in the box (x0…x1, y0…y1) of what moved, joined to the middle of the view. */
+  const outlineOf = (a: Float64Array, b: Float64Array): { x0: number; x1: number; y0: number; y1: number } | 'clipped' | null => {
+    const n = N, m = new Uint8Array(n * n), grown = new Uint8Array(n * n);
+    for (let k = 0; k < m.length; k++) m[k] = Math.abs(a[k]! - b[k]!) > TRACKER.extentThreshold ? 1 : 0;
+    // Grown a little, so the parts of one rider (helmet, arms, wheels) join up.
+    const R = 2;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (m[y * n + x])
+      for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+        const yy = y + dy, xx = x + dx;
+        if (yy >= 0 && yy < n && xx >= 0 && xx < n) grown[yy * n + xx] = 1;
+      }
+    let seed = -1, best = n / 3;
+    for (let k = 0; k < grown.length; k++) if (grown[k]) { const d = Math.hypot((k % n) - n / 2, Math.floor(k / n) - n / 2); if (d < best) { best = d; seed = k; } }
+    if (seed < 0) return null;
+    const seen = new Uint8Array(n * n), stack = [seed];
+    seen[seed] = 1;
+    let x0 = n, x1 = -1, y0 = n, y1 = -1, count = 0;
+    while (stack.length) {
+      const k = stack.pop()!, x = k % n, y = (k - x) / n;
+      if (m[k]) { count++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      if (x > 0 && !seen[k - 1] && grown[k - 1]) { seen[k - 1] = 1; stack.push(k - 1); }
+      if (x < n - 1 && !seen[k + 1] && grown[k + 1]) { seen[k + 1] = 1; stack.push(k + 1); }
+      if (y > 0 && !seen[k - n] && grown[k - n]) { seen[k - n] = 1; stack.push(k - n); }
+      if (y < n - 1 && !seen[k + n] && grown[k + n]) { seen[k + n] = 1; stack.push(k + n); }
+    }
+    if (count < 6 || x1 < x0) return null;
+    if (x0 <= 1 || y0 <= 1 || x1 >= n - 2 || y1 >= n - 2) return 'clipped';
+    return { x0, x1, y0, y1 };
+  };
+  /** The path fitted to the selection (sizes from the measured outlines), before it is handed back. */
+  const finish = (o: TrackOutcome): TrackOutcome => {
+    const fit = fitToSelection(o.points, extents, s.sizeDeg, (i) => keptIdx.has(i));
+    return { ...o, points: fit.points, extents, fitRatio: fit.ratio, reaims };
   };
   let probeLog: number[] = [];
   const framesFor = async (t: number): Promise<VideoFrame[]> => {
@@ -692,7 +815,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
       decs.forEach((d) => d.seek(times[0]!));
     }
     for (let i = 0; i < times.length; i++) {
-      if (signal.aborted) return { points, cancelled: true };
+      if (signal.aborted) return finish({ points, cancelled: true });
       const t = times[i]!;
       const fast = Math.hypot(vel.yaw, vel.pitch) > fov * TRACKER.fastStep;
       if (i > warmup && (i - warmup) % every !== 0 && !fast && !coastStart && !chase) continue;
@@ -719,6 +842,7 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
           vel = { yaw: vel.yaw * 0.9, pitch: vel.pitch * 0.9 };
           coastStart ??= { index: points.length, t };
           if (t - coastStart.t > COAST_US) return lostResult(t);
+          keptIdx.add(points.length);
           points.push({ t, yaw, pitch, size: sizeNow() });
           continue;
         }
@@ -731,6 +855,8 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
         sizeEst = b.size;
         fov = Math.max(TRACKER.minFov, Math.min(widest, sizeEst * TRACKER.context));
         endCoast(t);
+        keptIdx.add(points.length);
+        mBase = null;
         points.push({ t, yaw, pitch, size: sizeEst });
         c.seen++;
         if (c.seen >= TRACKER.relockSteps && b.size <= TRACKER.relockSize) {
@@ -806,6 +932,8 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
             chase = { yaw, pitch, prev: null, seen: 0, last: null };
             await chaseLook(chase, t, fr, { yaw, pitch });
             confidence.push(0);
+            keptIdx.add(points.length);
+            mBase = null;
             points.push({ t, yaw, pitch, size: sizeNow() });
             continue;
           }
@@ -889,6 +1017,8 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
           chase = { yaw: before.yaw, pitch: before.pitch, prev: null, seen: 0, last: null };
           await chaseLook(chase, t, fr, before);
         }
+        keptIdx.add(points.length);
+        mBase = null;
         points.push({ t, yaw, pitch, size: sizeNow() });
         continue;
       }
@@ -925,10 +1055,11 @@ export async function trackSubject(s: TrackStart, onProgress: (fraction: number)
         motionSized = updateSize(patch);
         debugPatches?.push(patch[patch.length - 1]!);
       }
+      if (measuring()) await measure(t, fr, points.length);
       points.push({ t, yaw, pitch, size: sizeNow() });
       if (i % 5 === 0) onProgress(i / times.length);
     }
-    return { points, confidence, blobs: blobLog, tops: topLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog };
+    return finish({ points, confidence, blobs: blobLog, tops: topLog, wide: { searched: wideUsed, taken: wideTaken }, motionFocus, probe: probeLog });
   } finally {
     wideR.destroy();
     decs.forEach((d) => d.close());

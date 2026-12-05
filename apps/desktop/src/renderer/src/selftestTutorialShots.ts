@@ -317,12 +317,12 @@ export async function tutorialShots(api: EditorApi) {
       // Auto zoom keeps the rider the same size.
       api.player.seek(2.2 * S);
       await shot(4, 1500);
-      // Type a value for Subject size: click its number, type 38, Enter.
-      const zoom = $$('[data-section="Subject tracking"] .slider').find((e) => /Subject size/.test(e.querySelector('.slider-name')?.textContent ?? ''));
+      // Type a value for Zoom on subject: click its number, type 38, Enter.
+      const zoom = $$('[data-section="Subject tracking"] .slider').find((e) => /Zoom on subject/.test(e.querySelector('.slider-name')?.textContent ?? ''));
       out.zoomFound = !!zoom;
       await move(at(zoom?.querySelector('.num')), 24);
       hold(4);
-      await click('Subject size', 3);
+      await click('Zoom on subject', 3);
       await move({ x: cur.x - 70, y: cur.y + 46 }, 8);
       for (let i = 0; i < 4; i++) await key('Backspace');
       await typeText('38');

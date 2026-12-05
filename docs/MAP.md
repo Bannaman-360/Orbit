@@ -22,7 +22,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 - Overlays and gauges: `overlayRender.ts` (1100, also transitions), `gaugeDesigns.ts`, `gaugeMath.ts`, `gaugeTextures.ts`, `motionTitles.ts` (660), `textStyle.ts`, `alignGuides.ts`.
 - Sound: `audioEngine.ts`, `soundWorklet.ts`, `stretch.ts`/`wsola.ts`, `soundLevels.ts`, `soundSpectrum.ts`/`spectrum.ts`, `musicBeats.ts`.
 - Colour and lens: `color.ts`, `Grading.tsx`, `Scopes.tsx`, `gradeView.ts`, `lensMatching.ts`, `lensSeam.ts`, `masksRender.ts`.
-- Tracking and stabilizing: `tracker.ts` (650), `flowStab.ts`, `background.ts`, `interest.ts`, `smartReframe.ts`.
+- Tracking and stabilizing: `tracker.ts` (1050), `subjectFit.ts` (fits the path to the selection from the outline of what moves), `flowStab.ts`, `background.ts`, `interest.ts`, `smartReframe.ts`.
 - AI: `whisper.ts`/`whisperWorker.ts`/`subtitles.ts`, `smoothMotion.ts`/`enhanceWorker.ts`, `aiModels.ts`, `aiJobs.ts`, `AiDialogs.tsx`, `AiProgress.tsx`.
 - Other cameras: `cameras.ts`. Card import UI: `cardImport.ts`, `ImportWindow.tsx`.
 - Panels: `MediaBin.tsx`, `Markers.tsx`, `Hilights.tsx`, `Multicam.tsx`/`multicamSync.ts`, `SoundTools.tsx`, `CurveEditor.tsx`, `SpeedLine.tsx`, `TitlePicker.tsx`, `TransitionTiles.tsx`, `Projects.tsx`, `Pro.tsx`, `Tour.tsx`, `Menu.tsx`, `ReportProblem.tsx`.

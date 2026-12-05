@@ -318,7 +318,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
     : false;
   const zoomLock: string | false =
     settling ? aimLock('zoom')
-    : steered && !heldNow && (tr!.autoZoom ?? 0) > 0 ? `Auto zoom sets the field of view here (${when}) to keep the subject the same size. Use “Subject size” in Subject tracking, scroll on the preview, or turn Auto zoom down to 0%.`
+    : steered && !heldNow && (tr!.autoZoom ?? 0) > 0 ? `Auto zoom sets the field of view here (${when}) to keep the subject the same size. Use “Zoom on subject”, scroll on the preview, or turn Auto zoom down to 0%.`
     : false;
   const bent = steered && (tr!.autoZoom ?? 0) > 0 && look.fisheye > lookAt(clip.keyframes, clip.look, p.mediaUs).fisheye + 0.004;
   const lensLock: string | false = bent ? 'Auto fisheye is bending the lens here to avoid stretched edges. Change “Auto fisheye” in Subject tracking, or set it to 0% to use this slider.' : false;
@@ -340,6 +340,14 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
     p.onClip({ lensFix: next, look: { ...clip.look, fov: grow(clip.look.fov) }, keyframes: clip.keyframes.map((k) => ({ ...k, look: { ...k.look, fov: grow(k.look.fov) } })) }, `lensfix-${Object.keys(patch)}`);
   };
   const noZoom = !!tr && !(tr.autoZoom ?? 0) && 'This only matters when the view zooms with the subject. Turn up Auto zoom first.';
+  /** How close the view stays on a tracked subject (the share of the frame it fills). */
+  const subjectZoom = tr && (
+    <Slider label="Zoom on subject" value={tr.subjectFrac ?? 0.25} min={0.03} max={0.9} step={0.005} reset={0.25} units={PCT} format={pct} locked={noZoom}
+      hint="How much of the frame the subject fills while the view follows it: higher zooms in closer, lower shows more around it. Scrolling over the preview does the same."
+      onChange={(v) => p.onTrackPatch({ subjectFrac: v }, 'track-size')} />
+  );
+  /** Auto zoom is setting the zoom here: the Lens section offers the subject's zoom instead of a locked field of view. */
+  const zoomBySubject = !!zoomLock && !settling && steered && !heldNow;
   const stitched = !!media?.layout?.equirect;
   const noMotion = !media?.stabilizer.hasOrientation ? stitched ? 'This 360 video was stitched before you downloaded it. GoPro normally builds its stabilization into these, and the file has no motion data to change it with.' : flat ? 'This clip has no motion data from the camera: choose “Stabilize from the picture” first.' : 'This clip has no motion data from the camera, so it can’t be stabilized.' : false;
   const stabOn = clip.stabilize.smoothing !== 'off' && !noMotion;
@@ -427,9 +435,9 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
         <Section title="Subject tracking" badge={clip.track ? (trackActive(clip.track, p.mediaUs) ? 'Following' : 'On') : undefined}>
           {clip.track ? (
             <>
-              <TrackRangeControls {...p} clip={clip} track={clip.track} />
+              {subjectZoom}
               <Slider label="Auto zoom" value={clip.track.autoZoom ?? 0} min={0} max={1} step={0.01} reset={1} units={PCT} format={pct} hint="Zooms in and out so the subject stays the same size in the frame (0% = off)." onChange={(v) => p.onTrackPatch({ autoZoom: v, subjectFrac: clip.track!.subjectFrac ?? 0.25 }, 'track-zoom')} />
-              <Slider label="Subject size" value={clip.track.subjectFrac ?? 0.25} min={0.03} max={0.9} step={0.005} reset={0.25} units={PCT} format={pct} locked={noZoom} hint="How much of the frame width the subject fills when auto zoom is on. Scrolling over the preview changes this too." onChange={(v) => p.onTrackPatch({ subjectFrac: v }, 'track-size')} />
+              <TrackRangeControls {...p} clip={clip} track={clip.track} />
               <Slider label="Auto fisheye" value={clip.track.lens ?? DEFAULT_TRACK_LENS} min={0} max={1} step={0.01} reset={DEFAULT_TRACK_LENS} units={PCT} format={pct} locked={noZoom || (!!flat && !customLens && 'The original lens is kept as it is. Choose Custom under Lens to let it bend.')} hint="Bends the lens as auto zoom goes wide, so the edges don't stretch. 0% keeps the clip's own lens." onChange={(v) => p.onTrackPatch({ lens: v }, 'track-lens')} />
               <Slider label="Widest zoom" value={Math.min(widest, clip.track.maxFov ?? DEFAULT_TRACK_MAX_FOV)} min={Math.min(50, widest - 1)} max={widest} step={1} reset={Math.min(widest, DEFAULT_TRACK_MAX_FOV)} units={DEG} format={deg} locked={noZoom} hint={`Auto zoom never shows a wider view than this; the subject gets bigger instead.${flat ? ` This clip’s picture is ${widest.toFixed(0)}° wide, so it can’t go wider.` : ''}`} onChange={(v) => p.onTrackPatch({ maxFov: v }, 'track-maxfov')} />
               <Slider label="Shift across" value={clip.track.offsetYaw} min={-60} max={60} step={0.1} reset={0} units={DEG} format={deg} hint="Moves the framing left or right of the subject." onChange={(v) => p.onTrackPatch({ offsetYaw: v }, 'track-ox')} />
@@ -527,7 +535,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
     'Lens': flat ? knownLens && (
         <Section title="Lens" badge={customLens ? lensName(lens.k) : 'Original'}>
           <Seg value={customLens ? 'custom' : 'source'} options={[['source', 'Original lens'], ['custom', 'Custom']]} onChange={(v) => p.onClip({ ...adoptReframe(clip), lensMode: v }, 'lensmode')} />
-          <Slider label="Field of view" locked={zoomLock} value={look.fov} min={5} max={customLens ? 170 : flat.hfov} step={0.1} reset={flat.hfov} format={deg} units={DEG} keyed={keyed} onChange={(v) => p.onLook({ fov: v }, 'fov')} />
+          {zoomBySubject ? subjectZoom : <Slider label="Field of view" locked={zoomLock} value={look.fov} min={5} max={customLens ? 170 : flat.hfov} step={0.1} reset={flat.hfov} format={deg} units={DEG} keyed={keyed} onChange={(v) => p.onLook({ fov: v }, 'fov')} />}
           <Slider label="Fisheye" locked={lensLock || (!customLens && 'The original lens is kept as it is. Choose Custom to straighten or bend it.')} value={look.fisheye} min={MIN_FISHEYE} max={1} step={0.005} reset={0} format={pct} units={PCT} keyed={keyed && !lensLookOf(clip)} onChange={(v) => p.onLook({ fisheye: v }, 'fisheye')} />
           {customLens && keepLook}
           {shown < look.fov - 0.2 && <p className="hint">Showing {shown.toFixed(0)}°: zoomed in so nothing outside the picture appears.</p>}
@@ -541,7 +549,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
         </Section>
     ) : is360 && (
         <Section title="Lens" badge={`${look.fov.toFixed(0)}°`}>
-          <Slider label="Field of view" locked={zoomLock} value={look.fov} min={1} max={360} step={0.5} reset={100} format={deg} units={DEG} keyed={keyed} onChange={(v) => p.onLook({ fov: v }, 'fov')} />
+          {zoomBySubject ? subjectZoom : <Slider label="Field of view" locked={zoomLock} value={look.fov} min={1} max={360} step={0.5} reset={100} format={deg} units={DEG} keyed={keyed} onChange={(v) => p.onLook({ fov: v }, 'fov')} />}
           <Slider label="Fisheye" locked={lensLock} value={look.fisheye} min={MIN_FISHEYE} max={1} step={0.005} reset={0} format={pct} units={PCT} keyed={keyed && !lensLookOf(clip)} onChange={(v) => p.onLook({ fisheye: v }, 'fisheye')} />
           {keepLook}
           <p className="hint">

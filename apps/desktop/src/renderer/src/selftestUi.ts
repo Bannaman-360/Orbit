@@ -242,7 +242,10 @@ export async function uiCheck(api: EditorApi) {
     ok('nothing locked before the tracked part', ['Pan', 'Tilt', 'Roll', 'Field of view', 'Fisheye'].every((l) => !lockOf(l) && !inputOf(l).disabled));
     api.player.seek(3.5 * S);
     await sleep(300);
-    ok('pan, tilt and zoom are locked while following', ['Pan', 'Tilt', 'Field of view'].every((l) => !!lockOf(l) && inputOf(l).disabled), ['Pan', 'Tilt', 'Field of view'].map((l) => !!lockOf(l)));
+    ok('pan and tilt are locked while following', ['Pan', 'Tilt'].every((l) => !!lockOf(l) && inputOf(l).disabled), ['Pan', 'Tilt'].map((l) => !!lockOf(l)));
+    // Zoom isn't locked away: the Lens section offers the subject's zoom in place of the field of view.
+    const lensZoom = () => $$('[data-section="Lens"] .slider .slider-name').map((x) => x.textContent);
+    ok('the Lens section zooms on the subject while following', lensZoom().includes('Zoom on subject') && !lensZoom().includes('Field of view') && !lockOf('Zoom on subject'), lensZoom());
     ok('roll is not', !lockOf('Roll') && !inputOf('Roll').disabled);
     lockOf('Tilt')!.scrollIntoView({ block: 'center' });
     await sleep(150);
@@ -263,7 +266,7 @@ export async function uiCheck(api: EditorApi) {
     // Auto zoom off: zoom is free, and what depends on it is locked.
     api.setTimeline({ ...api.getTimeline(), clips: [{ ...c0(), track: { ...c0().track!, autoZoom: 0 } }] });
     await sleep(300);
-    ok('zoom unlocks when auto zoom is off', !lockOf('Field of view') && !!lockOf('Subject size') && !!lockOf('Widest zoom'));
+    ok('zoom unlocks when auto zoom is off', !lockOf('Field of view') && !!lockOf('Zoom on subject') && !!lockOf('Widest zoom'));
     api.setTimeline(keep);
     await sleep(300);
     // A toolbar button that can't be used says why.

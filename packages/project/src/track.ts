@@ -92,6 +92,9 @@ const wrap = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
 /** A momentary peak in size keeps the zoom open this long either side (µs): frame-to-frame noise
  *  taken out first (PEAK_NOISE_US), the result smoothed over PEAK_SMOOTH_US. */
 const PEAK_US = 300_000, PEAK_NOISE_US = 40_000, PEAK_SMOOTH_US = 100_000;
+/** After a peak the size shrinks at most this fast (natural log per second): auto zoom opens up as
+ *  fast as it must to keep the subject in, but zooms back in calmly. */
+const SHRINK_PER_S = 1.2;
 
 /** Gaussian-smoothed copy of the path (yaw unwrapped first so ±180° doesn't jump). */
 export function smoothTrack(points: TrackPoint[], sigmaS: number): TrackPoint[] {
@@ -120,7 +123,7 @@ export function smoothTrack(points: TrackPoint[], sigmaS: number): TrackPoint[] 
     for (let j = i + 1; j < n && points[j]!.t - points[i]!.t <= PEAK_US; j++) if (!Number.isNaN(light[j]!)) m = Math.max(m, light[j]!);
     return m === -Infinity ? NaN : m;
   }), PEAK_SMOOTH_US);
-  return points.map((p, i) => {
+  const out = points.map((p, i) => {
     let sy = 0, sp = 0, sw = 0;
     for (let j = i; j >= 0 && p.t - points[j]!.t <= 3 * sigma; j--) {
       const w = Math.exp(-0.5 * ((p.t - points[j]!.t) / sigma) ** 2);
@@ -144,6 +147,11 @@ export function smoothTrack(points: TrackPoint[], sigmaS: number): TrackPoint[] 
     }
     return { t: p.t, yaw: wrap(sy / sw), pitch: sp / sw, size };
   });
+  for (let i = 1; i < n; i++) {
+    const a = out[i - 1]!.size, b = out[i]!.size;
+    if (a !== undefined && b !== undefined) out[i]!.size = Math.max(b, a * Math.exp((-SHRINK_PER_S * (out[i]!.t - out[i - 1]!.t)) / 1e6));
+  }
+  return out;
 }
 
 const cache = new WeakMap<ClipTrack, TrackPoint[]>();
@@ -219,6 +227,8 @@ const lerpAim = (a: ViewAim, b: ViewAim, f: number): ViewAim => ({
   fov: Math.exp(Math.log(a.fov) + (Math.log(b.fov) - Math.log(a.fov)) * f),
   fisheye: a.fisheye + (b.fisheye - a.fisheye) * f,
 });
+/** Easing onto a subject, a zoom bigger than this (natural log of the ratio) eases in over proportionally longer. */
+const EASE_ZOOM_SPAN = 0.5;
 /** The camera coasts to a stop over this long at the end of a held track (µs). */
 const SETTLE_US = 500_000;
 
@@ -302,6 +312,12 @@ export function applyTrack(look: Look, tr: ClipTrack | undefined, t: number, toV
   } else {
     const v = viewAt(t);
     aim = v && (weight >= 1 ? v : lerpAim(own, v, weight));
+    // Easing onto the subject: a long zoom takes longer, so the view never rushes in on it.
+    const span = v ? Math.abs(Math.log(v.fov / own.fov)) : 0;
+    if (v && aim && t <= r[1] && span > EASE_ZOOM_SPAN) {
+      const zw = Math.min(weight, trackWeight({ ...tr, ease: (tr.ease ?? DEFAULT_TRACK_EASE_S) * (span / EASE_ZOOM_SPAN) }, t));
+      if (zw < 1) { const z = lerpAim(own, v, zw); aim = { ...aim, fov: z.fov, fisheye: z.fisheye }; }
+    }
   }
   return aim ? { ...look, ...aim } : look;
 }

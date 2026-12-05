@@ -20,7 +20,7 @@ export type { ImportEvent };
 export interface FoundMedia { video: string[]; audio: string[]; skipped: { name: string; why: string }[] }
 
 export interface AceApi {
-  info(): Promise<{ selftest: boolean; selftestMode: string; fixtures: string; packaged?: boolean; name?: string; version?: string; versions: Record<string, string> }>;
+  info(): Promise<{ selftest: boolean; selftestMode: string; selftestArgs?: Record<string, string>; fixtures: string; packaged?: boolean; name?: string; version?: string; versions: Record<string, string> }>;
   openMediaDialog(): Promise<FoundMedia>;
   importPaths(paths: string[]): Promise<FoundMedia>;
   /** 10-bit HEVC / ProRes: which this computer can write (by encoder name). */

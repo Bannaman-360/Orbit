@@ -48,6 +48,7 @@ import { chapterCheck } from './selftestChapters';
 import { equirectCheck, equirectMotion } from './selftestEquirect';
 import { camerasCheck } from './selftestCameras';
 import { followCheck, realFollow } from './selftestFollow';
+import { clipShake } from './selftestClipShake';
 import { closeTrackCheck } from './selftestClose';
 import { uiCheck } from './selftestUi';
 import { layersCheck } from './selftestLayers';
@@ -1052,6 +1053,14 @@ export async function runSelftest(api: EditorApi) {
       }
       r.destroy();
       await ace.selftestDone({ n: times.length, W, H });
+    } catch (e) {
+      await ace.selftestDone({ error: String(e), stack: (e as Error).stack });
+    }
+    return;
+  }
+  if (api.mode === 'clipshake') {
+    try {
+      await ace.selftestDone(await clipShake());
     } catch (e) {
       await ace.selftestDone({ error: String(e), stack: (e as Error).stack });
     }

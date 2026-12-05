@@ -124,6 +124,28 @@ describe('CORI mapping fit', () => {
     expect([hidden, neg]).toContainEqual(fits[0]!.axisMap);
     expect(fits[0]!.invert).toBe(false);
   });
+
+  it('still trusts the fit on a long ride whose world frame drifts', () => {
+    // 25 minutes at 30 fps: the camera's world frame tips slowly (up to ~25°) about a level
+    // axis, as Max 2 fusion does over long rides. Whole-clip scoring rejected the right mapping.
+    const cori: TimedQuat[] = [], grav: { t: number; v: [number, number, number] }[] = [];
+    const Pg = axisMapMatrix(['x', '-y', 'z']);
+    for (let i = 0; i < 25 * 60 * 30; i += 3) {
+      const t = i * 33_367;
+      const a = 0.5 * Math.sin(i * 0.05), b = 0.4 * Math.cos(i * 0.031), c = 0.3 * Math.sin(i * 0.017);
+      const ang = Math.hypot(a, b, c), n = [a, b, c].map((x) => x / (ang || 1));
+      const R = quatMat([Math.cos(ang / 2), n[0]! * Math.sin(ang / 2), n[1]! * Math.sin(ang / 2), n[2]! * Math.sin(ang / 2)]);
+      const d = 0.45 * Math.sin((i / (25 * 60 * 30)) * Math.PI * 3); // drift about x
+      const D = quatMat([Math.cos(d / 2), Math.sin(d / 2), 0, 0]);
+      cori.push({ t, q: matQuat(mul(D, R)) });
+      const gCam = mulVec([R[0], R[3], R[6], R[1], R[4], R[7], R[2], R[5], R[8]] as typeof R, [0, -1, 0]);
+      grav.push({ t, v: mulVec(Pg, gCam) as [number, number, number] });
+    }
+    const fits = fitCoriMapping({ cori, grav, streams: [] }, ['x', '-y', 'z']);
+    expect(fits[0]!.score).toBeLessThan(0.02); // the Stabilizer's trust threshold
+    expect([['x', 'y', 'z'], ['-x', '-y', '-z']]).toContainEqual(fits[0]!.axisMap);
+    expect(fits[0]!.invert).toBe(false);
+  });
 });
 
 function quatMat(q: [number, number, number, number]) {

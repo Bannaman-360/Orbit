@@ -222,31 +222,46 @@ export function allAxisMaps(): AxisMap[] {
  * With the right mapping, the camera's gravity reading rotated into the world frame
  * points the same way all the time; we pick the mapping where it is steadiest.
  * Needs some tilting/rolling in the clip to tell candidates apart.
+ *
+ * Steadiness is measured over one-minute stretches and averaged: on long rides the camera's
+ * own world frame slowly drifts (a 25-minute Max 2 clip scored 0.044 as a whole but ~0.001
+ * in every stretch), which would otherwise make the right mapping look untrustworthy.
  */
+export const CORI_FIT_WINDOW_US = 60e6;
 export function fitCoriMapping(data: OrientationData, gravMap: AxisMap = DEFAULT_AXIS_MAP): CoriFit[] {
   if (!data.cori.length || !data.grav.length) return [];
   const Pg = axisMapMatrix(gravMap);
-  const step = Math.max(1, Math.floor(data.cori.length / 300));
-  const pairs: { q: Quat; g: Vec3 }[] = [];
+  const t0 = data.cori[0]!.t;
+  const windows = Math.max(1, Math.ceil((data.cori.at(-1)!.t - t0 + 1) / CORI_FIT_WINDOW_US));
+  // About 300 samples per window, at most 3000 in all.
+  const step = Math.max(1, Math.floor(data.cori.length / Math.min(3000, 300 * windows)));
+  const groups: { q: Quat; g: Vec3 }[][] = Array.from({ length: windows }, () => []);
   for (let i = 0; i < data.cori.length; i += step) {
     const { t, q } = data.cori[i]!;
     const g = gravityAt(data, t);
-    if (g) pairs.push({ q, g: normalize(mulVec3(Pg, g)) });
+    if (g) groups[Math.min(windows - 1, Math.floor((t - t0) / CORI_FIT_WINDOW_US))]!.push({ q, g: normalize(mulVec3(Pg, g)) });
   }
+  // A short last stretch joins the one before, so every stretch has enough samples to judge.
+  if (groups.length > 1 && groups.at(-1)!.length < groups[0]!.length / 4) groups.at(-2)!.push(...groups.pop()!);
+  const used = groups.filter((p) => p.length);
+  const total = used.reduce((n, p) => n + p.length, 0);
   const fits: CoriFit[] = [];
   for (const axisMap of allAxisMaps()) {
     const P = axisMapMatrix(axisMap);
     const Pt = transpose(P);
     for (const invert of [false, true]) {
-      const sum: Vec3 = [0, 0, 0];
-      for (const { q, g } of pairs) {
-        let R = mulMat(mulMat(P, quatToMat(q)), Pt);
-        if (invert) R = transpose(R);
-        const w = mulVec3(R, g);
-        sum[0] += w[0]; sum[1] += w[1]; sum[2] += w[2];
+      let lenSum = 0;
+      for (const pairs of used) {
+        const sum: Vec3 = [0, 0, 0];
+        for (const { q, g } of pairs) {
+          let R = mulMat(mulMat(P, quatToMat(q)), Pt);
+          if (invert) R = transpose(R);
+          const w = mulVec3(R, g);
+          sum[0] += w[0]; sum[1] += w[1]; sum[2] += w[2];
+        }
+        lenSum += Math.hypot(...sum); // = count × mean length; 1 per sample = perfectly consistent
       }
-      const meanLen = Math.hypot(...sum) / pairs.length; // 1 = perfectly consistent
-      fits.push({ axisMap, invert, score: 1 - meanLen });
+      fits.push({ axisMap, invert, score: 1 - lenSum / total });
     }
   }
   return fits.sort((a, b) => a.score - b.score);

@@ -127,6 +127,7 @@ export async function keysCheck(api: EditorApi) {
   await afterTracking(api, ok, out);
   await draftAndKeep(api, ok, out);
   await wholeClip(api, ok, out);
+  await drawnView(api, ok, out);
   return { fails, ...out };
 }
 
@@ -413,4 +414,60 @@ async function wholeClip(api: EditorApi, ok: (n: string, pass: boolean, info?: u
   diamond().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
   await sleep(200);
   ok('right-clicking the ◆ stops animating, keeping the value here everywhere', !isAnimated(clip(), 'grade.exposure') && exp().every((v) => v === -1), exp());
+}
+
+/**
+ * What the preview really draws (the look at the shown frame's own time, from the clip the
+ * player has), after panning: on a keyframe, between keyframes, and after a Keep direction
+ * keyframe, then pressing K and panning that new keyframe again.
+ */
+async function drawnView(api: EditorApi, ok: (n: string, pass: boolean, info?: unknown) => void, out: Record<string, unknown>) {
+  const all = await ace.listFixtures();
+  const m = await getMedia(all.find((f) => f.endsWith('max2/GS010113.360'))!);
+  const plain = newClip(m.path, m.durationUs, true);
+  const k = (id: string, t: number, yaw: number, keep = false): Keyframe => ({ id, t, look: { ...plain.look, yaw }, easing: 'smooth', ...(keep ? { keep: true } : {}) });
+  const { clipLookAt } = await import('./frameRender');
+  const drawn = async () => {
+    await sleep(150);
+    await api.nextRender();
+    await api.nextRender();
+    const l = api.lastResult()?.layers?.[0];
+    return l?.frames[0] ? +clipLookAt(l.clip, l.frames[0].timestamp).yaw.toFixed(1) : NaN;
+  };
+  const pan = () => $$<HTMLInputElement>('[data-panel-body="reframe"] input[type="range"][aria-label="Pan"]')[0]!;
+  const steps: Record<string, number> = {};
+  // Keyframes at 1.003 s (keeps its direction) and 4.003 s: off the frame starts, as set by hand.
+  api.setTimeline(addClip(emptyTimeline(), { ...plain, id: 'cV', keyframes: [k('kA', 1.003 * S, 10, true), k('kB', 4.003 * S, -20)] }));
+  await sleep(400);
+  document.querySelector<HTMLElement>('.dock-tab[data-panel="reframe"]')?.click();
+  await sleep(200);
+  openSection('View');
+  await sleep(200);
+  // 1. On the keep keyframe: panning changes it, and the picture shows it.
+  api.player.seek(1.003 * S);
+  setRange(pan(), 35);
+  steps['on keep keyframe'] = await drawn();
+  // 2. Between keyframes (direction kept there): panning shows the new view.
+  api.player.seek(2.5 * S);
+  await sleep(200);
+  setRange(pan(), 70);
+  steps['between, after keep'] = await drawn();
+  // 3. K keeps it; panning that new keyframe again changes it.
+  api.run!('keyframe');
+  await sleep(200);
+  setRange(pan(), 80);
+  steps['new keyframe, panned again'] = await drawn();
+  const c = api.getTimeline().clips[0]!;
+  const added = c.keyframes.find((x) => x.id !== 'kA' && x.id !== 'kB');
+  // 4. On the last keyframe (after the new one).
+  api.player.seek(4.003 * S);
+  await sleep(200);
+  setRange(pan(), -50);
+  steps['on last keyframe'] = await drawn();
+  out['drawn pan after each step'] = steps;
+  const near = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180) < 1;
+  ok('panning on a Keep direction keyframe changes the picture', near(steps['on keep keyframe']!, 35), steps);
+  ok('panning after it, between keyframes, changes the picture', near(steps['between, after keep']!, 70), steps);
+  ok('a keyframe added there can be panned again, and the picture follows', near(steps['new keyframe, panned again']!, 80) && !!added && near(added.look.yaw, 80), [steps, added?.look.yaw]);
+  ok('panning on another keyframe changes the picture', near(steps['on last keyframe']!, -50), steps);
 }

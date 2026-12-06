@@ -128,10 +128,14 @@ export function setKeep(keys: Keyframe[], id: string, on: boolean): Keyframe[] {
   });
 }
 
-/** The keyframe whose Keep direction holds the view at t, if any (the last one at or before t). */
-export function keptFrom(keys: Keyframe[], t: number): Keyframe | undefined {
+/**
+ * The keyframe whose Keep direction holds the view at t, if any (the last one at or before t).
+ * `aheadUs`: a keyframe that falls inside the frame starting at t counts as reached (a picture
+ * is drawn at its frame's start, which can be just before the playhead and its keyframe).
+ */
+export function keptFrom(keys: Keyframe[], t: number, aheadUs = 0): Keyframe | undefined {
   let at: Keyframe | undefined;
-  for (const k of keys) if (k.t <= t && (!at || k.t >= at.t)) at = k;
+  for (const k of keys) if (k.t <= t + aheadUs && (!at || k.t >= at.t)) at = k;
   return at?.keep ? at : undefined;
 }
 

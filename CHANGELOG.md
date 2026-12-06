@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+**Fixes**
+- Panning after a Keep direction keyframe works again. After a keyframe set to keep its direction, the preview kept showing that direction whatever you panned to, and a keyframe added or changed after it showed no change, even though it was saved. (The picture is drawn at its frame's start, a few milliseconds before the playhead, which counted as before the keyframe.)
+
 ## 0.1.0-beta.30
 
 **Keyframes**

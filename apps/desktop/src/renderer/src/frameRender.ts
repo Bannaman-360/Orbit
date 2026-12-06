@@ -85,9 +85,11 @@ const ownLens = (clip: TimelineClip, look: Look): OwnLens => { const l = lensLoo
  * and the clip's stabilization do).
  */
 function keptDirection(clip: TimelineClip, mediaUs: number): { yaw: number; pitch: number } | null {
-  const k = keptFrom(clip.keyframes, mediaUs);
-  if (!k) return null;
+  if (!clip.keyframes.some((x) => x.keep)) return null;
   const media = mediaNow(clip.mediaPath);
+  // (Less than a frame ahead: the playhead is on that keyframe, in the frame drawn here.)
+  const k = keptFrom(clip.keyframes, mediaUs, media ? 1e6 / (media.fps || 30) - 1 : 0);
+  if (!k) return null;
   // (A regular clip nobody has reframed shows its whole picture: nothing to aim.)
   if (!media || !canReframe(media) || (media.lens && !clip.lensMode)) return null;
   if (Math.abs(mediaUs - k.t) < 1) return null;

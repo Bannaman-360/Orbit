@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, type MenuItemConstructorOptions } from 'electron';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync } from 'node:fs';
 import { copyFile, constants as fsFlags, open, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
@@ -307,6 +307,40 @@ ipcMain.handle('file:write', async (_e, p: string, data: Uint8Array | string) =>
 
 /** Positional writes for streaming exports. Call file:create first. */
 const writeHandles = new Map<string, FileHandle>();
+// Each render writes beside its destination, so a finished movie can replace it with one rename.
+const exportDestinations = new Map<string, string>();
+ipcMain.handle('export:begin', async (_e, destination: string) => {
+  if (!canWrite(destination)) throw new Error('File access denied');
+  const dir = path.dirname(path.resolve(destination));
+  await mkdir(dir, { recursive: true });
+  const temp = path.join(dir, `.orbit-${randomUUID()}${path.extname(destination)}`);
+  await (await open(temp, 'wx')).close();
+  exportDestinations.set(temp, destination);
+  writable.add(temp);
+  return temp;
+});
+ipcMain.handle('export:end', async (_e, temp: string, publish: boolean) => {
+  const destination = exportDestinations.get(temp);
+  if (!destination) throw new Error('Unknown export');
+  exportDestinations.delete(temp);
+  writable.delete(temp);
+  readable.delete(temp);
+  const writer = writeHandles.get(temp);
+  writeHandles.delete(temp);
+  try {
+    await writer?.close();
+    if (publish) {
+      const reader = handles.get(destination);
+      handles.delete(destination);
+      await reader?.close();
+      await rename(temp, destination);
+      return;
+    }
+  } finally {
+    await rm(temp, { force: true });
+  }
+});
+
 ipcMain.handle('file:create', async (_e, p: string) => {
   if (!canWrite(p)) throw new Error('File access denied');
   await mkdir(path.dirname(p), { recursive: true });

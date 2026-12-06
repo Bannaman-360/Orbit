@@ -58,6 +58,8 @@ contextBridge.exposeInMainWorld('ace', {
   read: inv('file:read'),
   readAll: inv('file:read-all'),
   writeFile: inv('file:write'),
+  beginExport: inv('export:begin'),
+  endExport: inv('export:end'),
   createFile: inv('file:create'),
   writeAt: inv('file:write-at'),
   closeFile: inv('file:close'),

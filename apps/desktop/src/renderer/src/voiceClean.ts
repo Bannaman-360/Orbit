@@ -6,12 +6,18 @@
 // 48 kHz mono 16-bit samples, so it's never done twice. Playback and export then hear the cleaned
 // sound mixed with the sound as recorded by the clip's amount (SoundFx.clean), block by block,
 // as the original is decoded: changing the amount is instant.
+//
+// Wind cleanup (SoundFx.windClean) uses the same cleaned file another way: only what the AI took
+// out of the low band, where wind lives, is taken out of each channel (`windFromCleaned`, in a
+// worker), so tyres, gravel and the stereo picture stay.
 
 import { useEffect, useState } from 'react';
 import { ace } from './api';
 import { ensureModel, modelFile } from './aiModels';
 import { clipSound, getMedia, mediaNow, type Sound } from './media';
 import type { VoiceIn, VoiceOut } from './voiceCleanWorker';
+import type { WindIn, WindOut } from './windCleanWorker';
+import { aiClean, type SoundFx } from '@ace/project';
 
 export const VOICE_MODEL = 'deepfilternet3';
 export const VOICE_RATE = 48000;
@@ -209,13 +215,33 @@ export async function prepareVoice(paths: Iterable<string>): Promise<void> {
 
 const KEEP_BLOCKS = 10;
 
-/** A sound with its cleaned voice mixed in by `mix` (0–1), block by block. */
+let windWorker: Worker | null = null;
+const windWaiting = new Map<number, { done: (c: Float32Array[]) => void; fail: (e: Error) => void }>();
+/** Wind cleanup of one block, in the worker. */
+function windOff(channels: Float32Array[], cleaned: Float32Array, sampleRate: number, amount: number): Promise<Float32Array[]> {
+  if (!windWorker) {
+    windWorker = new Worker(new URL('./windCleanWorker.ts', import.meta.url), { type: 'module' });
+    windWorker.onmessage = (e: MessageEvent<WindOut>) => {
+      const w = windWaiting.get(e.data.id);
+      if (!w) return;
+      windWaiting.delete(e.data.id);
+      if (e.data.channels) w.done(e.data.channels); else w.fail(new Error(e.data.error ?? 'Wind cleanup stopped'));
+    };
+  }
+  const id = nextId++;
+  return new Promise((done, fail) => {
+    windWaiting.set(id, { done, fail });
+    windWorker!.postMessage({ id, channels, cleaned, sampleRate, amount } satisfies WindIn, [...channels.map((c) => c.buffer), cleaned.buffer]);
+  });
+}
+
+/** A sound with its cleaned voice mixed in by `mix` (0–1), or (`wind`) its wind taken out, block by block. */
 class CleanSound implements Sound {
   readonly seconds: number;
   readonly blockS: number;
   private blocks = new Map<number, AudioBuffer | null>();
   private loading = new Map<number, Promise<AudioBuffer | null>>();
-  constructor(private base: Sound, private file: string, private samples: number, private mix: number) {
+  constructor(private base: Sound, private file: string, private samples: number, private mix: number, private wind = false) {
     this.seconds = base.seconds;
     this.blockS = base.blockS;
   }
@@ -256,6 +282,14 @@ class CleanSound implements Sound {
     };
     const out = new AudioBuffer({ numberOfChannels: orig.numberOfChannels, length: n, sampleRate: sr });
     const m = this.mix;
+    if (this.wind) {
+      const cleaned = new Float32Array(n);
+      for (let k = 0; k < n; k++) cleaned[k] = voice(k);
+      const chans = Array.from({ length: orig.numberOfChannels }, (_, c) => orig.getChannelData(c).slice());
+      const res = await windOff(chans, cleaned, sr, m);
+      res.forEach((d, c) => out.copyToChannel(new Float32Array(d.buffer as ArrayBuffer, d.byteOffset, d.length), c));
+      return out;
+    }
     for (let c = 0; c < orig.numberOfChannels; c++) {
       const src = orig.getChannelData(c), dst = new Float32Array(n);
       for (let k = 0; k < n; k++) dst[k] = (1 - m) * src[k]! + m * voice(k);
@@ -266,20 +300,23 @@ class CleanSound implements Sound {
 }
 
 const made = new Map<string, CleanSound>();
-/** The sound to play for a clip: cleaned when it asks for it and the cleaned sound is ready
- *  (starting the cleanup when it isn't yet), else the sound as recorded. */
-export function voicedSound(base: Sound, path: string, clean: number | undefined): { sound: Sound; key: string } {
-  if (!clean || clean <= 0) return { sound: base, key: path };
+/** The sound to play for a clip: cleaned (voice or wind) when it asks for it and the cleaned
+ *  sound is ready (starting the cleanup when it isn't yet), else the sound as recorded.
+ *  `fx` is the clip's sound settings (or, for checks, a voice cleanup amount). */
+export function voicedSound(base: Sound, path: string, fx: SoundFx | number | undefined): { sound: Sound; key: string } {
+  const ai = typeof fx === 'number' ? (fx > 0 ? { amount: fx, wind: false } : null) : aiClean(fx);
+  if (!ai) return { sound: base, key: path };
+  const clean = ai.amount;
   const s = voiceState(path);
   if (s.state !== 'ready') {
     if (s.state === 'none') void checkVoice(path).then((x) => { if (x.state !== 'ready') void cleanVoice(path).catch(() => {}); });
     return { sound: base, key: path };
   }
   const mix = Math.round(clean * 100) / 100;
-  const key = `${path}|voice:${mix}`;
+  const key = `${path}|${ai.wind ? 'wind' : 'voice'}:${mix}`;
   let c = made.get(key);
   if (!c) {
-    made.set(key, (c = new CleanSound(base, s.file, s.samples, mix)));
+    made.set(key, (c = new CleanSound(base, s.file, s.samples, mix, ai.wind)));
     for (const k of made.keys()) { if (made.size <= 12) break; made.delete(k); }
   }
   return { sound: c, key };

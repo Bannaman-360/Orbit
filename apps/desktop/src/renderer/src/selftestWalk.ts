@@ -250,6 +250,31 @@ const FEATURES: Feature[] = [
     },
   },
   {
+    name: 'Wind cleanup (Windy ride)',
+    release: 'next',
+    async run(w) {
+      const clean = await speech48();
+      if (!w.check('the speech test file is there (scripts/make-speech-fixture.sh makes it)', !!clean)) return;
+      await w.say('Wind cleanup', 'The same AI as voice cleanup, used only on the wind: the rest of the ride stays.', 500);
+      const path = await noisyClip(clean!);
+      const media = await getMedia(path);
+      const len = Math.min(media.durationUs, Math.round(clean!.duration * S));
+      w.api.setTimeline(addClip(emptyTimeline(), { ...newClip(path, media.durationUs, false), outUs: len }));
+      await w.say('Wind cleanup', 'Listen to it as it was recorded.', 300);
+      await w.play(0, 6);
+      const sec = await w.section('Sound tools');
+      await w.say('Windy ride', 'The Windy ride preset now turns on Wind cleanup.', 300);
+      await w.click(sec && w.button('Windy ride', sec));
+      const fx = w.api.getTimeline().clips[0]?.sound;
+      w.check('Windy ride turns on Wind cleanup', (fx?.windClean ?? 0) > 0 && !fx?.wind, fx);
+      w.check('Sound tools shows Wind cleanup', !!$('[data-wind-clean]'));
+      const ready = await w.until(() => voiceState(path).state === 'ready', 180_000);
+      if (!w.check('the sound is cleaned', ready, voiceState(path))) return;
+      await w.say('Wind gone', 'The roar is gone; the voice, hiss and stereo are as recorded. Listen again.', 1200);
+      await w.play(0, 6);
+    },
+  },
+  {
     name: 'Smart reframe',
     release: 'next',
     async run(w) {

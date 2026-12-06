@@ -25,7 +25,7 @@ afterAll(() => rm(root, { recursive: true, force: true }));
 describe('finding what can be imported', () => {
   it('files and folders, with proxies and clutter left out', async () => {
     const r = await findImportable([path.join(root, 'ride'), path.join(root, 'card'), path.join(root, 'song.MP3'), path.join(root, 'photo.jpg'), path.join(root, 'gone.mp4')]);
-    expect(r.video.map((p) => path.relative(root, p))).toEqual(['ride/GL010140.LRV', 'ride/GX010133.MP4', 'card/DCIM/100GOPRO/GS010083.360']);
+    expect(r.video.map((p) => path.relative(root, p).split(path.sep).join('/'))).toEqual(['ride/GL010140.LRV', 'ride/GX010133.MP4', 'card/DCIM/100GOPRO/GS010083.360']);
     expect(r.audio.map((p) => path.basename(p))).toEqual(['song.MP3']);
     expect(r.skipped.map((s) => s.name)).toEqual(['photo.jpg', 'gone.mp4']);
     expect(r.skipped[0]!.why).toContain('.jpg');

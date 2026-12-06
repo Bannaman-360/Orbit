@@ -1,6 +1,7 @@
 export * from './look';
 export * from './curves';
 export * from './keyframes';
+export * from './animate';
 export * from './timeline';
 export * from './overlays';
 export * from './track';

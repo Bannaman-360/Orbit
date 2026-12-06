@@ -3,7 +3,7 @@ import { gpuLosses, MIN_FISHEYE, onDeviceLost, parseCube, ReframeRenderer } from
 import {
   addClip, designFor, GAUGE_DESIGNS, gaugeSet, clipDuration, clipStarts, localAt, deleteSideAt, detachAudio, duplicateClip, emptyTimeline, FRAMINGS, framingAspect, GAUGES, keyframeNear, loadTimeline, locate,
   mediaToTimeline, moveClip, newAudioClip, newClip, newGaugeOverlay, newTextOverlay, nextKeyTime, prevKeyTime, reattachAudio, removeAudio,
-  removeClipRipple, withOff, applyMusicFit, fitMusic, moveFitGroup, patchMusic, removeFitGroup, unfitMusic, removeKeyframe, removeOverlay, setEasing, CURVES, TITLE_CATEGORIES, TITLE_TEMPLATES, newTitleOverlay, setKeep, setKeyframe, splitAt, timelineDuration, transitionLook, trimClip, updateAudio, type Transform,
+  removeClipRipple, withOff, applyMusicFit, fitMusic, moveFitGroup, patchMusic, removeFitGroup, unfitMusic, removeKeyframe, removeOverlay, setEasing, CURVES, TITLE_CATEGORIES, TITLE_TEMPLATES, newTitleOverlay, setKeep, setKeyframe, changedAnimKeys, isAnimated, setWholeClip, withAnimValue, animValue, startAnimating, stopAnimating, dropKeyValue, type AnimKey, splitAt, timelineDuration, transitionLook, trimClip, updateAudio, type Transform,
   updateClip, updateOverlay, addMarker, updateMarker, removeMarker, markerNear, splitOverlay, trimOverlayAt, overlayState, rollCut, slipClip, slideClip, insertClipAt, overwriteClipAt,
   hasRamp, mediaAt, moveSpeedKey, rippleItems, DEFAULT_LENS_LOOK, fisheyeForLook, lookAt, removeSpeedKey, setClipSpeed, setSpeedEase, setSpeedKey, speedAt, speedKeyNear,
   COMFORT_FOV, fitSubjectFrac, fitTrackMaxFov, fracForFov, moveKeyframe, trackWeight, DEFAULT_TRACK_MAX_FOV, MAX_ZOOM_FOV, setTrackRange, trackExtent, trackHeld, trackRange,
@@ -950,14 +950,27 @@ export function App() {
       // (A fisheye that follows the field of view isn't stored: the clip keeps its own.)
       if (look) next.fisheye = lookAt(shown.keyframes, c.look, cur.mediaUs).fisheye;
       if (!c.keyframes.length) return { look: next };
+      // Colour, effects and transform: a setting that isn't animated (its diamond is off) changes
+      // for the whole clip; an animated one changes at a keyframe here (added if needed).
+      const changed = changedAnimKeys(own, next);
+      const whole = changed.filter((k) => !isAnimated(c, k));
+      const keyedNow = changed.length > whole.length;
+      const viewMoved = Object.keys(p).some((x) => VIEW_KEYS.has(x));
+      const onKey = !!keyframeNear(c.keyframes, cur.mediaUs, snapUs);
+      let out: Partial<TimelineClip> = whole.length ? setWholeClip(c, next, whole) : {};
+      const d = draftRef.current;
+      if (whole.length && d && d.clipId === c.id) setDraft({ ...d, look: whole.reduce((l, k) => withAnimValue(l, k, animValue(next, k)), d.look) });
       // Between keyframes, moving the view adds no keyframe: it is shown until one is added (K).
-      if (!keyframeNear(c.keyframes, cur.mediaUs, snapUs) && Object.keys(p).every((x) => VIEW_KEYS.has(x))) {
+      if (viewMoved && !onKey && !keyedNow) {
         if (!draftRef.current) setNotice('This view isn’t kept yet. Add a keyframe here (K) to keep it.');
         setDraft({ clipId: c.id, mediaUs: cur.mediaUs, look: next });
-        return {};
+        return out;
       }
-      setDraft(null);
-      return { keyframes: setKeyframe(c.keyframes, cur.mediaUs, next, snapUs) };
+      if (keyedNow || viewMoved) {
+        setDraft(null);
+        out = { ...out, keyframes: setKeyframe(out.keyframes ?? c.keyframes, cur.mediaUs, next, snapUs) };
+      }
+      return out;
     };
     const put = (p: Partial<TimelineClip>) => { if (Object.keys(p).length || Object.keys(adopted).length) commit(updateClip(tlRef.current, c.id, { ...adopted, ...p }), `${key}:${c.id}`); };
     // Direction lock: pan and tilt aim the locked direction, for the whole clip.
@@ -2638,8 +2651,23 @@ export function App() {
     onDeleteKeyframe: deleteKeyframe,
     onDeleteKeyframeId: (id) => clip && deleteKeyframeById(clip.id, id),
     onGoToKeyframe: (id) => clip && pickKeyframe(clip.id, id),
-    onClearKeyframes: () => { if (clip && at) { editClip({ keyframes: [], look: ownLookAt(withDraft(clip), at.mediaUs) }, 'clearkeys'); setDraft(null); } },
+    onClearKeyframes: () => { if (clip && at) { editClip({ keyframes: [], animated: undefined, look: ownLookAt(withDraft(clip), at.mediaUs) }, 'clearkeys'); setDraft(null); } },
     viewDraft,
+    onAnim: (k: AnimKey, how: 'click' | 'stop') => {
+      const cur = editingAt();
+      if (!cur) return;
+      const c = cur.clip, t = cur.mediaUs;
+      const here = ownLookAt(withDraft(c), t);
+      const near = keyframeNear(c.keyframes, t, snapUs);
+      const put = (patch: Partial<TimelineClip>) => commit(updateClip(tlRef.current, c.id, patch), `anim-${k}`);
+      if (how === 'stop') { put(stopAnimating(c, k, here)); return; }
+      // Not animated: animate it from here (a keyframe holds its value). Animated: take it out
+      // of the keyframe here, or add one here.
+      if (!isAnimated(c, k)) put(startAnimating(c, k, t, here, (ks, at, l) => setKeyframe(ks, at, l, snapUs)));
+      else if (near) put({ keyframes: dropKeyValue(c, k, near.id) });
+      else put({ keyframes: setKeyframe(c.keyframes, t, here, snapUs) });
+      if (!near) setDraft(null);
+    },
     onKeep: (on: boolean) => {
       const k = clip && at ? keyframeNear(clip.keyframes, at.mediaUs, snapUs) : undefined;
       if (k && clip) editClip({ keyframes: setKeep(clip.keyframes, k.id, on) }, 'keep');

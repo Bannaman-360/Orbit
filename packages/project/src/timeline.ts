@@ -111,6 +111,8 @@ export interface TimelineClip {
   look: Look;
   /** Keyframe times are media times, so they stay put when the clip is trimmed or split. */
   keyframes: Keyframe[];
+  /** Colour, effect and transform settings animated with keyframes (see animate.ts). */
+  animated?: string[];
   stabilize: StabilizeSettings;
   /** Volume of the clip's own audio, 0–1.5. */
   volume: number;
@@ -618,6 +620,7 @@ const fixClip = (c: TimelineClip): TimelineClip => withEnhance(withGrading(withS
   stabilize: { ...{ smoothing: 'off' as const, horizon: false }, ...(c.stabilize ?? {}) },
   ...(c.speedKeys ? { speedKeys: fixSpeedKeys(c.speedKeys) } : {}),
   masks: fixMasks(c.masks),
+  ...(Array.isArray(c.animated) && c.animated.length ? { animated: c.animated.filter((k) => typeof k === 'string') } : { animated: undefined }),
 })));
 /** A clip with only the AI improvements that still exist (sharper pictures are gone). */
 function withEnhance(c: TimelineClip): TimelineClip {

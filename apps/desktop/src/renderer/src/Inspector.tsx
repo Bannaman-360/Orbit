@@ -12,7 +12,7 @@ import {
   type OffKey, isCompound, CURVES, setEasing, titleTemplate, applyTitleTemplate, TEXT_PATHS, isNeutralSound,
   NEUTRAL_WINDOW, WINDOW_GROUPS, type WindowGrade,
 } from '@ace/project';
-import { clipTrack, fitGroupOf, FIT_MIN_CONFIDENCE, keptFrom, isSmartReframed, shiftOf, shiftReframe, type ShiftAxis } from '@ace/project';
+import { clipTrack, fitGroupOf, FIT_MIN_CONFIDENCE, keptFrom, isAnimated, type AnimKey, isSmartReframed, shiftOf, shiftReframe, type ShiftAxis } from '@ace/project';
 import { airtimeStats, CUSTOM_SIGMA_RANGE, DEFAULT_AIRTIME, SMOOTHING_SIGMA_S } from '@ace/telemetry';
 import { baseName } from './api';
 import { autoInput, INPUT_NAMES, inputName, resolvedInput, wideColor } from './color';
@@ -30,7 +30,7 @@ import { CurveEditor } from './CurveEditor';
 import { DEL_KEY } from './ui/keys';
 import { SoundTools } from './SoundTools';
 import { TextPathControls, TitlePicker } from './TitlePicker';
-import { fmtTime, Lock, Section, SectionList, Seg, Slider, toggleAllSections, type Units } from './ui';
+import { fmtTime, Lock, Section, SectionList, Seg, Slider, toggleAllSections, type AnimDiamond, type Units } from './ui';
 import { Icon } from './ui/Icon';
 import { setMaskOutlines, usePrefs } from './ui/prefs';
 import { fmtJumpLength } from './gaugeMath';
@@ -85,6 +85,8 @@ export interface InspectorProps {
   viewDraft: boolean;
   /** Turns Keep direction on or off for the keyframe at the playhead. */
   onKeep: (on: boolean) => void;
+  /** A setting's keyframe diamond: click (animate / add or remove its keyframe here) or stop animating it. */
+  onAnim: (key: AnimKey, how: 'click' | 'stop') => void;
   onEasing: (e: Easing) => void;
   onPrevKey: () => void;
   onNextKey: () => void;
@@ -288,6 +290,11 @@ export function SelectionPanel(p: InspectorProps) {
   return <aside className="inspector"><p className="empty-panel">Select a text, gauge, transition or sound to edit it here.</p></aside>;
 }
 
+/** A setting's keyframe diamond for the clip being edited. */
+export function animDiamond(p: InspectorProps, clip: TimelineClip, keyed: boolean, k: AnimKey): AnimDiamond {
+  return { state: !isAnimated(clip, k) ? 'off' : keyed ? 'here' : 'between', onClick: () => p.onAnim(k, 'click'), onStop: () => p.onAnim(k, 'stop') };
+}
+
 /** Every section that edits the clip under the playhead, by id (placed by SectionList). */
 function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): Record<string, ReactNode> {
   const { clip, look, media } = p;
@@ -424,9 +431,10 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
         p.onClip({ off: off.length ? off : undefined }, `off-${key}`);
       },
     });
-    const grading: GradingProps = { clip, look, keyed, onLook: p.onLook, onClip: p.onClip, sw };
+    const an = (k: AnimKey) => animDiamond(p, clip, keyed, k);
+    const grading: GradingProps = { clip, look, keyed, onLook: p.onLook, onClip: p.onClip, sw, an };
     const fxSlider = (k: keyof Effects, label: string, hint: string) => (
-      <Slider label={label} value={fx[k]} min={0} max={1} reset={0} keyed={keyed} units={PCT} format={pct} hint={hint} toggle={sw(`fx.${k}`)} onChange={set(k)} />
+      <Slider label={label} value={fx[k]} min={0} max={1} reset={0} keyed={keyed} units={PCT} format={pct} hint={hint} toggle={sw(`fx.${k}`)} anim={an(`fx.${k}`)} onChange={set(k)} />
     );
   const hasSound = !!media?.info.audioTracks.length;
   return {
@@ -440,7 +448,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
           {keyList}
           {p.viewDraft && <p className="hint">The view you moved to isn’t kept yet. Add a keyframe here (K) to keep it, or move the playhead to let it go.</p>}
           {!keyed && held && <p className="hint">The direction is kept here from the keyframe at {fmtTime(mediaToTimeline(start, clip, held.t))}. Add a keyframe to change it from here on.</p>}
-          <p className="hint">{keyCount ? `Moving the view between keyframes is kept only when you add a keyframe. Other changes set one at the playhead, and changes on a keyframe update it. Delete one with its bin, or click its ◆ on the timeline and press ${DEL_KEY}. Delete one with its bin, or click its ◆ on the timeline and press ${DEL_KEY}.` : 'Add a keyframe to animate the view, lens and color over time.'}</p>
+          <p className="hint">{keyCount ? `Moving the view between keyframes is kept only when you add a keyframe; on a keyframe it updates it. Colour, effects and transform stay the same for the whole clip until you click a setting’s ◆ to animate it. Delete one with its bin, or click its ◆ on the timeline and press ${DEL_KEY}. Delete one with its bin, or click its ◆ on the timeline and press ${DEL_KEY}.` : 'Add a keyframe to animate the view and lens over time. To animate a colour, effect or transform setting, click the ◆ beside it.'}</p>
         </Section>
     ),
     'Curves': (
@@ -724,25 +732,25 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
     'Lens match': <LensMatchSection {...p} />,
     'Light': (
         <Section title="Light" defaultOpen>
-          <Slider label="Exposure" value={g.exposure} min={-8} max={4} reset={0} units={EV} keyed={keyed} format={(v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`} toggle={sw('grade.exposure')} onChange={(v) => p.onGrade({ exposure: v }, 'exposure')} />
-          <Slider label="Contrast" value={g.contrast} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.contrast')} onChange={(v) => p.onGrade({ contrast: v }, 'contrast')} />
-          <Slider label="Highlights" value={g.highlights} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.highlights')} onChange={(v) => p.onGrade({ highlights: v }, 'highlights')} />
-          <Slider label="Shadows" value={g.shadows} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.shadows')} onChange={(v) => p.onGrade({ shadows: v }, 'shadows')} />
-          <Slider label="Fade" value={g.fade} min={0} max={1} reset={0} keyed={keyed} units={PCT} format={pct} toggle={sw('grade.fade')} onChange={(v) => p.onGrade({ fade: v }, 'fade')} />
+          <Slider label="Exposure" value={g.exposure} min={-8} max={4} reset={0} units={EV} keyed={keyed} format={(v) => `${v > 0 ? '+' : ''}${v.toFixed(2)} EV`} toggle={sw('grade.exposure')} anim={an('grade.exposure')} onChange={(v) => p.onGrade({ exposure: v }, 'exposure')} />
+          <Slider label="Contrast" value={g.contrast} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.contrast')} anim={an('grade.contrast')} onChange={(v) => p.onGrade({ contrast: v }, 'contrast')} />
+          <Slider label="Highlights" value={g.highlights} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.highlights')} anim={an('grade.highlights')} onChange={(v) => p.onGrade({ highlights: v }, 'highlights')} />
+          <Slider label="Shadows" value={g.shadows} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.shadows')} anim={an('grade.shadows')} onChange={(v) => p.onGrade({ shadows: v }, 'shadows')} />
+          <Slider label="Fade" value={g.fade} min={0} max={1} reset={0} keyed={keyed} units={PCT} format={pct} toggle={sw('grade.fade')} anim={an('grade.fade')} onChange={(v) => p.onGrade({ fade: v }, 'fade')} />
         </Section>
     ),
     'Color': (
         <Section title="Color">
-          <Slider label="Temperature" value={g.temperature} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.temperature')} onChange={(v) => p.onGrade({ temperature: v }, 'temperature')} />
-          <Slider label="Tint" value={g.tint} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.tint')} onChange={(v) => p.onGrade({ tint: v }, 'tint')} />
-          <Slider label="Saturation" value={g.saturation} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.saturation')} onChange={(v) => p.onGrade({ saturation: v }, 'saturation')} />
-          <Slider label="Vibrance" value={g.vibrance} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.vibrance')} onChange={(v) => p.onGrade({ vibrance: v }, 'vibrance')} />
+          <Slider label="Temperature" value={g.temperature} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.temperature')} anim={an('grade.temperature')} onChange={(v) => p.onGrade({ temperature: v }, 'temperature')} />
+          <Slider label="Tint" value={g.tint} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.tint')} anim={an('grade.tint')} onChange={(v) => p.onGrade({ tint: v }, 'tint')} />
+          <Slider label="Saturation" value={g.saturation} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.saturation')} anim={an('grade.saturation')} onChange={(v) => p.onGrade({ saturation: v }, 'saturation')} />
+          <Slider label="Vibrance" value={g.vibrance} min={-1} max={1} reset={0} keyed={keyed} units={PCT} format={signed} toggle={sw('grade.vibrance')} anim={an('grade.vibrance')} onChange={(v) => p.onGrade({ vibrance: v }, 'vibrance')} />
         </Section>
     ),
     'Detail': (
         <Section title="Detail">
-          <Slider label="Sharpen" value={g.sharpen} min={0} max={3} reset={0} keyed={keyed} units={PCT} format={pct} toggle={sw('grade.sharpen')} onChange={(v) => p.onGrade({ sharpen: v }, 'sharpen')} />
-          <Slider label="Vignette" value={g.vignette} min={0} max={1} reset={0} keyed={keyed} units={PCT} format={pct} toggle={sw('grade.vignette')} onChange={(v) => p.onGrade({ vignette: v }, 'vignette')} />
+          <Slider label="Sharpen" value={g.sharpen} min={0} max={3} reset={0} keyed={keyed} units={PCT} format={pct} toggle={sw('grade.sharpen')} anim={an('grade.sharpen')} onChange={(v) => p.onGrade({ sharpen: v }, 'sharpen')} />
+          <Slider label="Vignette" value={g.vignette} min={0} max={1} reset={0} keyed={keyed} units={PCT} format={pct} toggle={sw('grade.vignette')} anim={an('grade.vignette')} onChange={(v) => p.onGrade({ vignette: v }, 'vignette')} />
         </Section>
     ),
     'LUT': (
@@ -754,7 +762,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
           {p.lutPath && (
             <>
               <p className="hint">{baseName(p.lutPath)} (shared by all clips)</p>
-              <Slider label="LUT strength" value={g.lutMix} min={0} max={1} reset={1} keyed={keyed} units={PCT} format={pct} toggle={sw('grade.lutMix')} onChange={(v) => p.onGrade({ lutMix: v }, 'lutMix')} />
+              <Slider label="LUT strength" value={g.lutMix} min={0} max={1} reset={1} keyed={keyed} units={PCT} format={pct} toggle={sw('grade.lutMix')} anim={an('grade.lutMix')} onChange={(v) => p.onGrade({ lutMix: v }, 'lutMix')} />
             </>
           )}
         </Section>
@@ -766,7 +774,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
     ),
     'Motion blur (ND filter)': (
         <Section title="Motion blur (ND filter)" defaultOpen badge={look.motionBlur ? blurLabel(look.motionBlur, media?.fps ?? 30) : undefined}>
-          <Slider label="Amount" value={look.motionBlur} min={0} max={1} step={1 / 7} reset={0} keyed={keyed} units={PCT} format={() => blurLabel(look.motionBlur, media?.fps ?? 30)} toggle={sw('motionBlur')} onChange={(v) => p.onLook({ motionBlur: v }, 'blur')} />
+          <Slider label="Amount" value={look.motionBlur} min={0} max={1} step={1 / 7} reset={0} keyed={keyed} units={PCT} format={() => blurLabel(look.motionBlur, media?.fps ?? 30)} toggle={sw('motionBlur')} anim={an('motionBlur')} onChange={(v) => p.onLook({ motionBlur: v }, 'blur')} />
           <p className="hint">
             Blends consecutive frames like a slow shutter behind an ND filter: smooth, cinematic motion. Visible during playback and in
             exports; a paused frame shows no blur. Works best on 50/60 fps footage.
@@ -1096,25 +1104,26 @@ function TransformSection({ p, look, keyed, picture }: { p: InspectorProps; look
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   const crop = (i: number) => (v: number) => { const c = [...xf.crop] as Transform['crop']; c[i] = v; set({ crop: c }, `crop${i}`); };
   const moved = !isIdentityXf(look.xf);
+  const an = (k: keyof Transform) => p.clip ? animDiamond(p, p.clip, keyed, `xf.${k}`) : undefined;
   return (
     <Section title="Transform" badge={moved ? 'On' : undefined} actions={moved ? <button className="link" onClick={() => p.onLook({ xf: undefined }, 'xf-reset')} title="Back to the whole frame">Reset</button> : undefined}>
-      <Slider label="Position across" value={xf.x} min={-1} max={1} step={0.001} reset={0} keyed={keyed} units={PCT} format={pct} hint="Left ← → right, as a share of the frame's width. Double-click to centre." onChange={(v) => set({ x: v }, 'x')} />
-      <Slider label="Position up/down" value={xf.y} min={-1} max={1} step={0.001} reset={0} keyed={keyed} units={PCT} format={pct} hint="Up ← → down, as a share of the frame's height. Double-click to centre." onChange={(v) => set({ y: v }, 'y')} />
-      <Slider label="Size" value={Math.log2(xf.scale)} min={-4} max={2} step={0.005} reset={0} keyed={keyed} format={() => pct(xf.scale)} units={{ to: (v) => 2 ** v * 100, from: (n) => Math.log2(Math.max(2, n) / 100), digits: 0 }} hint={picture ? '100% is as big as fits in the frame. Double-click for 100%.' : '100% fills the frame. Double-click for 100%.'} onChange={(v) => set({ scale: Math.abs(v) < 0.01 ? 1 : 2 ** v }, 'scale')} />
-      <Slider label="Turn" value={xf.rotate} min={-180} max={180} step={0.1} reset={0} keyed={keyed} units={DEG} format={(v) => `${v.toFixed(1)}°`} hint="Turns the picture (degrees). Double-click for straight." onChange={(v) => set({ rotate: v }, 'rotate')} />
-      <Slider label="Opacity" value={xf.opacity} min={0} max={1} reset={1} keyed={keyed} units={PCT} format={pct} onChange={(v) => set({ opacity: v }, 'opacity')} />
+      <Slider label="Position across" value={xf.x} min={-1} max={1} step={0.001} reset={0} keyed={keyed} anim={an('x')} units={PCT} format={pct} hint="Left ← → right, as a share of the frame's width. Double-click to centre." onChange={(v) => set({ x: v }, 'x')} />
+      <Slider label="Position up/down" value={xf.y} min={-1} max={1} step={0.001} reset={0} keyed={keyed} anim={an('y')} units={PCT} format={pct} hint="Up ← → down, as a share of the frame's height. Double-click to centre." onChange={(v) => set({ y: v }, 'y')} />
+      <Slider label="Size" value={Math.log2(xf.scale)} min={-4} max={2} step={0.005} reset={0} keyed={keyed} anim={an('scale')} format={() => pct(xf.scale)} units={{ to: (v) => 2 ** v * 100, from: (n) => Math.log2(Math.max(2, n) / 100), digits: 0 }} hint={picture ? '100% is as big as fits in the frame. Double-click for 100%.' : '100% fills the frame. Double-click for 100%.'} onChange={(v) => set({ scale: Math.abs(v) < 0.01 ? 1 : 2 ** v }, 'scale')} />
+      <Slider label="Turn" value={xf.rotate} min={-180} max={180} step={0.1} reset={0} keyed={keyed} anim={an('rotate')} units={DEG} format={(v) => `${v.toFixed(1)}°`} hint="Turns the picture (degrees). Double-click for straight." onChange={(v) => set({ rotate: v }, 'rotate')} />
+      <Slider label="Opacity" value={xf.opacity} min={0} max={1} reset={1} keyed={keyed} anim={an('opacity')} units={PCT} format={pct} onChange={(v) => set({ opacity: v }, 'opacity')} />
       <p className="subhead">Crop</p>
       {picture && <p className="hint">A share of the video cut from each side.</p>}
       {(['Left', 'Top', 'Right', 'Bottom'] as const).map((n, i) => (
-        <Slider key={n} label={n} value={xf.crop[i]!} min={0} max={0.9} reset={0} keyed={keyed} units={PCT} format={pct} onChange={crop(i)} />
+        <Slider key={n} label={n} value={xf.crop[i]!} min={0} max={0.9} reset={0} keyed={keyed} anim={an('crop')} units={PCT} format={pct} onChange={crop(i)} />
       ))}
       <p className="subhead">Frame</p>
-      <Slider label="Rounded corners" value={xf.radius} min={0} max={0.5} reset={0} keyed={keyed} units={PCT} format={pct} hint="0% = square corners, 50% = fully round (a circle on a square picture)." onChange={(v) => set({ radius: v }, 'radius')} />
-      <Slider label="Border" value={xf.border} min={0} max={0.05} step={0.0005} reset={0} keyed={keyed} units={{ to: (v) => v * 1000, from: (n) => n / 1000, digits: 1 }} format={(v) => (v ? `${(v * 1000).toFixed(1)}‰` : 'None')} hint="Width of the line round the picture, as a share of the frame's height." onChange={(v) => set({ border: v }, 'border')} />
+      <Slider label="Rounded corners" value={xf.radius} min={0} max={0.5} reset={0} keyed={keyed} anim={an('radius')} units={PCT} format={pct} hint="0% = square corners, 50% = fully round (a circle on a square picture)." onChange={(v) => set({ radius: v }, 'radius')} />
+      <Slider label="Border" value={xf.border} min={0} max={0.05} step={0.0005} reset={0} keyed={keyed} anim={an('border')} units={{ to: (v) => v * 1000, from: (n) => n / 1000, digits: 1 }} format={(v) => (v ? `${(v * 1000).toFixed(1)}‰` : 'None')} hint="Width of the line round the picture, as a share of the frame's height." onChange={(v) => set({ border: v }, 'border')} />
       {xf.border > 0 && (
         <label className="field">Border colour <input type="color" value={xf.borderColor} onChange={(e) => set({ borderColor: e.target.value }, 'bcolor')} /></label>
       )}
-      <Slider label="Shadow" value={xf.shadow} min={0} max={1} reset={0} keyed={keyed} units={PCT} format={pct} onChange={(v) => set({ shadow: v }, 'shadow')} />
+      <Slider label="Shadow" value={xf.shadow} min={0} max={1} reset={0} keyed={keyed} anim={an('shadow')} units={PCT} format={pct} onChange={(v) => set({ shadow: v }, 'shadow')} />
       {!moved && <p className="hint">{picture ? 'The video is as big as fits in the frame. Drag it on the preview to move it, scroll or pinch to size it, or change these. Add a keyframe (K) to animate it.' : 'The clip fills the frame. Use Layout for picture in picture or split screen, or change these to place it yourself. Add a keyframe (K) to animate it.'}</p>}
     </Section>
   );

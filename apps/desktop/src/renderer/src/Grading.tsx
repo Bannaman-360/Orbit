@@ -5,13 +5,13 @@ import { useRef, useState } from 'react';
 import {
   CURVE_NAMES, DEFAULT_QUALIFIER, FILM_LOOKS, MAX_QUALIFIERS, isProFilmLook, NEUTRAL_CURVES, NEUTRAL_WHEEL, NEUTRAL_WHEELS, QUALIFIER_PRESETS, WHEEL_NAMES, curveNeutral, curvesNeutral, filmCube, hueAt,
   isHueCurve, isToneCurve, puckRgb, setCurvePoint, toneAt, wheelsNeutral,
-  type CurvePoints, type Denoise, type GradeCurveName, type GradeCurves, type Look, type OffKey, type Qualifier, type TimelineClip, type Wheel, type WheelName, type Wheels,
+  type CurvePoints, type Denoise, type GradeCurveName, type GradeCurves, type Look, type OffKey, type Qualifier, type TimelineClip, type Wheel, type WheelName, type Wheels, type AnimKey,
 } from '@ace/project';
 import { ace } from './api';
 import { ProBadge } from './Pro';
 import { gradeView } from './gradeView';
 import { Icon } from './ui/Icon';
-import { Section, Slider, type Units } from './ui';
+import { AnimButton, Section, Slider, type AnimDiamond, type Units } from './ui';
 
 const PCT: Units = { to: (v) => v * 100, from: (n) => n / 100, digits: 0 };
 const DEG: Units = { digits: 0 };
@@ -26,6 +26,8 @@ export interface GradingProps {
   onLook: (patch: Partial<Look>, key: string) => void;
   onClip: (patch: Partial<TimelineClip>, key: string) => void;
   sw: (key: OffKey) => Toggle;
+  /** A setting's keyframe diamond. */
+  an: (key: AnimKey) => AnimDiamond;
 }
 
 // --- Wheels ---------------------------------------------------------------------------------------
@@ -77,13 +79,13 @@ function WheelPad({ name, label, sub, wheel, toggle, onChange, onDone }: { name:
   );
 }
 
-export function WheelsSection({ look, keyed, onLook, sw }: GradingProps) {
+export function WheelsSection({ look, keyed, onLook, sw, an }: GradingProps) {
   const w: Wheels = look.wheels ?? NEUTRAL_WHEELS;
   const set = (k: WheelName) => (v: Wheel) => onLook({ wheels: { ...w, [k]: v } }, `wheel-${k}`);
   const on = !wheelsNeutral(look.wheels);
   const t = sw('wheels');
   return (
-    <Section title="Color wheels" pro badge={on ? (t.on ? 'On' : 'Off') : undefined} actions={on ? <button className="link" onClick={() => onLook({ wheels: undefined }, 'wheels-reset')}>Reset</button> : undefined}>
+    <Section title="Color wheels" pro badge={on ? (t.on ? 'On' : 'Off') : undefined} actions={<><AnimButton label="Color wheels" anim={an('wheels')} />{on && <button className="link" onClick={() => onLook({ wheels: undefined }, 'wheels-reset')}>Reset</button>}</>}>
       <div className={`wheels${t.on ? '' : ' is-off'}`}>
         {WHEEL_NAMES.map(([k, label, sub]) => {
           // Each changed wheel gets an eye to hide and show just its change.
@@ -93,7 +95,7 @@ export function WheelsSection({ look, keyed, onLook, sw }: GradingProps) {
         })}
       </div>
       {on && <label className="check"><input type="checkbox" checked={t.on} onChange={t.onToggle} /> Use the wheels (off: compare without them)</label>}
-      <p className="hint">{keyed ? 'Keyframed: changes go into the keyframe at the playhead.' : 'Drag a wheel’s dot towards a colour to tint that part of the picture; the slider under it makes it brighter or darker. The eye next to a changed wheel hides its change, to compare.'}</p>
+      <p className="hint">{an('wheels').state !== 'off' ? (keyed ? 'Animated: changes go into the keyframe at the playhead.' : 'Animated: a change here adds a keyframe.') : 'Drag a wheel’s dot towards a colour to tint that part of the picture; the slider under it makes it brighter or darker. The eye next to a changed wheel hides its change, to compare.'}</p>
     </Section>
   );
 }

@@ -24,6 +24,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 - Colour and lens: `color.ts`, `Grading.tsx`, `Scopes.tsx`, `gradeView.ts`, `lensMatching.ts`, `lensSeam.ts`, `masksRender.ts`.
 - Tracking and stabilizing: `tracker.ts` (1050), `subjectFit.ts` (fits the path to the selection from the outline of what moves), `flowStab.ts`, `background.ts`, `interest.ts`, `smartReframe.ts`.
 - Auto edit: `AutoEdit.tsx` (dialog, opened from Media, AI tools and the `autoEdit` command), `autoEditRun.ts` (reads ride data, fits the music, builds the timeline; saved as a new project by `madeAutoEdit` in `App.tsx`).
+- Text edit (m9): `TextEdit.tsx` (the transcript, word by word: pick words and Delete cuts them out of the edit), `textEdit.ts` in `packages/project` (word times from the captions, `cutRange` and `cutTranscript`).
 - Search (m7): `rideFacts.ts` (each clip's ride data, route, date and spoken words for search; named places; listening kept in `words/`), the search UI and smart bins in `MediaBin.tsx`.
 - Match and clean (m8): `shotMatchRun.ts` (pictures of a clip for the fit, matching clips), `ShotMatch.tsx` (Color ▸ Shot match), `voiceClean.ts` (voice cleanup jobs, the `voice/` cache, `voicedSound` used by the audio engine), `voiceCleanWorker.ts` (DeepFilterNet3), `windCleanWorker.ts` (wind cleanup: the voice cleanup's result used only on the wind, `windFromCleaned` in `packages/project/src/sound.ts`; the Windy ride preset).
 - AI: `whisper.ts`/`whisperWorker.ts`/`subtitles.ts`, `smoothMotion.ts`/`enhanceWorker.ts`, `aiModels.ts`, `aiJobs.ts`, `AiDialogs.tsx`, `AiProgress.tsx`.
@@ -36,7 +37,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 - `packages/engine` (MP4): `source.ts` (moov index, sample reads), `decoder.ts` (WebCodecs, seeking), `chapters.ts`, `audio.ts`, `beats.ts`, `boxes.ts`, `udta.ts`, `spherical.ts`, `insta360.ts`, `dji.ts`, `protobuf.ts`.
 - `packages/media360` (WebGPU): `renderer.ts` (546), `shader.ts` (WGSL; keep in sync with `eac.ts`/`projection.ts`), `finish.ts` (666: blur, masks, sharpen, NR, grading pass), `rig.ts` (dual fisheye), `sourceLens.ts` (regular clips), `eac.ts`, `projection.ts`, `calibrate.ts`, `seamColor.ts`, `lensMatch.ts`, `inputColor.ts`, `scopes.ts`, `flow.ts`, `mosse.ts`, `lut.ts`.
 - `packages/telemetry` (GPMF): `gpmf-node.ts` (main process), `gpmf-klv.ts`, `orientation.ts` (524, stabilizer), `gyro.ts`, `crop.ts`, `airtime.ts` (466, airtime and jump distance), `metrics.ts` (gauge readouts), `cameras.ts` (other cameras' motion).
-- `packages/project` (edit model): `timeline.ts` (807), `overlays.ts` (699), `layers.ts`, `look.ts`, `keyframes.ts`, `curves.ts`, `speed.ts`, `grading.ts` (514), `masks.ts`, `sound.ts`, `compound.ts`, `multicam.ts`, `captions.ts`, `reframe.ts`, `track.ts`, `musicFit.ts` (re-cut a song at bar lines to a length; fitted pieces grouped by `AudioClip.fit`), `autoEdit.ts` (moments from ride data, cuts on the beat), `rideSearch.ts` (search by what happened: plain words to moments), `shotMatch.ts` (shot match: fit and apply, mirrored by `shotMatch` in `finish.ts`), `snap.ts`, `pro.ts` (what needs Pro), `gaugeSpan.ts`, `enhance.ts`, `lensLook.ts`.
+- `packages/project` (edit model): `timeline.ts` (807), `overlays.ts` (699), `layers.ts`, `look.ts`, `keyframes.ts`, `curves.ts`, `speed.ts`, `grading.ts` (514), `masks.ts`, `sound.ts`, `compound.ts`, `multicam.ts`, `captions.ts`, `reframe.ts`, `track.ts`, `musicFit.ts` (re-cut a song at bar lines to a length; fitted pieces grouped by `AudioClip.fit`), `autoEdit.ts` (moments from ride data, cuts on the beat), `rideSearch.ts` (search by what happened: plain words to moments), `textEdit.ts` (words from the captions; cutting by deleting them), `shotMatch.ts` (shot match: fit and apply, mirrored by `shotMatch` in `finish.ts`), `snap.ts`, `pro.ts` (what needs Pro), `gaugeSpan.ts`, `enhance.ts`, `lensLook.ts`.
 - Unit tests sit beside the code as `*.test.ts`.
 
 ## Self-tests
@@ -48,6 +49,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
   - colour, lens, 360: `color`, `lens`, `lenslook`, `equirect`, `seamcheck`, `cameras`
   - files: `chapters`, `card`, `odd`, `long`, `pool` (ratings, folders, relink, preview copies), `highlights` (HiLight tags; makes a tagged copy of `GS010114.360`), `autoedit` (m6: music fit, auto edit of `GS010083.360` to `beats-120.wav`, the dialog, the new project), `search` (m7: jumps on `GS010083.360`, speed and a named place on `GS010144.360`, spoken words, the Media panel, smart bins; pictures `search-light/dark.png`)
   - `match` (m8: shot match on GX010133 graded as another camera and against GS010083; preview and export; the Color panel; voice cleanup of a noisy speech clip it makes from `speech.wav`: clearer, lined up, at any amount; Sound tools; pictures `match-*`, `voice-*`)
+  - `textedit` (m9: the transcript of captioned clips, picking and deleting words with the key, the cut across a clip join, undo, the empty state; pictures not needed)
   - `regular` (360 vs regular detection, Fit, crop; preview vs export), `layers` (V2–V6, PiP, split screen; 2×4K playback), `masks`
   - milestones: `beta8` (m2: track headers, solo, compound, multicam, social presets), `motion` (m3: curves, titles, sound tools, queue), `finish` (m4: grading, effects, scopes; 4K grading playback), `ai` (m5: reframe, subtitles, slow motion; downloads models once; needs `fixtures/synthetic/speech.wav` from `scripts/make-speech-fixture.sh`)
   - ride data and export: `gauges`, `airtime`, `spectrum`, `export`, `tenbitexport`, `rider`
@@ -73,6 +75,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 | AI tools | `ai` |
 | auto edit, music fit (`autoEdit*`, `musicFit`, beat finding) | `autoedit snap motion` |
 | search, smart bins, places (`rideSearch`, `rideFacts`, `MediaBin`) | `search pool` |
+| text edit (`TextEdit.tsx`, `textEdit.ts`, captions) | `textedit` (+ `ai` for the listening) |
 | import, card, files | `card drop odd chapters pool` |
 | interface only | `ui tour` |
 | subject tracking (`tracker.ts`, `track.ts`) | `follow rider zoom closetrack` |

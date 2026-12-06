@@ -974,6 +974,17 @@ button.project-thumb:hover:not(:disabled) { background: var(--group) center / co
 .auto-edit-rides { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow-y: auto; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
 .auto-edit-rides .check span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Text edit (milestone 9) */
+.text-edit-dialog { width: min(720px, 92vw); max-height: 88vh; display: flex; flex-direction: column; outline: none; }
+.text-edit-dialog .hint { margin: 0; }
+.text-edit-dialog .field { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.te-body { flex: 1; min-height: 120px; max-height: 52vh; overflow-y: auto; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); line-height: 1.9; }
+.te-line { margin: 0 0 6px; }
+.te-line:last-child { margin-bottom: 0; }
+.te-word { display: inline; padding: 1px 3px; margin: 0 1px; border: none; border-radius: 4px; background: none; color: inherit; font: inherit; line-height: inherit; cursor: pointer; }
+.te-word:hover { background: var(--hover); }
+.te-word.on { background: var(--accent); color: var(--on-accent); }
+
 /* Search by what happened (Media) */
 .bin-search { margin: 0 10px 6px; padding: 6px; display: flex; flex-direction: column; gap: 4px; background: var(--group); border-radius: 10px; max-height: 45%; min-height: 0; }
 .bin-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }

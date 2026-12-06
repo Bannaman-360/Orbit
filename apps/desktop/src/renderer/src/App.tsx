@@ -8,7 +8,7 @@ import {
   hasRamp, mediaAt, moveSpeedKey, rippleItems, DEFAULT_LENS_LOOK, fisheyeForLook, lookAt, removeSpeedKey, setClipSpeed, setSpeedEase, setSpeedKey, speedAt, speedKeyNear,
   COMFORT_FOV, fitSubjectFrac, fitTrackMaxFov, fracForFov, moveKeyframe, trackWeight, DEFAULT_TRACK_MAX_FOV, MAX_ZOOM_FOV, setTrackRange, trackExtent, trackHeld, trackRange,
   type ClipTrack, type Easing, type GaugeDesign, type GaugeKind, type Grade, type Look, type Overlay, type Timeline, type TimelineClip, type Transition,
-  TIMELINE_VERSION, toSrt, withCaptions, findClip, MAX_MASKS, frameToLayer, insidePolygon, layerToFrame, maskOutline, maskPoseAt, newMask, setMaskPose, type Mask, addTrack, applyLayout, cellTransform, LAYOUT_TEMPLATES, cleanXf, hitsLayer, stackAt, xfOf, layerLocated, moveConnected, newId, placeConnected, playLength, removeConnected, splitConnected, deleteSideConnected, trackFree, trackName, trimEmptyTracks, updateTrack, type Located, type ConnectedClip, type AudioClip, addMulticam, groupOf, switchAngle, flattenTimeline, storeSequence, sequenceTimeline, findSequence, sequenceIdOf, isCompound, makeCompound, breakApart, sourceDuration,
+  TIMELINE_VERSION, toSrt, withCaptions, cutTranscript, findClip, MAX_MASKS, frameToLayer, insidePolygon, layerToFrame, maskOutline, maskPoseAt, newMask, setMaskPose, type Mask, addTrack, applyLayout, cellTransform, LAYOUT_TEMPLATES, cleanXf, hitsLayer, stackAt, xfOf, layerLocated, moveConnected, newId, placeConnected, playLength, removeConnected, splitConnected, deleteSideConnected, trackFree, trackName, trimEmptyTracks, updateTrack, type Located, type ConnectedClip, type AudioClip, addMulticam, groupOf, switchAngle, flattenTimeline, storeSequence, sequenceTimeline, findSequence, sequenceIdOf, isCompound, makeCompound, breakApart, sourceDuration,
 } from '@ace/project';
 import { ATTR_GROUPS, copyAttributes, pasteAttributesOnto, type AttrGroup, type CopiedAttributes } from '@ace/project';
 import { clipTrack, clipWithoutSmartReframe, isProGauge, isProTitle, isSmartKey, isSmartReframed, reframeBefore, smartKeyCount, unwrapView, wrapView, withLensOf, withoutSmartReframe } from '@ace/project';
@@ -32,6 +32,7 @@ import { forgetPictureMotion, stabiliseFromPicture } from './flowStab';
 import { reframeNote as noteOf, smartReframe } from './smartReframe';
 import { ModelsDialog, SubtitlesDialog } from './AiDialogs';
 import { AutoEditDialog } from './AutoEdit';
+import { TextEditDialog } from './TextEdit';
 import type { AutoEditResult } from './autoEditRun';
 import { PasteAttributesDialog, type PasteTarget } from './PasteAttributes';
 import { AiProgressPanel } from './AiProgress';
@@ -1294,6 +1295,7 @@ export function App() {
   // --- Multicam ----------------------------------------------------------------------------------
   const [multicamOpen, setMulticamOpen] = useState(false);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
+  const [textEditOpen, setTextEditOpen] = useState(false);
   const [autoEditOpen, setAutoEditOpen] = useState(false);
   const [modelsOpen, setModelsOpen] = useState(false);
   // --- Copy and paste attributes (kept while the app is open, across projects) --------------------
@@ -2181,6 +2183,7 @@ export function App() {
     delMarker: () => { const m = markerNear(tlRef.current, player.time, 500_000); if (m) commit(removeMarker(tlRef.current, m.id)); },
     multicam: () => setMulticamOpen(true),
     subtitles: () => setSubtitlesOpen(true),
+    textEdit: () => setTextEditOpen(true),
     autoEdit: () => setAutoEditOpen(true),
     saveSrt: () => void saveSrt(),
     aiModels: () => setModelsOpen(true),
@@ -2208,6 +2211,12 @@ export function App() {
   keys.current = (e: KeyboardEvent) => {
     const el = e.target as HTMLElement;
     const typing = isTextEntry(el);
+    // With the transcript open, keys belong to the words (Delete cuts them). ⌘ shortcuts still
+    // work, so undo does.
+    if (textEditOpen) {
+      if (e.key === 'Escape') { setTextEditOpen(false); return; }
+      if (!e.metaKey && !e.ctrlKey) return;
+    }
     // Space is always play/pause unless you are typing. Handled before anything else so a
     // focused button, checkbox or slider never receives it.
     const sheet = projectsOpen || naming;
@@ -2595,6 +2604,7 @@ export function App() {
         'sep' as const,
         { label: 'Auto subtitles…', ...proHint(true), onClick: () => setSubtitlesOpen(true) },
         { label: 'Auto edit from your rides…', ...proHint(true), onClick: () => setAutoEditOpen(true) },
+        { label: 'Text edit: cut by deleting words…', ...proHint(true), onClick: () => setTextEditOpen(true) },
         { label: 'Save subtitles as .srt…', disabled: !tl.overlays.some((o) => o.caption), onClick: () => void saveSrt() },
         'sep' as const,
         { label: 'AI progress…', onClick: () => { setQueueOpen(false); setAiProgressOpen(true); } },
@@ -3184,6 +3194,7 @@ export function App() {
         />
       )}
       {subtitlesOpen && <SubtitlesDialog timeline={tl} onCaptions={(caps) => commit(withCaptions(tlRef.current, caps), 'captions')} onSaveSrt={() => void saveSrt()} onClose={() => setSubtitlesOpen(false)} />}
+      {textEditOpen && <TextEditDialog timeline={tl} onSeek={seek} onCut={(a, b) => commit(cutTranscript(tlRef.current, a, b))} onCaptions={(caps) => commit(withCaptions(tlRef.current, caps), 'captions')} onClose={() => setTextEditOpen(false)} />}
       {modelsOpen && <ModelsDialog onClose={() => setModelsOpen(false)} />}
       {multicamOpen && <MulticamDialog files={bin.filter((b) => b.media).map((b) => b.path)} busy={multicamBusy} onMake={(ps, m) => void makeMulticam(ps, m)} onClose={() => setMulticamOpen(false)} />}
       {exportOpen && <ExportDialog timeline={flattenTimeline(rootTimeline())} onClose={() => setExportOpen(false)} onShowQueue={() => setQueueOpen(true)} />}

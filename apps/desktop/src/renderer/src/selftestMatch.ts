@@ -4,7 +4,7 @@
 // amount; the Sound tools section).
 
 import { AudioBufferSource, BufferTarget, CanvasSource, canEncodeAudio, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny';
-import { addClip, emptyTimeline, fftInPlace, lookDistance, newClip, proUses, type Pixels, type Timeline, type TimelineClip } from '@ace/project';
+import { addClip, emptyTimeline, fftInPlace, WIND_CLEAN, lookDistance, newClip, proUses, type Pixels, type Timeline, type TimelineClip } from '@ace/project';
 import { ace } from './api';
 import { mixTimeline } from './audioEngine';
 import { framesAt } from './calib';
@@ -301,11 +301,13 @@ export async function matchCheck(api: EditorApi) {
       const windMs = performance.now() - tw;
       const rawBuf = (await mixTimeline(clip(0), len))!;
       const wL = windy.getChannelData(0), wR = windy.getChannelData(1), rL = rawBuf.getChannelData(0);
-      // (Below the voice and the engine it's all wind; above, it should do what voice cleanup does.)
+      // (Below the voice and the engine it's all wind; above, it should do what voice cleanup does
+      // at 80%: wind cleanup's 100% is 80% of the full effect, WIND_CLEAN.top.)
       const drop = (x: Float32Array, f: number, t: number) => bandDb(rL, f, t) - bandDb(x, f, t);
-      const rumble = drop(wL, 30, 80), like = [[80, 200], [200, 600], [600, 1200]].map(([f, t]) => +(drop(wL, f!, t!) - drop(full, f!, t!)).toFixed(1));
+      const voice80 = await mix(WIND_CLEAN.top);
+      const rumble = drop(wL, 30, 80), like = [[80, 200], [200, 600], [600, 1200]].map(([f, t]) => +(drop(wL, f!, t!) - drop(voice80, f!, t!)).toFixed(1));
       const highKeep = drop(wL, 4000, 9000);
-      ok('wind cleanup takes the wind out', rumble > 15 && like.every((d) => Math.abs(d) < 2), { rumble: +rumble.toFixed(1), againstVoiceCleanup: like, ms: Math.round(windMs) });
+      ok('wind cleanup takes the wind out', rumble > 10 && like.every((d) => Math.abs(d) < 2), { rumble: +rumble.toFixed(1), againstVoiceCleanup: like, ms: Math.round(windMs) });
       ok('and keeps the rest of the ride', Math.abs(highKeep) < 1, +highKeep.toFixed(2));
       ok('and keeps the stereo', wL.some((v, i) => Math.abs(v - wR[i]!) > 1e-3));
       const wp = pauseDb(wL, ref), rp = pauseDb(rL, ref), vp = pauseDb(full, ref);

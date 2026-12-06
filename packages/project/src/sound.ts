@@ -282,13 +282,14 @@ export class WindReducer {
 /**
  * Where wind cleanup works: the AI voice cleanup's suppression is used in full below `fullHz`,
  * fading to none at `noneHz`. Wind's roar sits low; tyres, chain, gravel and air above it stay.
+ * The slider's 100% is `top` of the full effect: past that, what's left sounds hollow and garbled.
  */
-export const WIND_CLEAN = { fullHz: 1200, noneHz: 3500, floor: 0.01 };
+export const WIND_CLEAN = { fullHz: 1200, noneHz: 3500, floor: 0.01, top: 0.8 };
 
 /** Which AI cleanup a sound asks for: voice cleanup wins (it takes the wind out as well). */
 export function aiClean(s: SoundFx | undefined): { amount: number; wind: boolean } | null {
   if ((s?.clean ?? 0) > 0) return { amount: s!.clean!, wind: false };
-  if ((s?.windClean ?? 0) > 0) return { amount: s!.windClean!, wind: true };
+  if ((s?.windClean ?? 0) > 0) return { amount: s!.windClean! * WIND_CLEAN.top, wind: true };
   return null;
 }
 

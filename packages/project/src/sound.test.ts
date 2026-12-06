@@ -138,7 +138,7 @@ describe('wind cleanup from the voice cleanup', () => {
 
   it('voice cleanup wins over wind cleanup', () => {
     expect(aiClean({ ...cleanSound({ clean: 0.5, windClean: 1 })! })).toEqual({ amount: 0.5, wind: false });
-    expect(aiClean(cleanSound({ windClean: 1 }))).toEqual({ amount: 1, wind: true });
+    expect(aiClean(cleanSound({ windClean: 1 }))).toEqual({ amount: 0.8, wind: true });
     expect(aiClean(cleanSound({}))).toBeNull();
   });
 

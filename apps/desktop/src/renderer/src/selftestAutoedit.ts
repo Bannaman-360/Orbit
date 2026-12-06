@@ -2,7 +2,7 @@
 // The builder on its own (length, beats, jumps, music end), then the same through the dialog, as a
 // rider would: it opens as a new project.
 
-import { addClip, applyMusicFit, clipStarts, emptyTimeline, fitEndUs, fitMusic, fittedBeats, localAt, newAudioClip, newClip, timelineDuration } from '@ace/project';
+import { addClip, applyMusicFit, clipStarts, emptyTimeline, fitEndUs, fitMusic, fittedBeats, localAt, lookAt, newAudioClip, newClip, timelineDuration } from '@ace/project';
 import { ace } from './api';
 import { buildAutoEdit } from './autoEditRun';
 import { getMedia, loadMusic } from './media';
@@ -42,7 +42,7 @@ export async function autoEditCheck(api: EditorApi) {
   ok('the lap has jumps to find', jumps.length >= 3, jumps.length);
   const t0 = performance.now();
   const r = await buildAutoEdit(
-    { paths: [lap, other], musicPath: song, length: 20 * S, framing: '9:16', pace: 'normal', use: { jumps: true, hilights: true, speed: true, g: true, loud: false }, slowJumps: true, follow: true },
+    { paths: [lap, other], musicPath: song, length: 20 * S, framing: '9:16', pace: 'normal', use: { jumps: true, hilights: true, speed: true, g: true, loud: false }, slowJumps: true, follow: true, viewFov: 120 },
     (p) => newClip(p, p === lap ? m1.durationUs : m2.durationUs, true), () => {}, new AbortController().signal,
   );
   const ms = Math.round(performance.now() - t0);
@@ -63,6 +63,9 @@ export async function autoEditCheck(api: EditorApi) {
   ok('each landing falls on a beat', landings.every((x) => x < 10), landings);
   ok('jumps are slowed down', jumpCuts.every((c) => c.speedKeys?.some((k) => k.speed < 1)));
   ok('360 clips follow the riding', tl.clips.some((c) => c.smartReframed), tl.clips.map((c) => c.smartReframed ?? false));
+  // The view width is the clip's own, the same on every clip; smart reframe's keyframes only turn the view.
+  const fovs = tl.clips.map((c) => [c.look.fov, ...[100e3, 400e3, 900e3].map((f) => lookAt(c.keyframes, c.look, c.inUs + f * (c.outUs - c.inUs) / 1e6).fov)]);
+  ok('every clip has the chosen view width, never keyframed', fovs.every((f) => f.every((x) => x === 120)), fovs);
   ok('cuts keep ride order', r.cuts.every((c, i) => i === 0 || r.cuts[i - 1]!.key !== c.key || r.cuts[i - 1]!.outUs <= c.inUs));
 
   // --- Through the dialog ---------------------------------------------------------------------

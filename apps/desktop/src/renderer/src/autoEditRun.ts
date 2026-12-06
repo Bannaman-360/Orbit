@@ -23,6 +23,8 @@ export interface AutoEditChoice {
   slowJumps: boolean;
   /** Turn each clip to follow the riding (smart reframe). */
   follow: boolean;
+  /** How wide 360 clips are seen (field of view, degrees); missing = as new clips start. */
+  viewFov?: number;
 }
 
 export interface AutoEditResult {
@@ -146,6 +148,8 @@ export async function buildAutoEdit(
     let clip: TimelineClip = {
       ...base, inUs: c.inUs, outUs: c.outUs, ...(c.speedKeys ? { speedKeys: c.speedKeys } : {}),
       fit: 'fill', volume: ch.musicPath ? UNDER_MUSIC : base.volume,
+      // One width for every 360 clip, on the clip itself (never per keyframe), so changing it later is one move.
+      ...(m.is360 && ch.viewFov ? { look: { ...base.look, fov: ch.viewFov } } : {}),
     };
     if (ch.follow) {
       onProgress(0.45 + (0.5 * i) / cuts.length, 'Following the riding');

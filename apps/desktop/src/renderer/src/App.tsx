@@ -11,7 +11,7 @@ import {
   TIMELINE_VERSION, toSrt, withCaptions, findClip, MAX_MASKS, frameToLayer, insidePolygon, layerToFrame, maskOutline, maskPoseAt, newMask, setMaskPose, type Mask, addTrack, applyLayout, cellTransform, LAYOUT_TEMPLATES, cleanXf, hitsLayer, stackAt, xfOf, layerLocated, moveConnected, newId, placeConnected, playLength, removeConnected, splitConnected, deleteSideConnected, trackFree, trackName, trimEmptyTracks, updateTrack, type Located, type ConnectedClip, type AudioClip, addMulticam, groupOf, switchAngle, flattenTimeline, storeSequence, sequenceTimeline, findSequence, sequenceIdOf, isCompound, makeCompound, breakApart, sourceDuration,
 } from '@ace/project';
 import { ATTR_GROUPS, copyAttributes, pasteAttributesOnto, type AttrGroup, type CopiedAttributes } from '@ace/project';
-import { clipTrack, clipWithoutSmartReframe, isProGauge, isProTitle, isSmartKey, isSmartReframed, reframeBefore, smartKeyCount, unwrapView, wrapView, withoutSmartReframe } from '@ace/project';
+import { clipTrack, clipWithoutSmartReframe, isProGauge, isProTitle, isSmartKey, isSmartReframed, reframeBefore, smartKeyCount, unwrapView, wrapView, withLensOf, withoutSmartReframe } from '@ace/project';
 import { askPro, hasPro, needPro, ProWindow, useLicence, watermarkFor } from './Pro';
 import { ace, baseName, type FoundMedia, type ProjectMeta, type UpdateState } from './api';
 import { NameSheet, ProjectsPage, SaveFirstSheet } from './Projects';
@@ -2731,6 +2731,18 @@ export function App() {
     },
     onPreviewAt: (T) => { seek(T); if (!player.playing) player.play(); },
     onSeekMedia: (m) => { if (!clip) return; const spot = clipSpot(tlRef.current, clip.id); if (spot) seek(spot.startUs + localAt(clip, m)); },
+    onLensToAll: () => {
+      if (!clip || !look) return;
+      const t = tlRef.current, m0 = mediaNow(clip.mediaPath);
+      if (!m0) return;
+      // The lens as shown here, onto every clip of the same kind (360, or regular with a known lens).
+      const same = (m: ReturnType<typeof mediaNow>) => !!m && (m0.is360 ? m.is360 : !m.is360 && !!m.lens);
+      const from = { look, lensLook: clip.lensLook, lensMode: clip.lensMode };
+      let n = 0;
+      const clips = t.clips.map((c) => { const m = mediaNow(c.mediaPath); if (!same(m)) return c; n++; return withLensOf(c, from, m!.lens?.hfov); });
+      commit({ ...t, clips });
+      setNotice(`The lens is now ${Math.round(look.fov)}° on ${n} clip${n === 1 ? '' : 's'}.`);
+    },
     onGradeToAll: () => {
           if (!look) return;
           const t = tlRef.current;

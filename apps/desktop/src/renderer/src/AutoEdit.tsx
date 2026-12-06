@@ -10,6 +10,8 @@ import { fmtTime, Seg } from './ui';
 
 const LENGTHS: ['30' | '60' | '180' | 'song', string][] = [['30', '30 s'], ['60', '1 min'], ['180', '3 min'], ['song', 'The song']];
 const SHAPES: [string, string][] = [['16:9', '16:9'], ['9:16', '9:16'], ['1:1', '1:1'], ['4:5', '4:5']];
+/** How wide 360 clips are seen (field of view). */
+const VIEWS: ['100' | '120' | '150', string][] = [['100', 'Normal'], ['120', 'Wide'], ['150', 'Very wide']];
 const PACES: [Pace, string][] = [['calm', 'Calm'], ['normal', 'Normal'], ['fast', 'Fast']];
 const LOOK_FOR: [keyof AutoEditChoice['use'], string, string][] = [
   ['jumps', 'Jumps', 'From the camera’s motion sensor: every takeoff and landing'],
@@ -38,12 +40,14 @@ export function AutoEditDialog(p: {
   const [use, setUse] = useState<AutoEditChoice['use']>({ jumps: true, hilights: true, speed: true, g: true, loud: false });
   const [slowJumps, setSlowJumps] = useState(true);
   const [follow, setFollow] = useState(true);
+  const [view, setView] = useState<'100' | '120' | '150'>('120');
   const [job, setJob] = useState<{ f: number; what: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
 
   const chooseMusic = async () => { const [m] = await ace.openAudioDialog(); if (m) setMusic(m); };
   const rides = ready.filter((x) => picked.has(x));
+  const any360 = rides.some((x) => mediaNow(x)?.is360);
   const start = async () => {
     const a = new AbortController();
     abort.current = a;
@@ -51,7 +55,7 @@ export function AutoEditDialog(p: {
     setJob({ f: 0, what: 'Starting' });
     try {
       const r = await buildAutoEdit(
-        { paths: rides, musicPath: music, length: length === 'song' ? (music ? 'song' : 60e6) : Number(length) * 1e6, framing, pace, use, slowJumps, follow },
+        { paths: rides, musicPath: music, length: length === 'song' ? (music ? 'song' : 60e6) : Number(length) * 1e6, framing, pace, use, slowJumps, follow, viewFov: Number(view) },
         p.clipFor, (f, what) => setJob({ f, what }), a.signal,
       );
       await p.onMade(r);
@@ -95,6 +99,11 @@ export function AutoEditDialog(p: {
         </div>
         <div className="field">Length <Seg value={length} options={LENGTHS} onChange={setLength} disabled={!!job} /></div>
         <div className="field">Shape <Seg value={framing} options={SHAPES} onChange={setFraming} disabled={!!job} /></div>
+        {any360 && (
+          <div className="field">View <Seg value={view} options={VIEWS} onChange={setView} disabled={!!job} />
+            <p className="hint">How much of the 360 picture each clip shows. It’s the same on every clip: change it later in Lens, then Use this lens on all clips.</p>
+          </div>
+        )}
         <div className="field">Cuts <Seg value={pace} options={PACES} onChange={setPace} disabled={!!job} /></div>
         <div className="field">Look for
           {LOOK_FOR.map(([k, label, what]) => (

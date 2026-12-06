@@ -108,6 +108,8 @@ export interface InspectorProps {
   lensBusy: boolean;
   onLensesToAll: () => void;
   onGradeToAll: () => void;
+  /** This clip's lens (as shown now) on every clip of the same kind. */
+  onLensToAll: () => void;
   onLoadLut: () => void;
   onClearLut: () => void;
   onAudio: (patch: Partial<AudioClip>, key: string) => void;
@@ -580,6 +582,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
             ))}
             {viewLock && <Lock reason={viewLock} />}
           </div>
+          <div className="row-buttons"><button disabled={!!zoomLock} onClick={p.onLensToAll} title="Gives every regular clip this field of view and fisheye, for their whole length">Use this lens on all clips</button></div>
         </Section>
     ) : is360 && (
         <Section title="Lens" badge={`${look.fov.toFixed(0)}°`}>
@@ -597,6 +600,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
             ))}
             {viewLock && <Lock reason={viewLock} />}
           </div>
+          <div className="row-buttons"><button disabled={!!zoomLock} onClick={p.onLensToAll} title="Gives every 360 clip this field of view and fisheye, for their whole length">Use this lens on all clips</button></div>
         </Section>
     ),
     'Lens details': knownLens && (

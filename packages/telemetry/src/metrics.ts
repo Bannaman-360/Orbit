@@ -150,7 +150,12 @@ export class TelemetrySeries {
       this.latV = Float64Array.from(fixes, (s) => s.lat);
       this.lonV = Float64Array.from(fixes, (s) => s.lon);
       const lat0 = (fixes.reduce((a, s) => a + s.lat, 0) / n) * (Math.PI / 180);
-      const px = fixes.map((s) => s.lon * Math.cos(lat0));
+      // Keep successive fixes on the same local map across the date line.
+      for (let i = 1; i < n; i++) {
+        const delta = fixes[i]!.lon - fixes[i - 1]!.lon;
+        this.lonV[i] = this.lonV[i - 1]! + (delta > 180 ? delta - 360 : delta < -180 ? delta + 360 : delta);
+      }
+      const px = Array.from(this.lonV, lon => lon * Math.cos(lat0));
       const py = fixes.map((s) => -s.lat);
       const x0 = Math.min(...px), x1 = Math.max(...px), y0 = Math.min(...py), y1 = Math.max(...py);
       const span = Math.max(x1 - x0, y1 - y0) || 1e-9;
@@ -217,7 +222,7 @@ export class TelemetrySeries {
   }
   /** Where the camera was (degrees), or null without GPS. */
   latLonAt(t: number): { lat: number; lon: number } | null {
-    return this.hasGps ? { lat: interp(this.gT, this.latV, t), lon: interp(this.gT, this.lonV, t) } : null;
+    return this.hasGps ? { lat: interp(this.gT, this.latV, t), lon: ((interp(this.gT, this.lonV, t) + 180) % 360 + 360) % 360 - 180 } : null;
   }
   /** Position on the fitted map (0–1). */
   positionAt(t: number): { x: number; y: number } | null {

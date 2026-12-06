@@ -1,14 +1,15 @@
 # Website
 
 The app's marketing site: one long page in the shape of a design studio's, not a software
-landing page. It starts as black-and-white ink and bone, then section 01 — **Add colour** —
-is where the page itself wakes up: a real GoPro frame, split flat against graded, with the
-colour wheels beside it. Every splash of colour after that is a frame from action-camera
-footage. Plain HTML, CSS and a little JavaScript; no packages.
+landing page. It opens as black-and-white ink and bone, with a colour editor window on the hero — a real
+GoPro frame in the viewer, a four-track timeline and the three colour wheels. Section 01 —
+**Add colour** — is the deep dive: the same kind of frame split flat against graded, with the
+wheels and sliders live beside it. Every splash of colour after that is a frame from
+action-camera footage. Plain HTML, CSS and a little JavaScript; no packages.
 
-The page: a monochrome hero and outline ticker, the interactive grade, a full-bleed colour
-statement, the editor on one timeline, cameras, the data and gauge looks, export frames,
-pricing (free and Pro), questions and a colour download card.
+The page: a monochrome hero with a colour editor window and outline ticker, the interactive
+grade, a full-bleed colour statement, the editor on one timeline, cameras, the data and gauge
+looks, export frames, pricing (free and Pro), questions and a colour download card.
 
 - `site.config.json`: the app's name, tagline, prices, launch month, shop link and repo.
   **To rename the app or change a price, edit this file only.** Every `{{key}}` in
@@ -24,6 +25,9 @@ pricing (free and Pro), questions and a colour download card.
     launch, and keep the frame's own colour as the accent.
   - `app-editor.webp` is a screenshot from the app (the latest
     `selftest-out/editor-clip1-start.png`, resized and saved as WebP).
+  - The hero editor window is a clean HTML/CSS mockup, not a bitmap screenshot: the viewer,
+    media rail, colour panel, sliders and timeline are all drawn by the page, so it stays crisp
+    and its colours can follow the site. Swap in a real screenshot of the app if you prefer.
   - `main.js`: download links, the nav, and the colour section — the before/after slider,
     the three wheels, the sliders, the look chips and Reset. The wheels and sliders change
     the graded frame live with CSS filters and a blend layer, so the section demonstrates

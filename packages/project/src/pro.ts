@@ -52,7 +52,7 @@ export const PRO_FEATURES = {
   transitions: 'Transitions',
   titles: 'Motion titles',
   gauges: 'Gauges',
-  sound: 'Sound tools (EQ, compressor, wind reduction, ducking)',
+  sound: 'Sound tools (EQ, compressor, ducking)',
   pictureStab: 'Stabilizing from the picture',
   enhance: 'Smooth slow motion',
   subtitles: 'Auto subtitles',
@@ -76,7 +76,7 @@ export interface ProScanContext {
   pictureStab?: (c: TimelineClip) => boolean;
 }
 
-const soundOn = (s: SoundFx | undefined) => !!s && (s.low !== 0 || s.mid !== 0 || s.high !== 0 || s.lowCut > 0 || s.comp !== 'off' || s.wind > 0 || (s.duck ?? 0) > 0);
+const soundOn = (s: SoundFx | undefined) => !!s && (s.low !== 0 || s.mid !== 0 || s.high !== 0 || s.lowCut > 0 || s.comp !== 'off' || (s.duck ?? 0) > 0);
 
 function lookUses(l: Look, off: Set<string>, add: (f: ProFeature, detail?: string) => void) {
   if (!wheelsNeutral(wheelsWithOff(l.wheels, off))) add('wheels');

@@ -24,7 +24,7 @@ export const ATTR_GROUPS: { id: AttrGroup; label: string; detail: string }[] = [
   { id: 'placement', label: 'Position, size and crop', detail: 'Where the clip sits in the frame, and fill or fit' },
   { id: 'masks', label: 'Masks', detail: 'Blurred, pixelated, hidden or colored areas' },
   { id: 'lenses', label: 'Lens matching', detail: '360 clips: corrections to make the two lenses match' },
-  { id: 'sound', label: 'Volume and sound', detail: 'Volume, EQ, compressor and wind reduction' },
+  { id: 'sound', label: 'Volume and sound', detail: 'Volume, EQ, compressor and low cut' },
 ];
 
 /** The copied clip, and the moment it was copied at (where still values are read). */

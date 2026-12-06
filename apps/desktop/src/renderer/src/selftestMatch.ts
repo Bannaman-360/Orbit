@@ -252,7 +252,7 @@ export async function matchCheck(api: EditorApi) {
       const len = Math.min(media.durationUs, Math.round(clean.duration * S));
       const clip = (amount: number): Timeline => {
         const c = newClip(path, media.durationUs, false);
-        return addClip(emptyTimeline(), { ...c, outUs: len, sound: amount ? { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off', wind: 0, clean: amount } : undefined });
+        return addClip(emptyTimeline(), { ...c, outUs: len, sound: amount ? { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off', clean: amount } : undefined });
       };
       const mix = async (amount: number) => (await mixTimeline(clip(amount), len))!.getChannelData(0);
       const [raw, full, half] = [await mix(0), await mix(1), await mix(0.5)];
@@ -294,7 +294,7 @@ export async function matchCheck(api: EditorApi) {
       // Wind cleanup: the same cleaned sound, used only on the low band where wind lives.
       const windTl = (amount: number): Timeline => {
         const c = newClip(path, media.durationUs, false);
-        return addClip(emptyTimeline(), { ...c, outUs: len, sound: { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off', wind: 0, windClean: amount } });
+        return addClip(emptyTimeline(), { ...c, outUs: len, sound: { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off', windClean: amount } });
       };
       const tw = performance.now();
       const windy = (await mixTimeline(windTl(1), len))!;
@@ -321,7 +321,7 @@ export async function matchCheck(api: EditorApi) {
       await sleep(400);
       [...document.querySelectorAll<HTMLButtonElement>('.chips button')].find((b) => b.textContent === 'Windy ride')?.click();
       await sleep(300);
-      ok('the Windy ride preset uses wind cleanup', (api.getTimeline().clips[0]?.sound?.windClean ?? 0) > 0 && !api.getTimeline().clips[0]?.sound?.wind, api.getTimeline().clips[0]?.sound);
+      ok('the Windy ride preset uses wind cleanup', (api.getTimeline().clips[0]?.sound?.windClean ?? 0) > 0, api.getTimeline().clips[0]?.sound);
     }
   }
   return { ...out, fails };
@@ -346,7 +346,7 @@ export async function voiceGain(clean: AudioBuffer, path: string, media: Media, 
   const len = Math.min(media.durationUs, Math.round(clean.duration * S));
   const clip = (a: number): Timeline => {
     const c = newClip(path, media.durationUs, false);
-    return addClip(emptyTimeline(), { ...c, outUs: len, sound: a ? { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off', wind: 0, clean: a } : undefined });
+    return addClip(emptyTimeline(), { ...c, outUs: len, sound: a ? { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off', clean: a } : undefined });
   };
   const raw = (await mixTimeline(clip(0), len))!.getChannelData(0), done = (await mixTimeline(clip(amount), len))!.getChannelData(0);
   const at = Math.round(0.5 * VOICE_RATE);

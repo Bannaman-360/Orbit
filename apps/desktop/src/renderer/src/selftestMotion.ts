@@ -1,5 +1,5 @@
 // Milestone 3 (motion and sound): keyframe curves, motion titles and text on a path, sound tools
-// (wind reduction, EQ, compressor, ducking, true-peak loudness), and the export queue with
+// (EQ, compressor, ducking, true-peak loudness), and the export queue with
 // presets and batch export. Preview and export are compared where they draw the same thing.
 
 import { addClip, CURVES, emptyTimeline, lookAt, newAudioClip, newClip, newTextOverlay, newTitleOverlay, NEUTRAL_GRADE, TITLE_TEMPLATES, type Overlay, type Timeline, type TimelineClip } from '@ace/project';
@@ -215,18 +215,14 @@ export async function motionCheck(api: EditorApi) {
     ok('the sound tools load', await loadSoundWorklet(ctx));
     const len = 6 * S;
     const plain = await mixTimeline(tlWith(base()), len);
-    const windy = await mixTimeline(tlWith({ ...base(), sound: { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off', wind: 1 } }), len);
-    const cut = await mixTimeline(tlWith({ ...base(), sound: { low: 0, mid: 0, high: 0, lowCut: 200, comp: 'off', wind: 0 } }), len);
-    if (!plain || !windy || !cut) { ok('the clip has sound to test with', false); return; }
+    const cut = await mixTimeline(tlWith({ ...base(), sound: { low: 0, mid: 0, high: 0, lowCut: 200, comp: 'off' } }), len);
+    if (!plain || !cut) { ok('the clip has sound to test with', false); return; }
     const lowDrop = (b: AudioBuffer) => 10 * Math.log10(bandEnergy(plain, 30, 120) / Math.max(1e-12, bandEnergy(b, 30, 120)));
     ok('a low cut takes out rumble', lowDrop(cut) > 10, `${lowDrop(cut).toFixed(1)} dB`);
-    ok('wind reduction turns the low band down', lowDrop(windy) > 0.5, `${lowDrop(windy).toFixed(1)} dB`);
-    const voiceKeep = 10 * Math.log10(bandEnergy(plain, 1000, 3000) / Math.max(1e-12, bandEnergy(windy, 1000, 3000)));
-    ok('and keeps the middle of the sound', Math.abs(voiceKeep) < 2, `${voiceKeep.toFixed(1)} dB`);
     await getMusic(musicPath);
     // A compressor brings the beats' peaks closer to the rest (on the music alone: the clip is silent).
     const silent = { ...base(), volume: 0 };
-    const beat = (comp: 'off' | 'limit') => ({ ...newAudioClip(musicPath, 6 * S, 0), volume: 0.8, fadeOutUs: 0, sound: { low: 0, mid: 0, high: 0, lowCut: 0, comp, wind: 0 } });
+    const beat = (comp: 'off' | 'limit') => ({ ...newAudioClip(musicPath, 6 * S, 0), volume: 0.8, fadeOutUs: 0, sound: { low: 0, mid: 0, high: 0, lowCut: 0, comp } });
     const crest = (b: AudioBuffer) => { const c = b.getChannelData(0); let pk = 0; for (let i = 0; i < c.length; i++) pk = Math.max(pk, Math.abs(c[i]!)); return 20 * Math.log10(pk / Math.max(1e-9, rms(c))); };
     const raw = await mixTimeline(tlWith(silent, { audio: [beat('off')] }), len), squeezed = await mixTimeline(tlWith(silent, { audio: [beat('limit')] }), len);
     ok('the compressor evens out the sound', !!raw && !!squeezed && crest(squeezed) < crest(raw) - 1, raw && squeezed ? { before: +crest(raw).toFixed(1), after: +crest(squeezed).toFixed(1) } : 'silent');
@@ -234,9 +230,9 @@ export async function motionCheck(api: EditorApi) {
     // (The "talking" is a clip's detached sound with bursts, the beats; the music a steady tone.)
     const tonePath = musicPath.replace('beats-120.wav', 'test-tone.wav');
     await getMusic(tonePath);
-    const music = (duck: number) => ({ ...newAudioClip(tonePath, 6 * S, 0), volume: 0.5, fadeOutUs: 0, ...(duck ? { sound: { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off' as const, wind: 0, duck } } : {}) });
+    const music = (duck: number) => ({ ...newAudioClip(tonePath, 6 * S, 0), volume: 0.5, fadeOutUs: 0, ...(duck ? { sound: { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off' as const, duck } } : {}) });
     const clip = { ...base(), audioDetached: true };
-    const words = { ...newAudioClip(musicPath, 6 * S, 0), volume: 0.6, fadeOutUs: 0, linkedClipId: clip.id, sound: { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off' as const, wind: 0, voice: true } };
+    const words = { ...newAudioClip(musicPath, 6 * S, 0), volume: 0.6, fadeOutUs: 0, linkedClipId: clip.id, sound: { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off' as const, voice: true } };
     const voiceOnly = await mixTimeline(tlWith(clip, { audio: [words] }), len);
     const both = await mixTimeline(tlWith(clip, { audio: [words, music(18)] }), len);
     const undDucked = await mixTimeline(tlWith(clip, { audio: [words, music(0)] }), len);
@@ -246,7 +242,7 @@ export async function motionCheck(api: EditorApi) {
     // (On average over beats with a steady bass under them; how deep it goes under speech is in sound.test.ts.)
     ok('music ducks under talking', ducked > 3, `${ducked.toFixed(1)} dB`);
     // Live playback with the tools on starts and stops cleanly.
-    api.setTimeline(tlWith({ ...base(), sound: { low: 2, mid: 0, high: 0, lowCut: 80, comp: 'gentle', wind: 0.6 } }));
+    api.setTimeline(tlWith({ ...base(), sound: { low: 2, mid: 0, high: 0, lowCut: 80, comp: 'gentle' } }));
     api.player.seek(0.5 * S);
     await redraw();
     api.player.play();

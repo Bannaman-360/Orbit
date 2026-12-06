@@ -10,7 +10,7 @@ import { prepareVoice, voicedSound } from './voiceClean';
 
 type Ctx = BaseAudioContext;
 
-/** Contexts with the sound tools' worklet loaded (wind reduction and ducking need it). */
+/** Contexts with the sound tools' worklet loaded (ducking needs it). */
 const workletReady = new WeakMap<BaseAudioContext, Promise<boolean>>();
 export function loadSoundWorklet(ctx: BaseAudioContext): Promise<boolean> {
   let p = workletReady.get(ctx);
@@ -26,18 +26,13 @@ const hasWorklet = new WeakSet<BaseAudioContext>();
 type Made = AudioWorkletNode[];
 
 /**
- * A sound's tools as a chain of nodes ending in `dest`: wind reduction, low cut, 3-band EQ,
+ * A sound's tools as a chain of nodes ending in `dest`: low cut, 3-band EQ,
  * compressor. Returns the node to connect the sound to (`dest` itself when there's nothing to do).
  * With `tap`, the processed sound also goes there (talking that music ducks under).
  */
 function soundChain(ctx: Ctx, fx: SoundFx | undefined, dest: AudioNode, made: Made, tap?: AudioNode): AudioNode {
   if (isNeutralSound(fx)) { if (tap) { const g = ctx.createGain(); g.connect(dest); g.connect(tap); return g; } return dest; }
   const nodes: AudioNode[] = [];
-  if (fx!.wind > 0 && hasWorklet.has(ctx)) {
-    const w = new AudioWorkletNode(ctx, 'ace-wind', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], processorOptions: { strength: fx!.wind } });
-    made.push(w);
-    nodes.push(w);
-  }
   if (fx!.lowCut > 0) {
     const f = ctx.createBiquadFilter();
     f.type = 'highpass'; f.frequency.value = fx!.lowCut; f.Q.value = 0.707;

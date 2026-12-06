@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aiClean, cleanSound, duckBlock, fftInPlace, isNeutralSound, newDuckState, WIND_FRAME, WindReducer, windFromCleaned } from './sound';
+import { aiClean, cleanSound, duckBlock, fftInPlace, isNeutralSound, newDuckState, windFromCleaned } from './sound';
 
 const SR = 48000;
 function rng(seed: number) { let s = seed; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32 - 0.5; }; }
@@ -11,11 +11,7 @@ function rumble(n: number, seed: number) {
   return out;
 }
 const tone = (n: number, f: number, a: number) => Float32Array.from({ length: n }, (_, i) => a * Math.sin((2 * Math.PI * f * i) / SR));
-const run = (w: WindReducer, chans: Float32Array[]) => {
-  const n = chans[0]!.length, out = chans.map(() => new Float32Array(n));
-  for (let i = 0; i < n; i += 128) w.process(chans.map((c) => c.subarray(i, i + 128)), out.map((c) => c.subarray(i, i + 128)));
-  return out;
-};
+
 /** Energy in a band (Hz) of a stretch of signal. */
 function band(x: Float32Array, from: number, to: number) {
   const N = 8192, re = new Float32Array(N), im = new Float32Array(N);
@@ -31,44 +27,6 @@ describe('FFT', () => {
     const r = rng(1), re = Float32Array.from({ length: 64 }, r), keep = re.slice(), im = new Float32Array(64);
     fftInPlace(re, im); fftInPlace(re, im, true);
     re.forEach((v, i) => expect(v).toBeCloseTo(keep[i]!, 5));
-  });
-});
-
-describe('wind reduction', () => {
-  it('passes sound through untouched (one frame late) when off', () => {
-    const x = tone(SR / 2, 440, 0.5);
-    const [y] = run(new WindReducer(1, SR, 0), [x]);
-    for (let i = 5000; i < 6000; i++) expect(y![i]!).toBeCloseTo(x[i - (WIND_FRAME - 1)]!, 3);
-  });
-  it('turns down wind and keeps the voice', () => {
-    const n = SR * 2;
-    const voice = tone(n, 1200, 0.1);
-    const l = rumble(n, 7), r = rumble(n, 99);
-    const L = l.map((v, i) => v + voice[i]!), R = r.map((v, i) => v + voice[i]!);
-    const [yl] = run(new WindReducer(2, SR, 1), [L, R]);
-    const windBefore = band(L, 20, 300), windAfter = band(yl!, 20, 300);
-    expect(10 * Math.log10(windBefore / windAfter)).toBeGreaterThan(8);
-    const vBefore = band(L, 1100, 1300), vAfter = band(yl!, 1100, 1300);
-    expect(Math.abs(10 * Math.log10(vBefore / vAfter))).toBeLessThan(1.5);
-  });
-  it('leaves a low sound that both microphones hear alike', () => {
-    const n = SR * 2, bass = tone(n, 110, 0.3);
-    const [y] = run(new WindReducer(2, SR, 1), [bass, bass]);
-    expect(Math.abs(10 * Math.log10(band(bass, 90, 130) / band(y!, 90, 130)))).toBeLessThan(3);
-  });
-  it('smooths the suppression mask across neighbouring bins, so no bin flickers on its own', () => {
-    // A bin gated independently of its neighbours is what sounds like a hiss (musical noise):
-    // feed decorrelated rumble and watch the per-bin gain mask throughout, checking it never
-    // jumps sharply from one bin to the next within the band it ever touches.
-    const n = SR * 2;
-    const w = new WindReducer(2, SR, 1) as unknown as { process: WindReducer['process']; gain: Float32Array; top: number };
-    const l = rumble(n, 11), r = rumble(n, 42), out = [new Float32Array(128), new Float32Array(128)];
-    let maxJump = 0;
-    for (let i = 0; i < n; i += 128) {
-      w.process([l.subarray(i, i + 128), r.subarray(i, i + 128)], out);
-      for (let k = 1; k <= w.top; k++) maxJump = Math.max(maxJump, Math.abs(w.gain[k]! - w.gain[k - 1]!));
-    }
-    expect(maxJump).toBeLessThan(0.3);
   });
 });
 
@@ -103,9 +61,10 @@ describe('ducking', () => {
 describe('sound settings', () => {
   it('are cleaned when loaded', () => {
     expect(cleanSound(null)).toBeUndefined();
-    expect(cleanSound({ low: 50, comp: 'loud', wind: 2, lowCut: 5, duck: 40, voice: 'yes' })).toEqual({ low: 12, mid: 0, high: 0, lowCut: 20, comp: 'off', wind: 1, duck: 24 });
+    expect(cleanSound({ low: 50, comp: 'loud', lowCut: 5, duck: 40, voice: 'yes' })).toEqual({ low: 12, mid: 0, high: 0, lowCut: 20, comp: 'off', duck: 24 });
     expect(isNeutralSound(cleanSound({}))).toBe(true);
-    expect(isNeutralSound(cleanSound({ wind: 0.2 }))).toBe(false);
+    // (Projects saved while the plain wind filter existed still load: it's simply gone.)
+    expect(isNeutralSound(cleanSound({ wind: 0.2 }))).toBe(true);
   });
 });
 

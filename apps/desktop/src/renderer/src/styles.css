@@ -329,6 +329,11 @@ input[type='range']:disabled { opacity: 0.45; }
 .slider .num { background: none; border: 1px solid transparent; box-shadow: none; justify-content: flex-end; min-height: 0; padding: 0 4px; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.94em; border-radius: 5px; cursor: text; }
 .slider .num:hover:not(:disabled) { background: var(--hover); color: var(--text); filter: none; }
 .num-edit { width: 74px; padding: 0 5px; text-align: right; }
+.anim-key { flex: none; width: 14px; height: 14px; min-height: 0; padding: 0; margin: 0 1px; border: none; background: none !important; box-shadow: none; cursor: pointer; display: grid; place-items: center; }
+.anim-key::after { content: ''; width: 7px; height: 7px; transform: rotate(45deg); border: 1.5px solid var(--muted); border-radius: 1px; box-sizing: border-box; transition: background var(--anim), border-color var(--anim); opacity: 0.6; }
+.slider:hover .anim-key::after, .anim-key:focus-visible::after, .section-head:hover .anim-key::after { opacity: 1; }
+.anim-key.between::after { border-color: var(--keyframe); opacity: 1; }
+.anim-key.here::after { border-color: var(--keyframe); background: var(--keyframe); opacity: 1; }
 .kf-dot { width: 7px; height: 7px; background: var(--keyframe); transform: rotate(45deg); flex: none; }
 .hint { margin: 0; color: var(--muted); font-size: 0.88em; line-height: 1.4; }
 .check { display: flex; gap: 9px; align-items: center; }

@@ -1,13 +1,13 @@
 # Website
 
 The app's marketing site: one long page in the shape of a design studio's, not a software
-landing page. It opens as black-and-white ink and bone, with a colour editor window on the hero — a real
-GoPro frame in the viewer, a four-track timeline and the three colour wheels. Section 01 —
-**Add colour** — is the deep dive: the same kind of frame split flat against graded, with the
-wheels and sliders live beside it. Every splash of colour after that is a frame from
+landing page. It opens as black-and-white ink and bone, with a real screenshot of the editor on the hero —
+the GoPro clip in the viewer, the media bin, the reframe panel and the timeline. Section 01 —
+**Add colour** — is the deep dive: a real reframed frame split flat against graded, with the
+colour wheels and sliders live beside it. Every splash of colour after that is a frame from
 action-camera footage. Plain HTML, CSS and a little JavaScript; no packages.
 
-The page: a monochrome hero with a colour editor window and outline ticker, the interactive
+The page: a monochrome hero with a real editor screenshot and outline ticker, the interactive
 grade, a full-bleed colour statement, the editor on one timeline, cameras, the data and gauge
 looks, export frames, pricing (free and Pro), questions and a colour download card.
 
@@ -25,9 +25,9 @@ looks, export frames, pricing (free and Pro), questions and a colour download ca
     launch, and keep the frame's own colour as the accent.
   - `app-editor.webp` is a screenshot from the app (the latest
     `selftest-out/editor-clip1-start.png`, resized and saved as WebP).
-  - The hero editor window is a clean HTML/CSS mockup, not a bitmap screenshot: the viewer,
-    media rail, colour panel, sliders and timeline are all drawn by the page, so it stays crisp
-    and its colours can follow the site. Swap in a real screenshot of the app if you prefer.
+  - The hero editor window is a real screenshot of the app: `app-editor-hero.webp` is a 2.2:1
+    crop of `app-editor.webp`, keeping the viewer, the media bin and the reframe panel. It is a
+    bitmap, not a mockup; the crop and the fade at its foot are CSS.
   - `main.js`: download links, the nav, and the colour section — the before/after slider,
     the three wheels, the sliders, the look chips and Reset. The wheels and sliders change
     the graded frame live with CSS filters and a blend layer, so the section demonstrates

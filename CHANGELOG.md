@@ -5,6 +5,7 @@
 **Keyframes**
 - Moving the view between keyframes no longer adds a keyframe by itself. The new view shows at the playhead, and is kept only when you add a keyframe there (K, or Add keyframe). Move the playhead or play and it goes back. On a keyframe, moving the view still updates that keyframe, and other changes (colour, effects) still set a keyframe at the playhead.
 - Keep direction. Turn on "Keep direction until the next keyframe" on a keyframe (Reframe → Keyframes) and the view keeps pointing that way in the world, whatever the camera does, until the next keyframe. The next keyframe can keep its own direction or move freely. Kept stretches show as a line on the clip in the timeline.
+- A ◆ beside every colour, effect and transform setting, as in DaVinci Resolve. On a clip with keyframes, a setting whose ◆ is empty has one value for the whole clip: change it anywhere and it changes everywhere, with no keyframe added. Click the ◆ to animate that setting from the playhead; it then changes from keyframe to keyframe (filled ◆: a keyframe here; click it to take the setting out of this keyframe). Right-click the ◆ to stop animating it and keep the value at the playhead for the whole clip. In projects made before, a setting that already changes between keyframes counts as animated.
 
 ## 0.1.0-beta.29
 

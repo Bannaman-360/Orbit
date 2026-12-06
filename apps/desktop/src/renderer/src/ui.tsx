@@ -41,6 +41,28 @@ export interface SliderProps {
   units?: Units;
   /** A small switch to see the picture without this change (the value is kept). */
   toggle?: { on: boolean; onToggle: () => void };
+  /** The setting's keyframe diamond (as in DaVinci Resolve); replaces the keyframed dot. */
+  anim?: AnimDiamond;
+}
+
+/**
+ * A setting's keyframe diamond. 'off': one value for the whole clip (click to animate it from
+ * here). 'between': animated, no keyframe here (click to add one). 'here': animated with a
+ * keyframe here (click to take this setting out of it). Right-click stops animating it.
+ */
+export interface AnimDiamond { state: 'off' | 'between' | 'here'; onClick: () => void; onStop: () => void }
+
+export function AnimButton({ label, anim }: { label: string; anim: AnimDiamond }) {
+  const title = anim.state === 'off'
+    ? `${label}: the same for the whole clip. Click to animate it with keyframes, starting here.`
+    : anim.state === 'here'
+      ? `${label} has a keyframe here. Click to remove it from this keyframe; right-click to stop animating it.`
+      : `${label} is animated. Click to add a keyframe here; right-click to stop animating it.`;
+  return (
+    <button className={`anim-key ${anim.state}`} title={title} aria-label={title} aria-pressed={anim.state !== 'off'}
+      onClick={(e) => { e.stopPropagation(); anim.onClick(); }}
+      onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); if (anim.state !== 'off') anim.onStop(); }} />
+  );
 }
 
 /** An explanation that appears as soon as the pointer (or keyboard focus) is on something. */
@@ -93,7 +115,7 @@ export function Range({ value, min, max, step, disabled, label, onChange, onDoub
   );
 }
 
-export function Slider({ label, value, min, max, step = 0.01, reset, format, onChange, keyed, disabled: off, locked, hint, units, toggle }: SliderProps) {
+export function Slider({ label, value, min, max, step = 0.01, reset, format, onChange, keyed, disabled: off, locked, hint, units, toggle, anim }: SliderProps) {
   const disabled = off || !!locked;
   return (
     <div className={`slider${disabled ? ' disabled' : ''}${toggle && !toggle.on ? ' is-off' : ''}`} title={locked ? undefined : hint ?? (reset !== undefined ? 'Double-click to reset' : undefined)}>
@@ -108,7 +130,7 @@ export function Slider({ label, value, min, max, step = 0.01, reset, format, onC
             onClick={(e) => { e.stopPropagation(); toggle.onToggle(); }}
           />
         )}
-        {keyed && <i className="kf-dot" title="Keyframed" />}
+        {anim ? <AnimButton label={label} anim={anim} /> : keyed && <i className="kf-dot" title="Keyframed" />}
         <span className="slider-name">{label}</span>
         {locked && <Lock reason={locked} />}
       </span>

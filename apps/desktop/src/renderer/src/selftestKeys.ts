@@ -3,7 +3,7 @@
 // list does), then every slider in every panel is moved in turn: the first keyframe must stay as
 // it was. Runs hidden.
 
-import { addClip, emptyTimeline, newClip, type Keyframe, type TimelineClip } from '@ace/project';
+import { addClip, emptyTimeline, IDENTITY_XF, isAnimated, newClip, NEUTRAL_GRADE, NO_EFFECTS, type Keyframe, type TimelineClip } from '@ace/project';
 import { ace } from './api';
 import { getMedia } from './media';
 import type { EditorApi } from './selftest';
@@ -19,6 +19,7 @@ const setRange = (el: HTMLInputElement, v: number) => {
 /** Settings of the recording itself, which rightly change every keyframe. */
 const WHOLE_CLIP = ['Lens details ▸ Recorded width'];
 const PANELS = ['reframe', 'stabilize', 'color', 'effects', 'clip'];
+const ALL_ANIM: string[] = [...Object.keys(NEUTRAL_GRADE).map((k) => `grade.${k}`), ...Object.keys(NO_EFFECTS).map((k) => `fx.${k}`), ...Object.keys(IDENTITY_XF).map((k) => `xf.${k}`), 'motionBlur', 'wheels'];
 
 export async function keysCheck(api: EditorApi) {
   const out: Record<string, unknown> = {};
@@ -33,7 +34,9 @@ export async function keysCheck(api: EditorApi) {
     await api.importPaths([m.path]);
     // (Set up as the app sets up a new clip: regular clips start reframable, through their lens.)
     const made = { ...newClip(m.path, m.durationUs, m.is360), ...(m.is360 ? {} : { fit: 'fit' as const }) };
-    const base = m.lens ? { ...made, lensMode: 'source' as const, look: { ...made.look, fov: m.lens.hfov } } : made;
+    // (Every setting animated, so each change belongs to the keyframe it was made on; settings
+    // that aren't animated change for the whole clip, checked in wholeClip.)
+    const base = { ...(m.lens ? { ...made, lensMode: 'source' as const, look: { ...made.look, fov: m.lens.hfov } } : made), animated: ALL_ANIM };
     const k1: Keyframe = { id: 'kA', t: 1 * S, look: { ...base.look }, easing: 'smooth' };
     const k2: Keyframe = { id: 'kB', t: 3 * S, look: { ...base.look }, easing: 'smooth' };
     api.setTimeline(addClip(emptyTimeline(), { ...base, keyframes: [k1, k2] }));
@@ -123,6 +126,7 @@ export async function keysCheck(api: EditorApi) {
   await typedThenDiamond(api, ok, out);
   await afterTracking(api, ok, out);
   await draftAndKeep(api, ok, out);
+  await wholeClip(api, ok, out);
   return { fails, ...out };
 }
 
@@ -359,4 +363,54 @@ async function draftAndKeep(api: EditorApi, ok: (n: string, pass: boolean, info?
   await sleep(250);
   const added = clip().keyframes.find((x) => x.id !== 'kA' && x.id !== 'kB');
   ok('a keyframe added there starts from the kept direction', !!added && Math.abs(added.look.yaw - heldYaw) < 0.05, [added?.look.yaw, heldYaw]);
+}
+
+/**
+ * Colour and effects on a keyframed clip: a setting that isn't animated changes for the whole
+ * clip, wherever the playhead is. Its ◆ animates it; then changes go to keyframes.
+ */
+async function wholeClip(api: EditorApi, ok: (n: string, pass: boolean, info?: unknown) => void, out: Record<string, unknown>) {
+  const all = await ace.listFixtures();
+  const m = await getMedia(all.find((f) => f.endsWith('max2/GS010113.360'))!);
+  const plain = newClip(m.path, m.durationUs, true);
+  const k = (id: string, t: number, yaw: number): Keyframe => ({ id, t, look: { ...plain.look, yaw }, easing: 'smooth' });
+  api.setTimeline(addClip(emptyTimeline(), { ...plain, id: 'cW', keyframes: [k('kA', 1 * S, 0), k('kB', 3 * S, 40)] }));
+  await sleep(400);
+  document.querySelector<HTMLElement>('.dock-tab[data-panel="color"]')?.click();
+  await sleep(250);
+  const body = () => document.querySelector('[data-panel-body="color"]')!;
+  for (const s of $$('[data-section]', body())) openSection(s.dataset.section!);
+  await sleep(300);
+  const slider = (label: string) => $$<HTMLInputElement>(`input[type="range"][aria-label="${label}"]`, body())[0];
+  const clip = () => api.getTimeline().clips[0]!;
+  const exp = () => [clip().look.grade.exposure, ...clip().keyframes.map((x) => +x.look.grade.exposure.toFixed(3))];
+  // 1. On a keyframe, and between keyframes: the whole clip changes, no keyframe is added.
+  api.player.seek(3 * S);
+  await sleep(250);
+  setRange(slider('Exposure')!, 1);
+  await sleep(200);
+  api.player.seek(2 * S);
+  await sleep(250);
+  setRange(slider('Contrast')!, 0.4);
+  await sleep(200);
+  const c1 = clip();
+  out['whole clip: exposure (clip, kA, kB)'] = exp();
+  ok('a colour change on a keyframe changes the whole clip', JSON.stringify(exp()) === JSON.stringify([1, 1, 1]), exp());
+  ok('one between keyframes too, without adding a keyframe', c1.keyframes.length === 2 && c1.keyframes.every((x) => Math.abs(x.look.grade.contrast - 0.4) < 1e-9) && c1.keyframes.map((x) => x.look.yaw).join() === '0,40', c1.keyframes.map((x) => [x.look.grade.contrast, x.look.yaw]));
+  // 2. Its ◆ animates it from here; then a change between keyframes adds one.
+  const diamond = () => slider('Exposure')!.closest('.slider')!.querySelector<HTMLButtonElement>('.anim-key')!;
+  ok('each colour setting has a ◆, off while not animated', !!diamond() && diamond().classList.contains('off'));
+  diamond().click();
+  await sleep(200);
+  const c2 = clip();
+  ok('clicking it animates the setting and puts a keyframe here', isAnimated(c2, 'grade.exposure') && c2.keyframes.length === 3 && diamond().classList.contains('here'), [c2.animated, c2.keyframes.length]);
+  setRange(slider('Exposure')!, -1);
+  await sleep(200);
+  const at2 = clip().keyframes.find((x) => Math.abs(x.t - 2 * S) < 40_000)!;
+  ok('now a change goes into the keyframe here only', at2.look.grade.exposure === -1 && clip().keyframes.filter((x) => x !== at2).every((x) => x.look.grade.exposure === 1), exp());
+  ok('and other settings still change for the whole clip', !isAnimated(clip(), 'grade.contrast'));
+  // 3. Right-click stops animating it: the value here for the whole clip.
+  diamond().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  await sleep(200);
+  ok('right-clicking the ◆ stops animating, keeping the value here everywhere', !isAnimated(clip(), 'grade.exposure') && exp().every((v) => v === -1), exp());
 }

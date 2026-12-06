@@ -12,7 +12,7 @@ import {
   type OffKey, isCompound, CURVES, setEasing, titleTemplate, applyTitleTemplate, TEXT_PATHS, isNeutralSound,
   NEUTRAL_WINDOW, WINDOW_GROUPS, type WindowGrade,
 } from '@ace/project';
-import { clipTrack, fitGroupOf, FIT_MIN_CONFIDENCE, keptFrom, isAnimated, type AnimKey, isSmartReframed, shiftOf, shiftReframe, type ShiftAxis } from '@ace/project';
+import { clipTrack, fitGroupOf, FIT_MIN_CONFIDENCE, keptFrom, isAnimated, type AnimKey, isSmartReframed, flipView, shiftOf, shiftReframe, type ShiftAxis } from '@ace/project';
 import { airtimeStats, CUSTOM_SIGMA_RANGE, DEFAULT_AIRTIME, SMOOTHING_SIGMA_S } from '@ace/telemetry';
 import { baseName } from './api';
 import { autoInput, INPUT_NAMES, inputName, resolvedInput, wideColor } from './color';
@@ -306,6 +306,8 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
   const stretch = clip.speedKeys?.filter((k, _i, all) => k.t <= p.mediaUs + 1000 && all.some((x) => x.t > k.t)).sort((a, b) => b.t - a.t)[0];
   const setSpeed = (s: number, k: string) => p.onSpeed(ramp ? { speedKeys: setSpeedKey(clip, p.mediaUs, s) } : { speed: s }, k);
   const keyed = !!key;
+  /** Smart reframe's keyframes only point the view: zoom, fisheye, tilt and roll aren't keyed there. */
+  const ownKeyed = !!key && !key.smart;
   const keyCount = clip.keyframes.length;
   const lens = effectiveLens({ fov: look.fov, fisheye: look.fisheye, autoLens: true });
   const g = look.grade;
@@ -487,8 +489,8 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
     'View': is360 && (
         <Section title="View" defaultOpen>
           <Slider label="Pan" locked={aimLock('pan')} value={look.yaw} min={-180} max={180} step={0.1} reset={0} format={deg} units={DEG} keyed={keyed && !dirLock} onChange={(v) => p.onLook({ yaw: v }, 'yaw')} />
-          <Slider label="Tilt" locked={aimLock('tilt')} value={look.pitch} min={-90} max={90} step={0.1} reset={0} format={deg} units={DEG} keyed={keyed && !dirLock} onChange={(v) => p.onLook({ pitch: v }, 'pitch')} />
-          <Slider label="Roll" value={look.roll} min={-180} max={180} step={0.1} reset={0} format={deg} units={DEG} keyed={keyed} onChange={(v) => p.onLook({ roll: v }, 'roll')} />
+          <Slider label="Tilt" locked={aimLock('tilt')} value={look.pitch} min={-90} max={90} step={0.1} reset={0} format={deg} units={DEG} keyed={ownKeyed && !dirLock} onChange={(v) => p.onLook({ pitch: v }, 'pitch')} />
+          <Slider label="Roll" value={look.roll} min={-180} max={180} step={0.1} reset={0} format={deg} units={DEG} keyed={ownKeyed} onChange={(v) => p.onLook({ roll: v }, 'roll')} />
           <p className="hint">{flat ? 'Scroll on the preview to zoom in, then drag to move around the picture.' : 'Drag on the preview to look around; scroll to zoom.'}</p>
           {dirLock && <p className="hint">Direction lock is on: pan and tilt aim the locked direction for the whole clip (see Direction lock).</p>}
           {flat && <div className="row-buttons"><button onClick={() => p.onLook({ yaw: 0, pitch: 0, roll: 0, fov: flat.hfov, fisheye: 0 }, 'view-reset')}>Show the whole picture</button></div>}
@@ -528,6 +530,12 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
               <div className="row-buttons">
                 <button className="primary" onClick={p.onSmartReframe}>Smart reframe this clip</button>
                 {isSmartReframed(clip) && <button title="Takes off the keyframes smart reframe made and puts the view back. Keyframes you added stay." onClick={p.onRemoveSmartReframe}>Remove smart reframe</button>}
+                {is360 && (
+                  <button disabled={!!clip.track} onClick={() => p.onClip(flipView(clip), 'flip-view')}
+                    title={clip.track ? 'The view is following the subject you tracked. Take tracking off to flip it.' : 'Turns the view round to face the opposite way for the whole clip: front to back and up to down. Use it when the view points backwards, or to look back the way you came. Press again to turn it back.'}>
+                    Flip view 180°
+                  </button>
+                )}
               </div>
               {isSmartReframed(clip) && clip.keyframes.length > 0 && (() => {
                 // Moving every keyframe together, for when the whole move points the wrong way.
@@ -561,8 +569,8 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
     'Lens': flat ? knownLens && (
         <Section title="Lens" badge={customLens ? lensName(lens.k) : 'Original'}>
           <Seg value={customLens ? 'custom' : 'source'} options={[['source', 'Original lens'], ['custom', 'Custom']]} onChange={(v) => p.onClip({ ...adoptReframe(clip), lensMode: v }, 'lensmode')} />
-          {zoomBySubject ? subjectZoom : <Slider label="Field of view" locked={zoomLock} value={look.fov} min={5} max={customLens ? 170 : flat.hfov} step={0.1} reset={flat.hfov} format={deg} units={DEG} keyed={keyed} onChange={(v) => p.onLook({ fov: v }, 'fov')} />}
-          <Slider label="Fisheye" locked={lensLock || (!customLens && 'The original lens is kept as it is. Choose Custom to straighten or bend it.')} value={look.fisheye} min={MIN_FISHEYE} max={1} step={0.005} reset={0} format={pct} units={PCT} keyed={keyed && !lensLookOf(clip)} onChange={(v) => p.onLook({ fisheye: v }, 'fisheye')} />
+          {zoomBySubject ? subjectZoom : <Slider label="Field of view" locked={zoomLock} value={look.fov} min={5} max={customLens ? 170 : flat.hfov} step={0.1} reset={flat.hfov} format={deg} units={DEG} keyed={ownKeyed} onChange={(v) => p.onLook({ fov: v }, 'fov')} />}
+          <Slider label="Fisheye" locked={lensLock || (!customLens && 'The original lens is kept as it is. Choose Custom to straighten or bend it.')} value={look.fisheye} min={MIN_FISHEYE} max={1} step={0.005} reset={0} format={pct} units={PCT} keyed={ownKeyed && !lensLookOf(clip)} onChange={(v) => p.onLook({ fisheye: v }, 'fisheye')} />
           {customLens && keepLook}
           {shown < look.fov - 0.2 && <p className="hint">Showing {shown.toFixed(0)}°: zoomed in so nothing outside the picture appears.</p>}
           <div className="chips">
@@ -575,8 +583,8 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
         </Section>
     ) : is360 && (
         <Section title="Lens" badge={`${look.fov.toFixed(0)}°`}>
-          {zoomBySubject ? subjectZoom : <Slider label="Field of view" locked={zoomLock} value={look.fov} min={1} max={360} step={0.5} reset={100} format={deg} units={DEG} keyed={keyed} onChange={(v) => p.onLook({ fov: v }, 'fov')} />}
-          <Slider label="Fisheye" locked={lensLock} value={look.fisheye} min={MIN_FISHEYE} max={1} step={0.005} reset={0} format={pct} units={PCT} keyed={keyed && !lensLookOf(clip)} onChange={(v) => p.onLook({ fisheye: v }, 'fisheye')} />
+          {zoomBySubject ? subjectZoom : <Slider label="Field of view" locked={zoomLock} value={look.fov} min={1} max={360} step={0.5} reset={100} format={deg} units={DEG} keyed={ownKeyed} onChange={(v) => p.onLook({ fov: v }, 'fov')} />}
+          <Slider label="Fisheye" locked={lensLock} value={look.fisheye} min={MIN_FISHEYE} max={1} step={0.005} reset={0} format={pct} units={PCT} keyed={ownKeyed && !lensLookOf(clip)} onChange={(v) => p.onLook({ fisheye: v }, 'fisheye')} />
           {keepLook}
           <p className="hint">
             {lensName(lens.k)}

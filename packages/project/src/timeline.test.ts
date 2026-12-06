@@ -85,3 +85,11 @@ describe('withLensOf', () => {
     expect(withLensOf(c, { look: { fov: 150, fisheye: 0 }, lensMode: 'custom' }, 118).look.fov).toBe(150);
   });
 });
+
+it('keeps the incoming dissolve off a new split', () => {
+  const a = newClip('a.mp4', 8e6, false);
+  const tl = addClip(addClip(emptyTimeline(), a), { ...newClip('b.mp4', 8e6, false), transitionIn: { kind: 'crossfade', durationUs: 1e6 } });
+  const cut = splitAt(tl, 10e6);
+  expect(cut.clips[2]!.transitionIn).toBeUndefined();
+  expect(timelineDuration(cut)).toBe(timelineDuration(tl));
+});

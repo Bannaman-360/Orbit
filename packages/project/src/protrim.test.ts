@@ -93,3 +93,13 @@ describe('three-point editing', () => {
     expect(out.clips[2]!.inUs).toBe(5 * S);
   });
 });
+
+it('preserves duration when a backward roll or slide enters a trimmed ramp', () => {
+  const tl = three();
+  const right = tl.clips[2]!;
+  right.speedKeys = [{ id: 'low', t: 0, speed: 0.1, ease: 'linear' }, { id: 'high', t: right.inUs, speed: 4 }];
+  for (const result of [rollCut(tl, tl.clips[1]!.id, -400000, dur).tl, slideClip(tl, tl.clips[1]!.id, -400000, dur)]) {
+    expect(result.clips[2]!.inUs).toBeLessThan(right.inUs);
+    expect(Math.abs(timelineDuration(result) - timelineDuration(tl))).toBeLessThan(2);
+  }
+});

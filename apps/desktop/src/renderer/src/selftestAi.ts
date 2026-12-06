@@ -88,7 +88,7 @@ export async function subjectClip(): Promise<string> {
 
 
 /** A 16 s clip whose sound is speech/known sentences (fixtures/synthetic/speech.wav, made by scripts/make-speech-fixture.sh). */
-async function speechClip(): Promise<string | null> {
+export async function speechClip(): Promise<string | null> {
   const all = await ace.listFixtures();
   const { fixtures } = await ace.info();
   const path = `${fixtures}/synthetic/ai-speech.mp4`;

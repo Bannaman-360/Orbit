@@ -214,7 +214,7 @@ Our edge over both: gyro, GPS, airtime and HiLight tags in every clip, which nei
 | 6. Auto edit | Auto edit from a ride; music fit to length; "slow down every jump" | Premiere Remix; neither has a ride-aware auto edit | **Done** (for the next beta; self-test mode `autoedit`) |
 | 7. Search | Search by what happened: smart bins from ride data (jumps, speed, place) and spoken words | Premiere Media Intelligence, Resolve IntelliSearch | **Done** (for the next beta; self-test mode `search`) |
 | 8. Match and clean | Shot match colour between cameras; AI voice cleanup against wind and engine | Resolve Shot Match / Voice Isolation, Premiere Color Match / Enhance Speech | **Done** (for the next beta; self-test mode `match`) |
-| 9. AI masks and words | AI object mask (click a rider); text-based editing (cut by deleting words) | Resolve Magic Mask, Premiere Object Mask / Text-based editing | |
+| 9. AI masks and words | AI object mask (click a rider); text-based editing (cut by deleting words) | Resolve Magic Mask, Premiere Object Mask / Text-based editing | **Started**: text-based editing is in (self-test mode `textedit`); AI object mask not started |
 | Later | Scene cut detection, render-in-place cache, relight and depth effects | Resolve | |
 
 AI models for 8 and 9 must be MIT or Apache-2.0 (same hosting as milestone 5).
@@ -279,6 +279,25 @@ AI models for 8 and 9 must be MIT or Apache-2.0 (same hosting as milestone 5).
   now "Enhancement"), and turning it down is the usual fix for words that sound damaged; Resolve's Voice Isolation is
   on/off with an amount. So: a separate, removable match with a strength, fitted from several moments rather than one
   frame (rides change light), and voice cleanup as one amount that mixes the cleaned voice back with the original.
+
+## Milestone 9: AI masks and words
+- **Text editing** (`packages/project/src/textEdit.ts`, `TextEdit.tsx`): the transcript is the edit's
+  captions (Auto subtitles), so it always matches the picture and moves with every cut, as Premiere's
+  text-based editing does on a sequence. Words have no times of their own — Whisper times whole
+  stretches — so a caption's words are spread across its own span by length, which puts every join in
+  the gap between two words. Deleting words splits the clip at each end of the run, removes the
+  pieces between and ripples everything up (markers, text, gauges, clip sound and the tracks above
+  move with the pictures); a caption keeps only the words that are left, and one whose words all go
+  goes with them. The empty state listens first (the same Whisper `listen()` as Auto subtitles), so
+  nothing has to be made in another panel. Self-test mode `textedit`.
+- **AI object mask** (not started): Resolve's Magic Mask, Premiere's Object Mask.
+- Research (2026-12-06): Premiere's Text-Based Editing keeps a sequence transcript, cuts at word
+  boundaries and always ripple deletes, and can remove pauses and filler words in bulk; DaVinci
+  Resolve has a transcription window with word-level cueing (its cueing is known to clip the tops and
+  tails of words, and users trim afterwards); Final Cut Pro only turns audio into captions and has no
+  text-based editing. So: cut between words and ripple like Premiere, keep the words on the timeline
+  as ordinary captions (editable, exportable as .srt) rather than locking them in a separate
+  document, and leave pauses and filler-word detection for later.
 
 ## Verification for every milestone
 - **Unit tests** for the model and maths.

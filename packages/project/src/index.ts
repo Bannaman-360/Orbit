@@ -24,3 +24,4 @@ export * from './musicFit';
 export * from './autoEdit';
 export * from './rideSearch';
 export * from './shotMatch';
+export * from './textEdit';

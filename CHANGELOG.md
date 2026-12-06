@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Text edit** (Pro)
+- Cut an edit by deleting words. In AI tools ▸ Text edit, the talking in your clips is written out as a transcript: click a word to find it (Shift-click picks a run), press Delete, and the video those words were said over is cut out and the gap closes by itself — deleting words in a note, not trimming clips. It cuts across a cut too, when a sentence runs from one clip into the next. ⌘Z puts a cut back.
+- The words are made once from the clips' own sound (not the music), with the same speech model Auto subtitles uses, and stay on the timeline as ordinary captions: change the wording, timing or look there, save them as an .srt file, or make them with Auto subtitles instead — Text edit reads whatever captions the edit has.
+
 **Shot match** (Pro)
 - Make two cameras look alike. In Color ▸ Shot match, pick the clip to match to and press Match: the app looks at five moments of both clips and evens out colour balance, brightness and how strong colours are, like Shot Match in DaVinci Resolve. "Match all clips to this one" does every other clip in one go (a GoPro and an Insta360 on the same ride, or a clip shot as the sun went in). The match is kept apart from your grade, so you can still change the grade, and the LUT and film look go on top. Strength sets how much is used, its switch compares with and without, and Remove takes it off. It's copied with Copy attributes ▸ Color grade and saved with the project.
 

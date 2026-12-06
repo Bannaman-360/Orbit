@@ -7,10 +7,11 @@
 // version there, so the walkthrough only shows what's new. `--selftest-all=1` shows every feature.
 // A new feature adds its walkthrough here, with release 'next', in the same change.
 
-import { addClip, emptyTimeline, lookAt, lookDistance, newAudioClip, newClip, pathKeyframes, reframeBefore, type Timeline, type TimelineClip } from '@ace/project';
+import { addClip, emptyTimeline, lookAt, lookDistance, newAudioClip, newClip, pathKeyframes, reframeBefore, timelineDuration, type Timeline, type TimelineClip } from '@ace/project';
 import { ace } from './api';
 import { getMedia, type Media } from './media';
 import type { EditorApi } from './selftest';
+import { speechClip } from './selftestAi';
 import { noisyClip, speech48, voiceGain } from './selftestMatch';
 import { clipPixels } from './shotMatchRun';
 import { sleep } from './sleep';
@@ -394,6 +395,44 @@ const FEATURES: Feature[] = [
       await w.slide(sec3, 'Field of view, all keyframes', 0);
       await w.slide(sec3, 'Fisheye, all keyframes', 0);
       w.check('at 0 every keyframe is as it was', fovs().every((f, i) => Math.abs(f - was[i]!) < 1e-6) && bends().every((b) => Math.abs(b) < 1e-6), { fov: fovs(), fisheye: bends() });
+    },
+  },
+  {
+    name: 'Text edit',
+    release: 'next',
+    async run(w) {
+      const speech = await speechClip();
+      if (!w.check('the speech test file is there (scripts/make-speech-fixture.sh makes it)', !!speech)) return;
+      const m = await getMedia(speech!);
+      await w.api.importPaths([speech!]);
+      w.api.setTimeline(addClip(emptyTimeline(), newClip(speech!, m.durationUs, false)));
+      await w.say('Text edit', 'A clip of someone talking. Text edit turns what was said into words you can cut.', 2400);
+      w.api.run!('textEdit');
+      if (!w.check('Text edit opens', await w.until(() => !!$('.text-edit-dialog'), 5000))) return;
+      await w.say('Listening', 'It listens to the clip’s own sound the first time, and writes it down.', 600);
+      await w.click(w.button('Listen to the clips', $('.text-edit-dialog')!));
+      const words = () => [...document.querySelectorAll<HTMLElement>('.te-word')];
+      if (!w.check('it writes down what was said', await w.until(() => words().length > 2, 240_000), words().length)) return;
+      await w.say('The transcript', 'Each word is a button: click it and the playhead goes there. Shift-click picks several.', 2200);
+      const before = timelineDuration(w.api.getTimeline());
+      const first = words()[0]!;
+      const gone = first.textContent ?? '';
+      await w.click(first);
+      await w.wait(600);
+      await w.say('Cut it', `Delete “${gone}”: the video under it is cut out and the gap closes by itself.`, 1200);
+      await ace.selftestInput({ type: 'keyDown', keyCode: 'Delete' });
+      await ace.selftestInput({ type: 'keyUp', keyCode: 'Delete' });
+      await w.wait(800);
+      const after = timelineDuration(w.api.getTimeline());
+      w.check('deleting a word cuts the edit shorter', after < before, { before: +(before / S).toFixed(2), after: +(after / S).toFixed(2) });
+      w.check('and the word goes from the transcript', !words().some((b) => b.textContent === gone), words().map((b) => b.textContent).join(' '));
+      w.check('the captions keep only what’s left', w.api.getTimeline().overlays.filter((o) => o.caption).every((o) => !o.text.split(/\s+/).includes(gone)), w.api.getTimeline().overlays.filter((o) => o.caption).map((o) => o.text));
+      await w.say('Undo', '⌘Z puts the word and its video back.', 900);
+      w.api.run!('undo');
+      await w.wait(900);
+      w.check('undo puts it all back', Math.abs(timelineDuration(w.api.getTimeline()) - before) < 2 && words().some((b) => b.textContent === gone));
+      await w.say('Done', 'Cut talking out like you cut words out of a note.', 600);
+      await w.play(0, 4);
     },
   },
 ];

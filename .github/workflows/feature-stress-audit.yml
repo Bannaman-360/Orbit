@@ -22,9 +22,9 @@ jobs:
           python -m pip install imageio-ffmpeg==0.6.0
           $ff = python -c "import imageio_ffmpeg as f; print(f.get_ffmpeg_exe())"
           New-Item -Type Directory -Force fixtures/max2, fixtures/synthetic/color | Out-Null
-          & $ff -loglevel error -f lavfi -i testsrc2=size=640x360:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 15 -c:v libx264 -pix_fmt yuv420p -c:a aac fixtures/max2/GX010133.MP4
+          & $ff -loglevel error -f lavfi -i testsrc2=size=640x360:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 15 -c:v libvpx-vp9 -cpu-used 8 -row-mt 1 -pix_fmt yuv420p -c:a aac fixtures/max2/GX010133.MP4
           if ($LASTEXITCODE) {exit $LASTEXITCODE}
-          & $ff -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 -f lavfi -i sine=frequency=800:sample_rate=48000 -t 18 -c:v libx264 -pix_fmt yuv420p -c:a aac fixtures/max2/GX010132.MP4
+          & $ff -loglevel error -f lavfi -i testsrc2=size=640x360:rate=24 -f lavfi -i sine=frequency=800:sample_rate=48000 -t 18 -c:v libvpx-vp9 -cpu-used 8 -row-mt 1 -pix_fmt yuv420p -c:a aac fixtures/max2/GX010132.MP4
           if ($LASTEXITCODE) {exit $LASTEXITCODE}
           Copy-Item fixtures/max2/GX010133.MP4 fixtures/synthetic/color/c8-709.mp4
       - run: pnpm --filter action-cam-editor build
@@ -38,7 +38,7 @@ jobs:
           foreach ($mode in @('startup','edits','projects','protrim','compat','licence')) {
             $r = Join-Path $out 'report.json'
             if (Test-Path $r) { Remove-Item $r }
-            $p = Start-Process $exe -WorkingDirectory apps/desktop -ArgumentList ".", "--selftest", "--selftest-mode=$mode", "--selftest-timeout=220", "--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-angle=vulkan", "--use-vulkan=swiftshader", "--enable-features=Vulkan", "--disable-vulkan-surface" -PassThru
+            $p = Start-Process $exe -WorkingDirectory apps/desktop -ArgumentList ".", "--selftest", "--selftest-mode=$mode", "--selftest-timeout=220", "--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--use-webgpu-adapter=swiftshader", "--ignore-gpu-blocklist" -PassThru
             if (!$p.WaitForExit(250000)) { taskkill /PID $p.Id /T /F }
             if (Test-Path $r) {
               Copy-Item $r "$out/report-$mode.json"

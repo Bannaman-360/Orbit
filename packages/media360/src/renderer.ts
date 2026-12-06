@@ -151,7 +151,7 @@ export function sharedDevice(): Promise<GPUDevice> {
   if (!devicePromise) {
     const made: Promise<GPUDevice> = (async () => {
       if (!('gpu' in navigator)) throw new Error('WebGPU is not available');
-      const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }) ?? await navigator.gpu.requestAdapter({ forceFallbackAdapter: true }) ?? await navigator.gpu.requestAdapter({ featureLevel: 'compatibility' } as GPURequestAdapterOptions);
       if (!adapter) throw new Error('No WebGPU adapter');
       const device = await adapter.requestDevice();
       void device.lost.then((info) => {

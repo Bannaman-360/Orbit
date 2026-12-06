@@ -51,6 +51,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
   - `regular` (360 vs regular detection, Fit, crop; preview vs export), `layers` (V2–V6, PiP, split screen; 2×4K playback), `masks`
   - milestones: `beta8` (m2: track headers, solo, compound, multicam, social presets), `motion` (m3: curves, titles, sound tools, queue), `finish` (m4: grading, effects, scopes; 4K grading playback), `ai` (m5: reframe, subtitles, slow motion; downloads models once; needs `fixtures/synthetic/speech.wav` from `scripts/make-speech-fixture.sh`)
   - ride data and export: `gauges`, `airtime`, `spectrum`, `export`, `tenbitexport`, `rider`
+  - `walk`: the walkthrough of features not in a beta yet (`selftestWalk.ts`, each with `release: 'next'`; `release-prep.sh` marks them released). Hidden it is a quick check; `Try new features.command` (repo root, double-click) runs it on screen for the user, slowly, with a pointer and captions.
   - `licence`: runs on the free plan (limits, 1080p count, watermark, trial, keys); every other mode runs as Pro.
 - A mode that runs past its time is stopped by the app 20 s before `selftest.sh`'s limit: the report then has `error` and `lastLines` (the window's last lines). `regress.sh` keeps a failed first try as `report-<mode>.try1.json`.
 - Footage: `fixtures/max2/` (real rides), `fixtures/synthetic/` (generated), `fixtures/synthetic/odd/` (broken files).

@@ -32,7 +32,7 @@ async function readPicture(path: string, w = 320, h = 180): Promise<Pic> {
 const diff = (a: Pic, b: Pic) => { let s = 0, n = 0; for (let i = 0; i < a.d.length; i += 4) { for (let k = 0; k < 3; k++) s += Math.abs(a.d[i + k]! - b.d[i + k]!); n += 3; } return s / n; };
 
 /** Clean speech at 48 kHz (fixtures/synthetic/speech.wav, made by scripts/make-speech-fixture.sh). */
-async function speech48(): Promise<AudioBuffer | null> {
+export async function speech48(): Promise<AudioBuffer | null> {
   const { fixtures } = await ace.info();
   const wav = `${fixtures}/synthetic/speech.wav`;
   if (!(await ace.stat(wav).then(() => true, () => false))) return null;
@@ -46,7 +46,7 @@ async function speech48(): Promise<AudioBuffer | null> {
 }
 
 /** The same speech recorded on a ride: wind rumble, an engine's hum and hiss, louder than the voice at times. */
-async function noisyClip(clean: AudioBuffer): Promise<string> {
+export async function noisyClip(clean: AudioBuffer): Promise<string> {
   const { fixtures } = await ace.info();
   const path = `${fixtures}/synthetic/voice-noisy.mp4`;
   if ((await ace.listFixtures()).some((f) => f.endsWith('synthetic/voice-noisy.mp4'))) return path;
@@ -293,4 +293,20 @@ export async function matchCheck(api: EditorApi) {
     }
   }
   return { ...out, fails };
+}
+
+/** How much voice cleanup at `amount` took off between words, and how much clearer the voice is (dB), against the sound as recorded (for the walkthrough). */
+export async function voiceGain(clean: AudioBuffer, path: string, media: Media, amount: number): Promise<{ quieter: number; clearer: number }> {
+  const len = Math.min(media.durationUs, Math.round(clean.duration * S));
+  const clip = (a: number): Timeline => {
+    const c = newClip(path, media.durationUs, false);
+    return addClip(emptyTimeline(), { ...c, outUs: len, sound: a ? { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off', wind: 0, clean: a } : undefined });
+  };
+  const raw = (await mixTimeline(clip(0), len))!.getChannelData(0), done = (await mixTimeline(clip(amount), len))!.getChannelData(0);
+  const at = Math.round(0.5 * VOICE_RATE);
+  const shift = lag(raw, clean.getChannelData(0), at, 3 * VOICE_RATE);
+  const ref = new Float32Array(raw.length);
+  ref.set(clean.getChannelData(0).subarray(Math.max(0, -shift)).subarray(0, ref.length - Math.max(0, shift)), Math.max(0, shift));
+  const n = Math.min(raw.length, ref.length);
+  return { quieter: pauseDb(raw, ref) - pauseDb(done, ref), clearer: sdr(done, ref, 0, n) - sdr(raw, ref, 0, n) };
 }

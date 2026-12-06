@@ -1,6 +1,6 @@
 // One rendering step shared by preview, export and frame grabs, so they always match.
 
-import { clipTrack, bakeCurves, curvesUsed, denoiseFrames, denoiseOn, filmLut, qualifierUniforms, qualifiersOn, wheelsNeutral, wheelUniforms, DEFAULT_CROP, NO_EFFECTS, NEUTRAL_GRADE, withOff, applyTrack, fisheyeForLook, type OwnLens, blurFrames, lookAt, curveOf, trackWeight, xfOf, type Look, type ShareOf, type TimelineClip, type Transform } from '@ace/project';
+import { clipTrack, bakeCurves, curvesUsed, denoiseFrames, denoiseOn, filmLut, qualifierUniforms, qualifiersOn, wheelsNeutral, wheelUniforms, DEFAULT_CROP, NO_EFFECTS, NEUTRAL_GRADE, withOff, applyTrack, fisheyeForLook, type OwnLens, blurFrames, keptFrom, lookAt, curveOf, trackWeight, xfOf, type Look, type ShareOf, type TimelineClip, type Transform } from '@ace/project';
 import { cropAt, DEFAULT_AXIS_MAP, planCrop, smoothUnder, type CropPlan, type CropRequest } from '@ace/telemetry';
 import type { Lut3D, PresentInput, ReframeRenderer, RenderMode } from '@ace/media360';
 import { inputFor } from './color';
@@ -79,9 +79,27 @@ export const lensLookOf = (clip: TimelineClip) => (clip.lensLook && (clip.lensMo
 /** The clip's own fisheye: fixed, or following the field of view. */
 const ownLens = (clip: TimelineClip, look: Look): OwnLens => { const l = lensLookOf(clip); return l ? (fov: number) => fisheyeForLook(l, fov) : look.fisheye; };
 
+/**
+ * Keep direction: after a keyframe set to keep it, the view points where it pointed there, in
+ * the world, until the next keyframe (worked out each frame, so it holds whatever the camera
+ * and the clip's stabilization do).
+ */
+function keptDirection(clip: TimelineClip, mediaUs: number): { yaw: number; pitch: number } | null {
+  const k = keptFrom(clip.keyframes, mediaUs);
+  if (!k) return null;
+  const media = mediaNow(clip.mediaPath);
+  // (A regular clip nobody has reframed shows its whole picture: nothing to aim.)
+  if (!media || !canReframe(media) || (media.lens && !clip.lensMode)) return null;
+  if (Math.abs(mediaUs - k.t) < 1) return null;
+  const w = clipViewToWorld(media, clip, k.t, k.look.yaw, k.look.pitch);
+  return worldToClipView(media, clip, mediaUs, w.yaw, w.pitch);
+}
+
 /** The clip's own look (keyframes or settings), without what tracking does to it. */
 export const ownLookAt = (clip: TimelineClip, mediaUs: number): Look => {
-  const look = settle(clip, lookAt(clip.keyframes, clip.look, mediaUs));
+  let look = settle(clip, lookAt(clip.keyframes, clip.look, mediaUs));
+  const held = keptDirection(clip, mediaUs);
+  if (held) look = { ...look, yaw: held.yaw, pitch: Math.max(-90, Math.min(90, held.pitch)) };
   const l = lensLookOf(clip);
   return l ? { ...look, fisheye: fisheyeForLook(l, look.fov) } : look;
 };

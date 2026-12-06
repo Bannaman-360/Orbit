@@ -21,6 +21,12 @@ export interface Keyframe {
   curves?: Partial<Record<KeyGroup, Curve>>;
   /** Made by smart reframe, so removing smart reframe takes it away too (see reframe.ts). */
   smart?: boolean;
+  /**
+   * Keep direction: from this keyframe until the next one, the view holds the direction it
+   * points at here in the world, whatever the camera does (pan and tilt only; the rest still
+   * moves to the next keyframe). Missing = off.
+   */
+  keep?: boolean;
 }
 
 const lerp = (a: number, b: number, f: number) => a + (b - a) * f;
@@ -113,6 +119,22 @@ export function setKeyframe(keys: Keyframe[], t: number, look: Look, snapUs = 20
   return sortKeys([...keys, { id: newId('k'), t, look, easing }]);
 }
 
+/** Turns Keep direction on or off for one keyframe. */
+export function setKeep(keys: Keyframe[], id: string, on: boolean): Keyframe[] {
+  return keys.map((k) => {
+    if (k.id !== id) return k;
+    const { keep: _k, ...rest } = k;
+    return on ? { ...rest, keep: true } : rest;
+  });
+}
+
+/** The keyframe whose Keep direction holds the view at t, if any (the last one at or before t). */
+export function keptFrom(keys: Keyframe[], t: number): Keyframe | undefined {
+  let at: Keyframe | undefined;
+  for (const k of keys) if (k.t <= t && (!at || k.t >= at.t)) at = k;
+  return at?.keep ? at : undefined;
+}
+
 export function keyframeNear(keys: Keyframe[], t: number, snapUs = 20_000): Keyframe | undefined {
   return keys.find((k) => Math.abs(k.t - t) <= snapUs);
 }
@@ -144,7 +166,8 @@ export function setEasing(keys: Keyframe[], id: string, easing: Easing | Curve |
 export function cleanKeyCurves(k: Keyframe): Keyframe {
   const main = cleanCurve({ easing: k.easing, bezier: k.bezier });
   const { bezier: _b, curves: raw, ...rest } = k;
-  const out: Keyframe = { ...rest, easing: main.easing, ...(main.bezier ? { bezier: main.bezier } : {}) };
+  const { keep, ...plain } = rest;
+  const out: Keyframe = { ...plain, easing: main.easing, ...(main.bezier ? { bezier: main.bezier } : {}), ...(keep === true ? { keep: true } : {}) };
   if (raw && typeof raw === 'object') {
     const curves: Partial<Record<KeyGroup, Curve>> = {};
     for (const g of ['view', 'xf', 'grade', 'fx'] as KeyGroup[]) if (raw[g]) curves[g] = cleanCurve(raw[g]);

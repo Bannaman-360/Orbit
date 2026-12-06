@@ -11,7 +11,7 @@ import {
   type OffKey, isCompound, CURVES, setEasing, titleTemplate, applyTitleTemplate, TEXT_PATHS, isNeutralSound,
   NEUTRAL_WINDOW, WINDOW_GROUPS, type WindowGrade,
 } from '@ace/project';
-import { clipTrack, isSmartReframed, shiftOf, shiftReframe, type ShiftAxis } from '@ace/project';
+import { clipTrack, keptFrom, isSmartReframed, shiftOf, shiftReframe, type ShiftAxis } from '@ace/project';
 import { airtimeStats, CUSTOM_SIGMA_RANGE, DEFAULT_AIRTIME, SMOOTHING_SIGMA_S } from '@ace/telemetry';
 import { baseName } from './api';
 import { autoInput, INPUT_NAMES, inputName, resolvedInput, wideColor } from './color';
@@ -80,6 +80,10 @@ export interface InspectorProps {
   onDeleteKeyframeId: (id: string) => void;
   onGoToKeyframe: (id: string) => void;
   onClearKeyframes: () => void;
+  /** The view was moved between keyframes and isn't kept until a keyframe is added. */
+  viewDraft: boolean;
+  /** Turns Keep direction on or off for the keyframe at the playhead. */
+  onKeep: (on: boolean) => void;
   onEasing: (e: Easing) => void;
   onPrevKey: () => void;
   onNextKey: () => void;
@@ -373,7 +377,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
   const keyBar = (
     <div className="keybar">
       <button title="Previous keyframe" onClick={p.onPrevKey} disabled={!keyCount}>◀</button>
-      <button className={keyed ? 'on' : ''} title={keyed ? 'Update this keyframe with the current settings' : 'Add a keyframe here (K)'} onClick={p.onAddKeyframe}>◆ {keyed ? 'Keyframe' : 'Add keyframe'}</button>
+      <button className={keyed || p.viewDraft ? 'on' : ''} title={keyed ? 'Update this keyframe with the current settings' : p.viewDraft ? 'Keep this view: add a keyframe here (K)' : 'Add a keyframe here (K)'} onClick={p.onAddKeyframe}>◆ {keyed ? 'Keyframe' : 'Add keyframe'}</button>
       <button title="Next keyframe" onClick={p.onNextKey} disabled={!keyCount}>▶</button>
       {keyed && (
         <select value={key!.easing} onChange={(e) => p.onEasing(e.target.value as Easing)} title="How the move into the next keyframe accelerates (shape it in Curves)">
@@ -386,11 +390,13 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
     </div>
   );
   const start = p.clipStartUs;
+  /** The keyframe holding the direction at the playhead (Keep direction). */
+  const held = canMove ? keptFrom(clip.keyframes, p.mediaUs) : undefined;
   const keyList = keyCount > 0 && (
     <div className="kf-list">
       {[...clip.keyframes].sort((a, b) => a.t - b.t).map((k) => (
         <div key={k.id} className={`kf-row${key?.id === k.id ? ' on' : ''}`}>
-          <button className="ghost" title="Go to this keyframe" onClick={() => p.onGoToKeyframe(k.id)}><i className="kf-dot" />{fmtTime(mediaToTimeline(start, clip, k.t))}{k.t < clip.inUs || k.t > clip.outUs ? <span className="muted">trimmed off</span> : null}</button>
+          <button className="ghost" title="Go to this keyframe" onClick={() => p.onGoToKeyframe(k.id)}><i className="kf-dot" />{fmtTime(mediaToTimeline(start, clip, k.t))}{k.t < clip.inUs || k.t > clip.outUs ? <span className="muted">trimmed off</span> : null}{k.keep ? <span className="muted">keeps direction</span> : null}</button>
           <button className="ghost" title="Delete this keyframe" aria-label="Delete this keyframe" onClick={() => p.onDeleteKeyframeId(k.id)}><Icon name="trash" size={15} /></button>
         </div>
       ))}
@@ -421,8 +427,15 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
   return {
     'Keyframes': (
         <Section title="Keyframes" badge={keyCount ? `${keyCount}${keyed ? ' · here' : ''}` : undefined}>{keyBar}
+          {keyed && canMove && (
+            <label className="check" title="From this keyframe to the next, the view keeps pointing the same way in the world, whatever the camera does">
+              <input type="checkbox" checked={!!key!.keep} onChange={(e) => p.onKeep(e.target.checked)} /> Keep direction until the next keyframe
+            </label>
+          )}
           {keyList}
-          <p className="hint">{keyCount ? `Changes now set a keyframe at the playhead. Delete one with its bin, or click its ◆ on the timeline and press ${DEL_KEY}.` : 'Add a keyframe to animate the view, lens and color over time.'}</p>
+          {p.viewDraft && <p className="hint">The view you moved to isn’t kept yet. Add a keyframe here (K) to keep it, or move the playhead to let it go.</p>}
+          {!keyed && held && <p className="hint">The direction is kept here from the keyframe at {fmtTime(mediaToTimeline(start, clip, held.t))}. Add a keyframe to change it from here on.</p>}
+          <p className="hint">{keyCount ? `Moving the view between keyframes is kept only when you add a keyframe. Other changes set one at the playhead, and changes on a keyframe update it. Delete one with its bin, or click its ◆ on the timeline and press ${DEL_KEY}. Delete one with its bin, or click its ◆ on the timeline and press ${DEL_KEY}.` : 'Add a keyframe to animate the view, lens and color over time.'}</p>
         </Section>
     ),
     'Curves': (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { bezierAt, cleanBezier, evalCurve } from './curves';
-import { cleanKeyCurves, curveOf, easeInOut, keyframeNear, lookAt, mixLook, nextKeyTime, prevKeyTime, removeKeyframe, setEasing, setKeyframe, type Keyframe } from './keyframes';
+import { cleanKeyCurves, curveOf, easeInOut, keyframeNear, keptFrom, setKeep, lookAt, mixLook, nextKeyTime, prevKeyTime, removeKeyframe, setEasing, setKeyframe, type Keyframe } from './keyframes';
 import { blurFrames, DEFAULT_LOOK, gradeFromPreset, NEUTRAL_GRADE, type Look } from './look';
 
 const L = (o: Partial<Look>): Look => ({ ...DEFAULT_LOOK, ...o });
@@ -128,5 +128,24 @@ describe('keyframe curves', () => {
     expect(k.curves!.view!.easing).toBe('custom');
     expect(k.curves!.view!.bezier).toEqual([0.5, 0, 0.5, 1]);
     expect(cleanBezier([2, 3, -1, 0])).toEqual([1, 2, 0, 0]);
+  });
+});
+
+describe('keep direction', () => {
+  const a: Keyframe = { id: 'a', t: 1_000_000, look: L({ yaw: 10 }), easing: 'smooth' };
+  const b: Keyframe = { id: 'b', t: 3_000_000, look: L({ yaw: 50 }), easing: 'smooth' };
+  it('holds from a keep keyframe until the next one', () => {
+    const keys = setKeep([b, a], 'a', true);
+    expect(keptFrom(keys, 500_000)).toBeUndefined();
+    expect(keptFrom(keys, 1_000_000)?.id).toBe('a');
+    expect(keptFrom(keys, 2_900_000)?.id).toBe('a');
+    expect(keptFrom(keys, 3_000_000)).toBeUndefined();
+    expect(keptFrom(setKeep(keys, 'b', true), 9_000_000)?.id).toBe('b');
+  });
+  it('turns off cleanly and survives a file', () => {
+    const on = setKeep([a], 'a', true)[0]!;
+    expect(cleanKeyCurves(on).keep).toBe(true);
+    expect('keep' in setKeep([on], 'a', false)[0]!).toBe(false);
+    expect('keep' in cleanKeyCurves({ ...a, keep: 'yes' as unknown as boolean })).toBe(false);
   });
 });

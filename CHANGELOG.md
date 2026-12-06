@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+**Keyframes**
+- Moving the view between keyframes no longer adds a keyframe by itself. The new view shows at the playhead, and is kept only when you add a keyframe there (K, or Add keyframe). Move the playhead or play and it goes back. On a keyframe, moving the view still updates that keyframe, and other changes (colour, effects) still set a keyframe at the playhead.
+- Keep direction. Turn on "Keep direction until the next keyframe" on a keyframe (Reframe → Keyframes) and the view keeps pointing that way in the world, whatever the camera does, until the next keyframe. The next keyframe can keep its own direction or move freely. Kept stretches show as a line on the clip in the timeline.
+
 ## 0.1.0-beta.29
 
 **Fixes**

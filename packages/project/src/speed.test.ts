@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addClip, audioSpan, clipDuration, clipStarts, detachAudio, emptyTimeline, layersAt, loadTimeline, locate, mediaToTimeline, newClip, setClipSpeed, splitAt, timelineDuration, type TimelineClip } from './timeline';
+import { addClip, audioSpan, clipDuration, clipStarts, detachAudio, reattachAudio, emptyTimeline, layersAt, loadTimeline, locate, mediaToTimeline, newClip, setClipSpeed, splitAt, timelineDuration, type TimelineClip } from './timeline';
 import { cleanSpeed, fixSpeedKeys, localAt, mediaAt, moveSpeedKey, playLength, rampPreset, RAMP_PRESETS, removeSpeedKey, setSpeedKey, speedAt, speedRange, type SpeedEase, type SpeedKey } from './speed';
 
 const S = 1e6;
@@ -124,4 +124,12 @@ describe('presets', () => {
     }
   });
   it('knows the slowest clean speed', () => expect([cleanSpeed(240, 30), cleanSpeed(120, 30), cleanSpeed(60, 30), cleanSpeed(24, 30)]).toEqual([0.125, 0.25, 0.5, 1]));
+});
+
+it('reattaches the right half once after cutting detached sound', () => {
+  const one = addClip(emptyTimeline(), clip({ inUs: 0, outUs: 8e6 }));
+  const two = splitAt(detachAudio(one, one.clips[0]!.id), 4e6);
+  const result = reattachAudio(two, two.clips[1]!.id);
+  expect(result.audio.map(a => [a.startUs, a.inUs, a.outUs])).toEqual([[0, 0, 4e6]]);
+  expect(result.clips.map(c => c.audioDetached)).toEqual([true, false]);
 });

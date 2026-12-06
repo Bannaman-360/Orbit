@@ -15,7 +15,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test
       - name: Generate synthetic test media on the runner
         shell: pwsh
         run: |

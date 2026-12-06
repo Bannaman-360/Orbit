@@ -139,7 +139,7 @@ export function gradeFromPreset(name: string): Grade {
  * Changes switched off for comparison (like the eye buttons in Lightroom): 'grade.exposure',
  * 'grade.lutMix' (the LUT), 'fx.grain', 'motionBlur'… The settings are kept; they just aren't applied.
  */
-export type OffKey = `grade.${keyof Grade}` | `fx.${keyof Effects}` | 'motionBlur' | 'wheels' | `wheels.${WheelName}` | 'curves' | 'qualifier' | 'denoise' | 'film';
+export type OffKey = `grade.${keyof Grade}` | `fx.${keyof Effects}` | 'motionBlur' | 'wheels' | `wheels.${WheelName}` | 'curves' | 'qualifier' | 'denoise' | 'film' | 'match';
 
 /** The look as shown, with the switched-off changes left out. */
 export function withOff(look: Look, off: readonly string[] | undefined): Look {

@@ -81,6 +81,8 @@ export interface PresentInput {
   film?: { key: string; lut: Lut3D; mix: number } | null;
   /** Noise reduction: strengths 0..1, and frames the temporal part looks back over. */
   denoise?: { spatial: number; temporal: number; frames: number } | null;
+  /** Shot match, 8 uniforms (shotMatchUniforms in project/shotMatch.ts), after the grade and before the LUT. */
+  match?: number[] | null;
 }
 
 /**
@@ -177,7 +179,7 @@ export function sharedDevice(): Promise<GPUDevice> {
 const REFRAME_UNIFORM_BYTES = 16 * 14 + 64 * 6 + 16 * 27 + 16 * 3 + 16 * 4 + 16 * SEAM_BINS;
 /** Rolling-shutter matrices per frame, top row to bottom. */
 export const SHUTTER_ROWS = 9;
-const FINISH_UNIFORM_BYTES = 16 * 48;
+const FINISH_UNIFORM_BYTES = 16 * 50;
 
 const mode0 = (i: PushInput) => i.mode === '360';
 
@@ -484,6 +486,7 @@ export class ReframeRenderer {
       x2?.bloom ?? 0, 0, 0, 0,
       // winE, winC, winS, winT, then winH, winSh, winTi, winBl, winSp, winGr, winGl.
       ...wins(0, 1, 4, 5, 2, 3, 6, 7, 8, 9, 10),
+      ...(input.match && !input.bypass && input.match.length === 8 ? input.match : [1, 1, 1, 0, 0, 1, 1, 1]),
     ]);
     const buf = new ArrayBuffer(FINISH_UNIFORM_BYTES);
     new Uint32Array(buf, 0, 8).set(u32);

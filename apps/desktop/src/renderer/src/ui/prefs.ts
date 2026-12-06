@@ -65,7 +65,7 @@ export const DEFAULT_BARS: Record<BarId, BarPrefs> = {
 export const DEFAULT_SECTIONS: Record<string, string[]> = {
   reframe: ['Keyframes', 'Curves', 'Subject tracking', 'View', 'Framing', 'Lens', 'Lens details', 'Transform', 'Smart reframe', 'Debug'],
   stabilize: ['Stabilization', 'Crop', 'Horizon', 'Direction lock'],
-  color: ['Input color', 'Presets', 'Light', 'Color', 'Color wheels', 'Color curves', 'Qualifier', 'Detail', 'Noise reduction', 'LUT', 'Film looks', 'Lens match', 'Match clips'],
+  color: ['Input color', 'Presets', 'Light', 'Color', 'Color wheels', 'Color curves', 'Qualifier', 'Detail', 'Noise reduction', 'LUT', 'Film looks', 'Shot match', 'Lens match', 'Match clips'],
   effects: ['Masks', 'Motion blur (ND filter)', 'Speed & lens', 'Film & light', 'Glitch & tape', 'Quick looks'],
   clip: ['Layout', 'Speed', 'Smooth slow motion', 'HiLight tags', 'Airtime', 'Audio', 'Sound tools', 'Trim'],
   'sel:text': ['Text', 'Motion title', 'Font', 'Colour & effect', 'Text path', 'Position', 'Overlay timing'],

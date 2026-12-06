@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+**Shot match** (Pro)
+- Make two cameras look alike. In Color ▸ Shot match, pick the clip to match to and press Match: the app looks at five moments of both clips and evens out colour balance, brightness and how strong colours are, like Shot Match in DaVinci Resolve. "Match all clips to this one" does every other clip in one go (a GoPro and an Insta360 on the same ride, or a clip shot as the sun went in). The match is kept apart from your grade, so you can still change the grade, and the LUT and film look go on top. Strength sets how much is used, its switch compares with and without, and Remove takes it off. It's copied with Copy attributes ▸ Color grade and saved with the project.
+
+**Voice cleanup** (Pro, AI)
+- Clear talking on a windy ride. In Sound tools, Voice cleanup takes wind, engine, tyre and road noise out from under the voice, like Enhance Speech in Premiere and Voice Isolation in Resolve. 100% keeps only the voice; less lets some of the ride back in, and changing it is instant. Each file is cleaned once, on this computer, and kept (about 5× faster than it plays); until it's done you hear it as recorded, and AI progress shows how far it's got. The first time, the voice model (16 MB) downloads. On a test of speech under gusting wind and an engine, the noise between words went down by 32 dB and the voice came through 12 dB clearer. Exports wait for the cleanup, so they always have it.
+
 **Smart reframe**
 - Smart reframe's keyframes now only point the view. Zoom, fisheye, tilt, roll and colour stay your own: change them once and the whole clip follows, instead of only at one of the many keyframes smart reframe made. Your own keyframes still animate them as before, and a smart reframe keyframe you change becomes one of your own (it stays if you remove smart reframe).
 - Flip view 180° (360 clips, in the Smart reframe panel). Turns the whole clip round to face the opposite way, front to back and up to down. Use it when smart reframe points backwards, or to look back the way you came. Press again to turn it back.

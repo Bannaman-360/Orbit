@@ -376,6 +376,8 @@ ipcMain.handle('motion:path', (_e, src: string) => workedOutPath(src, 'motion', 
 ipcMain.handle('words:path', (_e, src: string) => workedOutPath(src, 'words', 'json'));
 /** Where a file's sound levels and spectrum are kept (see soundSpectrum.ts). */
 ipcMain.handle('sound:path', (_e, src: string, tag: string) => workedOutPath(src, 'sound', 'bin', String(tag ?? '')));
+/** Where a file's sound with the voice cleaned up is kept (see voiceClean.ts). */
+ipcMain.handle('voice:path', (_e, src: string, tag: string) => workedOutPath(src, 'voice', 'pcm', String(tag ?? '')));
 const inProxyDir = (p: string) => inside(p, proxyDir());
 ipcMain.handle('proxy:path', async (_e, src: string, level: number, tag = '') => {
   if (!canRead(src)) throw new Error('File access denied');

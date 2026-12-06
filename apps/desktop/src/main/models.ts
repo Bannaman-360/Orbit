@@ -30,6 +30,10 @@ export const MODELS: ModelInfo[] = [
     id: 'rife-4.25-lite', name: 'Smooth slow motion (RIFE 4.25 lite)', what: 'Smooth slow motion', licence: 'MIT (hzwer)',
     files: [{ name: 'rife_v425lite.onnx', size: 22677513, sha256: '702802d0862ab78f2d72133c6bc3768e7e89b81756f7cd51d1055a2fe3d06577', hf: hf('t9749/rife-4.25-lite-onnx', '8d1488a82e19fd2f2ca5b3ee1d1bfacd6787b9df', 'rife_v425lite.onnx') }],
   },
+  {
+    id: 'deepfilternet3', name: 'Voice cleanup (DeepFilterNet3)', what: 'Voice cleanup', licence: 'MIT or Apache-2.0 (Hendrik Schröter), ONNX export by grazder/torchDF',
+    files: [{ name: 'denoiser_model.onnx', size: 16104687, sha256: 'fe5eb64fa2e4154c83f8e4935e82871c850c154387ee892e0ab65fe179e7d8c9', hf: hf('kimtos-labs/denoiser-dfn3', '888f33c41851d7168ae31c3637c323b9e2f3c2a4', 'denoiser_model.onnx') }],
+  },
 ];
 
 /** Models the app no longer uses (Real-ESRGAN went with sharper pictures): deleted from this

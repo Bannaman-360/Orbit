@@ -25,6 +25,7 @@ import { TransitionTile } from './TransitionTiles';
 import { analysed, canAnalyse, motionFromPicture } from './flowStab';
 import { ProBadge } from './Pro';
 import { CurvesSection, FilmSection, NoiseSection, QualifierSection, WheelsSection, type GradingProps } from './Grading';
+import { ShotMatchSection } from './ShotMatch';
 import { fmtSpeed } from './SpeedLine';
 import { CurveEditor } from './CurveEditor';
 import { DEL_KEY } from './ui/keys';
@@ -108,6 +109,10 @@ export interface InspectorProps {
   lensBusy: boolean;
   onLensesToAll: () => void;
   onGradeToAll: () => void;
+  /** Shot match: this clip to another, or every other clip to this one; what it says while it works. */
+  onShotMatch: (referenceId: string) => void;
+  onShotMatchAll: () => void;
+  shotMatchBusy: string | null;
   /** This clip's lens (as shown now) on every clip of the same kind. */
   onLensToAll: () => void;
   onLoadLut: () => void;
@@ -821,6 +826,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
     'Qualifier': <QualifierSection {...grading} />,
     'Noise reduction': <NoiseSection {...grading} />,
     'Film looks': <FilmSection {...grading} />,
+    'Shot match': <ShotMatchSection clip={clip} timeline={p.timeline} onClip={p.onClip} sw={sw} busy={p.shotMatchBusy} onMatchTo={p.onShotMatch} onMatchAllToThis={p.onShotMatchAll} />,
     'Quick looks': (
         <Section title="Quick looks">
           <div className="chips">
@@ -942,8 +948,8 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
       </Section>
     ),
     'Sound tools': hasSound && !clip.audioDetached && (
-        <Section title="Sound tools" pro badge={clip.sound?.voice ? 'Talking' : isNeutralSound(clip.sound) ? undefined : 'On'}>
-          <SoundTools sound={clip.sound} onSound={(sound, key) => p.onClip({ sound }, key)} />
+        <Section title="Sound tools" pro badge={clip.sound?.clean ? 'Voice cleanup' : clip.sound?.voice ? 'Talking' : isNeutralSound(clip.sound) ? undefined : 'On'}>
+          <SoundTools sound={clip.sound} voicePath={clip.mediaPath} onSound={(sound, key) => p.onClip({ sound }, key)} />
         </Section>
     ),
     'Transform': <TransformSection p={p} look={look} keyed={keyed} picture={!is360 && clip.fit !== 'fill'} />,
@@ -1172,7 +1178,7 @@ function AudioPanel(p: InspectorProps & { audio: AudioClip }) {
         </Section>
         ), ...(linked ? {} : { 'Fit to length': <MusicFitSection {...p} audio={a} /> }), 'Sound tools': (
         <Section title="Sound tools" pro badge={a.sound?.duck ? 'Ducking' : isNeutralSound(a.sound) ? undefined : 'On'}>
-          <SoundTools sound={a.sound} music={!linked} hasVoiceClips={[...p.timeline.clips, ...p.timeline.connected, ...p.timeline.audio].some((c) => c.sound?.voice)} onSound={(sound, key) => p.onAudio({ sound }, key)} />
+          <SoundTools sound={a.sound} voicePath={linked ? a.path : undefined} music={!linked} hasVoiceClips={[...p.timeline.clips, ...p.timeline.connected, ...p.timeline.audio].some((c) => c.sound?.voice)} onSound={(sound, key) => p.onAudio({ sound }, key)} />
         </Section>
         ) }} />
         <div className="row-buttons">

@@ -2,14 +2,18 @@
 // a compressor, and (music) ducking under talking. Changes are heard on the next play.
 
 import { COMP_PRESETS, NO_SOUND_FX, SOUND_PRESETS, isNeutralSound, type CompPreset, type SoundFx } from '@ace/project';
+import { megabytes, useModels } from './aiModels';
 import { Seg, Slider } from './ui';
+import { checkVoice, cleanVoice, useVoiceVersion, VOICE_MODEL, voiceState } from './voiceClean';
 
 const db = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`;
 const hz = (v: number) => (v ? `${Math.round(v)} Hz` : 'Off');
 const pct = (v: number) => (v ? `${Math.round(v * 100)}%` : 'Off');
 
-export function SoundTools({ sound, onSound, music, hasVoiceClips }: {
+export function SoundTools({ sound, onSound, music, hasVoiceClips, voicePath }: {
   sound: SoundFx | undefined;
+  /** The video file whose own sound this is (offers voice cleanup). */
+  voicePath?: string;
   onSound: (s: SoundFx | undefined, key: string) => void;
   /** Music (not a clip's own sound): offers ducking instead of "this is talking". */
   music?: boolean;
@@ -19,7 +23,7 @@ export function SoundTools({ sound, onSound, music, hasVoiceClips }: {
   const s = sound ?? NO_SOUND_FX;
   const set = (patch: Partial<SoundFx>, key: string) => {
     const next = { ...s, ...patch };
-    const empty = isNeutralSound(next) && !next.voice && !next.duck;
+    const empty = isNeutralSound(next) && !next.voice && !next.duck && !next.clean;
     onSound(empty ? undefined : next, key);
   };
   return (
@@ -28,8 +32,9 @@ export function SoundTools({ sound, onSound, music, hasVoiceClips }: {
         {SOUND_PRESETS.filter(([name]) => !music || name !== 'Talking').map(([name, patch]) => (
           <button key={name} onClick={() => set(patch, `snd-preset-${name}`)}>{name}</button>
         ))}
-        {sound && <button onClick={() => onSound(sound.duck || sound.voice ? { ...NO_SOUND_FX, ...(sound.duck ? { duck: sound.duck } : {}), ...(sound.voice ? { voice: true } : {}) } : undefined, 'snd-reset')}>Reset</button>}
+        {sound && <button onClick={() => onSound(sound.duck || sound.voice || sound.clean ? { ...NO_SOUND_FX, ...(sound.duck ? { duck: sound.duck } : {}), ...(sound.voice ? { voice: true } : {}), ...(sound.clean ? { clean: sound.clean } : {}) } : undefined, 'snd-reset')}>Reset</button>}
       </div>
+      {voicePath && <VoiceCleanup path={voicePath} amount={s.clean ?? 0} onAmount={(v) => set({ clean: v || undefined }, 'snd-clean')} />}
       <Slider label="Wind reduction" value={s.wind} min={0} max={1} step={0.01} reset={0} format={pct} hint="Turns down the low roar of wind across the microphones and keeps voices and engine sound." onChange={(v) => set({ wind: v }, 'snd-wind')} />
       <Slider label="Low cut" value={s.lowCut} min={0} max={300} step={1} reset={0} format={hz} hint="Removes rumble below this pitch (80–120 Hz suits most rides)." onChange={(v) => set({ lowCut: v < 20 ? 0 : v }, 'snd-lowcut')} />
       <Slider label="Bass" value={s.low} min={-12} max={12} step={0.5} reset={0} format={db} onChange={(v) => set({ low: v }, 'snd-low')} />
@@ -49,5 +54,31 @@ export function SoundTools({ sound, onSound, music, hasVoiceClips }: {
         </label>
       )}
     </>
+  );
+}
+
+/** Voice cleanup (AI): how much of the cleaned voice is heard, and how far the file's cleanup has got. */
+function VoiceCleanup({ path, amount, onAmount }: { path: string; amount: number; onAmount: (v: number) => void }) {
+  useVoiceVersion();
+  const model = useModels().find((m) => m.id === VOICE_MODEL);
+  const st = voiceState(path);
+  if (st.state === 'none' && amount > 0) void checkVoice(path).then((x) => { if (x.state === 'none') void cleanVoice(path).catch(() => {}); });
+  const start = (v: number) => { onAmount(v); if (v > 0 && voiceState(path).state !== 'ready') void cleanVoice(path).catch(() => {}); };
+  return (
+    <div className="voice-clean" data-voice-clean>
+      <Slider label="Voice cleanup" value={amount} min={0} max={1} step={0.01} reset={0} format={pct}
+        hint="AI takes wind, engine, tyre and road noise out from under talking, like Enhance Speech in Premiere. 100% keeps only the voice; less lets some of the ride back in."
+        onChange={(v) => start(v)} />
+      {amount === 0 && <div className="row-buttons"><button onClick={() => start(0.8)}>Clean up the voice</button></div>}
+      {amount > 0 && st.state === 'working' && (
+        <p className="hint" aria-live="polite" data-voice-state="working">
+          {st.stage === 'download' ? `Getting the voice model (${megabytes(model?.bytes ?? 16e6)}, once)…` : `Cleaning up this file’s sound: ${Math.round(st.fraction * 100)}%. It’s done once and kept; until then you hear it as recorded.`}
+        </p>
+      )}
+      {amount > 0 && st.state === 'failed' && (
+        <p className="hint error" data-voice-state="failed">Voice cleanup didn’t work: {st.error}. <button className="link" onClick={() => void cleanVoice(path).catch(() => {})}>Try again</button></p>
+      )}
+      {amount > 0 && st.state === 'ready' && <p className="hint" data-voice-state="ready">Cleaned. Changes are heard on the next play.</p>}
+    </div>
   );
 }

@@ -23,3 +23,4 @@ export * from './attributes';
 export * from './musicFit';
 export * from './autoEdit';
 export * from './rideSearch';
+export * from './shotMatch';

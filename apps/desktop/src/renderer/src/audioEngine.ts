@@ -6,6 +6,7 @@ import { keepsPitch, stretchedSound } from './stretch';
 import { BLOCK_PAD_S, clipSound, getMedia, getMusic, mediaNow, musicNow, type Sound } from './media';
 import { compSettings, isNeutralSound, type SoundFx } from '@ace/project';
 import workletUrl from './soundWorklet.ts?worker&url';
+import { prepareVoice, voicedSound } from './voiceClean';
 
 type Ctx = BaseAudioContext;
 
@@ -166,8 +167,9 @@ function voices(ctx: Ctx, dest: AudioNode, tl: Timeline, T: number, when: number
     return q;
   };
   tl.clips.forEach((c, i) => {
-    const sound = sounds.get(c.mediaPath);
-    if (!sound || c.volume <= 0 || c.audioDetached) return;
+    const own = sounds.get(c.mediaPath);
+    if (!own || c.volume <= 0 || c.audioDetached) return;
+    const { sound, key: soundId } = voicedSound(own, c.mediaPath, c.sound?.clean);
     const s = starts[i]!, d = clipDuration(c);
     if (s + d <= T) return;
     const skip = Math.max(0, T - s); // timeline µs already played
@@ -187,21 +189,22 @@ function voices(ctx: Ctx, dest: AudioNode, tl: Timeline, T: number, when: number
       g.gain.setValueAtTime(Math.max(0, env(from)), at + (from - x0));
       ramp(from, len);
     }
-    add(sound, g, at, c, skip, d - skip, c.muteBelow, c.mediaPath);
+    add(sound, g, at, c, skip, d - skip, c.muteBelow, soundId);
   });
 
   // Clips on the tracks above the main row (not on muted or hidden tracks), cut at the end of the edit.
   const total = timelineDuration(tl);
   for (const c of heardConnected(tl)) {
-    const sound = sounds.get(c.mediaPath);
+    const own = sounds.get(c.mediaPath);
     const s = c.startUs, d = Math.min(playLength(c), total - s);
-    if (!sound || c.volume <= 0 || d <= 0 || s + d <= T) continue;
+    if (!own || c.volume <= 0 || d <= 0 || s + d <= T) continue;
+    const { sound, key: soundId } = voicedSound(own, c.mediaPath, c.sound?.clean);
     const skip = Math.max(0, T - s);
     const g = ctx.createGain();
     g.connect(soundChain(ctx, c.sound, outFor(c.id, s, s + d), made, tapFor(c.sound)));
     const at = when + Math.max(0, s - T) / 1e6;
     g.gain.setValueAtTime(c.volume, at);
-    add(sound, g, at, c, skip, d - skip, c.muteBelow, c.mediaPath);
+    add(sound, g, at, c, skip, d - skip, c.muteBelow, soundId);
   }
 
   for (const a of tl.audio) {
@@ -228,7 +231,9 @@ function voices(ctx: Ctx, dest: AudioNode, tl: Timeline, T: number, when: number
     const t0 = skip / 1e6;
     g.gain.setValueAtTime(env(t0), at);
     for (let x = Math.ceil(t0 * 10) / 10; x <= len; x += 0.1) g.gain.linearRampToValueAtTime(env(x), at + (x - t0));
-    add(m.sound, g, at, a, skip, end - start - skip, a.muteBelow, a.path);
+    // (A clip's own sound moved onto the sound row keeps its voice cleanup.)
+    const heard = a.linkedClipId ? voicedSound(m.sound, a.path, a.sound?.clean) : { sound: m.sound, key: a.path };
+    add(heard.sound, g, at, a, skip, end - start - skip, a.muteBelow, heard.key);
   }
   return out;
 }
@@ -315,6 +320,14 @@ function feed(ctx: Ctx, v: Voice, until: number, now: number, nodes: AudioSchedu
   return null;
 }
 
+/** Files whose voice cleanup the timeline hears. */
+export function voicePaths(tl: Timeline): string[] {
+  const out = new Set<string>();
+  for (const c of [...tl.clips, ...heardConnected(tl)]) if ((c.sound?.clean ?? 0) > 0 && c.volume > 0 && !c.audioDetached) out.add(c.mediaPath);
+  for (const a of tl.audio) if ((a.sound?.clean ?? 0) > 0 && a.linkedClipId && a.volume > 0) out.add(a.path);
+  return [...out];
+}
+
 /** Everything with sound that the timeline needs. */
 export async function loadTimelineAudio(tl: Timeline): Promise<Map<string, Sound | null>> {
   const out = new Map<string, Sound | null>();
@@ -354,19 +367,21 @@ export class AudioPlayer {
   prime(tl: Timeline, T: number) {
     const starts = clipStarts(tl);
     tl.clips.forEach((c, i) => {
-      const s = this.sounds.get(c.mediaPath), from = starts[i]!;
-      if (!s || c.audioDetached || from + clipDuration(c) <= T || from > T + 2e6) return;
+      const own = this.sounds.get(c.mediaPath), from = starts[i]!;
+      if (!own || c.audioDetached || from + clipDuration(c) <= T || from > T + 2e6) return;
+      const { sound: s, key } = voicedSound(own, c.mediaPath, c.sound?.clean);
       const local = Math.max(0, T - from);
       if (s.blockS === Infinity) return;
-      if (keepsPitch(c)) { const st = stretchedSound(s, c, c.mediaPath); void st.fetch(Math.floor(local / 1e6 / st.blockS)); return; }
+      if (keepsPitch(c)) { const st = stretchedSound(s, c, key); void st.fetch(Math.floor(local / 1e6 / st.blockS)); return; }
       const block = (l: number) => Math.max(0, Math.floor(mediaAt(c, l) / 1e6 / s.blockS));
       void s.fetch(block(local)); void s.fetch(block(local + 3e6));
     });
     for (const c of heardConnected(tl)) {
-      const s = this.sounds.get(c.mediaPath);
-      if (!s || s.blockS === Infinity || c.startUs + playLength(c) <= T || c.startUs > T + 2e6) continue;
+      const own = this.sounds.get(c.mediaPath);
+      if (!own || own.blockS === Infinity || c.startUs + playLength(c) <= T || c.startUs > T + 2e6) continue;
+      const { sound: s, key } = voicedSound(own, c.mediaPath, c.sound?.clean);
       const local = Math.max(0, T - c.startUs);
-      if (keepsPitch(c)) { const st = stretchedSound(s, c, c.mediaPath); void st.fetch(Math.floor(local / 1e6 / st.blockS)); continue; }
+      if (keepsPitch(c)) { const st = stretchedSound(s, c, key); void st.fetch(Math.floor(local / 1e6 / st.blockS)); continue; }
       void s.fetch(Math.max(0, Math.floor(mediaAt(c, local) / 1e6 / s.blockS)));
     }
     for (const a of tl.audio) {
@@ -416,6 +431,8 @@ export class AudioPlayer {
 
 /** Renders the whole edit's audio for export. Returns null if the edit is silent. */
 export async function mixTimeline(tl: Timeline, durationUs: number, sampleRate = 48000): Promise<AudioBuffer | null> {
+  // Voice cleanup is worked out first (once per file), so the export hears it.
+  await prepareVoice(voicePaths(tl)).catch((e) => { throw new Error(`Voice cleanup didn’t work (${e instanceof Error ? e.message : e}). Check the internet connection if the voice model still has to download, or turn Voice cleanup off for those clips.`); });
   const sounds = await loadTimelineAudio(tl);
   const anything = [...sounds.values()].some(Boolean) || tl.audio.some((a) => musicNow.has(a.path));
   if (!anything || durationUs <= 0) return null;

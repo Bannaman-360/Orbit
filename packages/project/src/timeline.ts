@@ -16,6 +16,7 @@ import { newId } from './id';
 import type { Sequence } from './compound';
 import type { MulticamGroup } from './multicam';
 import { cleanSound, type SoundFx } from './sound';
+import { cleanShotMatch, type ShotMatch } from './shotMatch';
 import { cleanCurves, cleanDenoise, cleanFilm, cleanQualifiers, cleanWheels, type Denoise, type FilmChoice, type GradeCurves, type Qualifier } from './grading';
 
 export type TransitionKind =
@@ -159,6 +160,8 @@ export interface TimelineClip {
   denoise?: Denoise;
   /** One of our film looks, over the grade. */
   film?: FilmChoice;
+  /** Shot match: colour matched to another clip, after the grade and before the LUT and film look (see shotMatch.ts). */
+  match?: ShotMatch;
   /** Smart reframe set this clip's view (a Pro feature; see pro.ts). */
   smartReframed?: boolean;
   /** How the clip was before smart reframe, so it can be taken off again (see `withoutSmartReframe`). */
@@ -650,11 +653,11 @@ function withEnhance(c: TimelineClip): TimelineClip {
 }
 /** A clip with its pro grading made safe (parts that do nothing are dropped). */
 function withGrading(c: TimelineClip): TimelineClip {
-  const { curves: rc, qualifiers: rqs, denoise: rd, film: rf, ...rest } = c;
+  const { curves: rc, qualifiers: rqs, denoise: rd, film: rf, match: rm, ...rest } = c;
   // Projects from before several qualifiers were allowed kept one, as `qualifier`.
   const { qualifier: rq, ...kept } = rest as typeof rest & { qualifier?: unknown };
-  const curves = cleanCurves(rc), qualifiers = cleanQualifiers(rqs, rq), denoise = cleanDenoise(rd), film = cleanFilm(rf);
-  return { ...kept, ...(curves ? { curves } : {}), ...(qualifiers ? { qualifiers } : {}), ...(denoise ? { denoise } : {}), ...(film ? { film } : {}) };
+  const curves = cleanCurves(rc), qualifiers = cleanQualifiers(rqs, rq), denoise = cleanDenoise(rd), film = cleanFilm(rf), match = cleanShotMatch(rm);
+  return { ...kept, ...(curves ? { curves } : {}), ...(qualifiers ? { qualifiers } : {}), ...(denoise ? { denoise } : {}), ...(film ? { film } : {}), ...(match ? { match } : {}) };
 }
 /** Clip or music with its sound settings made safe (or dropped). */
 function withSound<T extends { sound?: SoundFx }>(x: T): T {

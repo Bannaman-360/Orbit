@@ -202,6 +202,40 @@ describe('moving every smart reframe keyframe at once', () => {
     back.keyframes.forEach((k, i) => { expect(k.look.yaw).toBeCloseTo(r.keyframes[i]!.look.yaw, 9); expect(k.look.pitch).toBe(0); });
   });
 
+  it('zooms and bends every keyframe by the same amount, and puts them back exactly', () => {
+    const r = spin();
+    const s = apply(apply(r, 'fov', -20), 'fisheye', 0.25);
+    expect(shiftOf(s, 'fov')).toBe(-20);
+    expect(shiftOf(s, 'fisheye')).toBe(0.25);
+    s.keyframes.forEach((k, i) => {
+      expect(k.look.fov).toBeCloseTo(r.keyframes[i]!.look.fov - 20, 9);
+      expect(k.look.fisheye).toBeCloseTo(r.keyframes[i]!.look.fisheye + 0.25, 9);
+      expect(k.look.yaw).toBeCloseTo(r.keyframes[i]!.look.yaw, 9);
+    });
+    expect(s.keyframes.find((k) => k.id === 'mine')!.look.fov).toBeCloseTo(50, 9);
+    const back = { ...s, ...unshiftReframe(s) };
+    expect(back.reframeShift).toBeUndefined();
+    back.keyframes.forEach((k, i) => { expect(k.look.fov).toBeCloseTo(r.keyframes[i]!.look.fov, 9); expect(k.look.fisheye).toBeCloseTo(r.keyframes[i]!.look.fisheye, 9); });
+  });
+
+  it('zoom stops at the lens’s ends, and still comes back exactly from there', () => {
+    const r = spin(), range = { fov: [5, 110] as [number, number] };
+    let s = r;
+    for (const v of [5, 30, 60, -10, 45]) s = { ...s, ...shiftReframe(s, 'fov', v, range) };
+    expect(s.keyframes.every((k) => k.look.fov <= 110)).toBe(true);
+    // Taken off without the range (as Remove smart reframe does), it still uses the one the move was made with.
+    const back = { ...s, ...unshiftReframe(s) };
+    back.keyframes.forEach((k, i) => expect(k.look.fov).toBeCloseTo(r.keyframes[i]!.look.fov, 9));
+  });
+
+  it('a move saved before zoom and fisheye could move still works', () => {
+    const s = apply(spin(), 'yaw', 30);
+    const old = { ...s, reframeShift: { ...s.reframeShift!, base: Object.fromEntries(Object.entries(s.reframeShift!.base).map(([id, b]) => [id, { yaw: b.yaw, pitch: b.pitch, x: b.x, y: b.y }])) } };
+    const z = apply(old, 'fov', 10);
+    z.keyframes.forEach((k, i) => { expect(wrap(k.look.yaw - s.keyframes[i]!.look.yaw)).toBeCloseTo(0, 6); expect(k.look.fov).toBeCloseTo(s.keyframes[i]!.look.fov + 10, 9); });
+    expect(apply(apply(z, 'fov', 0), 'yaw', 0).reframeShift).toBeUndefined();
+  });
+
   it('a keyframe changed after the move keeps that change when the move changes', () => {
     const s = apply(spin(), 'yaw', 20);
     const id = s.keyframes[1]!.id;

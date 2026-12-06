@@ -7,7 +7,7 @@
 // version there, so the walkthrough only shows what's new. `--selftest-all=1` shows every feature.
 // A new feature adds its walkthrough here, with release 'next', in the same change.
 
-import { addClip, emptyTimeline, lookAt, lookDistance, newAudioClip, newClip, type Timeline, type TimelineClip } from '@ace/project';
+import { addClip, emptyTimeline, lookAt, lookDistance, newAudioClip, newClip, pathKeyframes, reframeBefore, type Timeline, type TimelineClip } from '@ace/project';
 import { ace } from './api';
 import { getMedia, type Media } from './media';
 import type { EditorApi } from './selftest';
@@ -331,6 +331,44 @@ const FEATURES: Feature[] = [
       w.check('every 360 clip is Very wide (150°), not keyframed', fovs.length > 0 && fovs.every((f) => f.every((x) => Math.round(x) === 150)), fovs);
       await w.say('Done', `${tl.clips.length} clips, every 360 one at 150°.`, 300);
       await w.play(0, 6);
+    },
+  },
+  {
+    name: 'Smart reframe: zoom and fisheye on every keyframe',
+    release: 'next',
+    async run(w) {
+      const lap = await w.media('GS010083.360');
+      if (!w.check('the test ride is there (fixtures/max2/GS010083.360)', !!lap)) return;
+      await w.api.importPaths([lap!.path]);
+      // A clip as smart reframe leaves it: a turning view made of keyframes.
+      const c0: TimelineClip = { ...newClip(lap!.path, lap!.durationUs, true), inUs: 0, outUs: 10 * S };
+      const path = [{ t: 0, v: -0.4 }, { t: 3 * S, v: 0.3 }, { t: 6 * S, v: -0.2 }, { t: 9 * S, v: 0.4 }];
+      const c: TimelineClip = { ...c0, keyframes: pathKeyframes(c0, path, (l, v) => ({ ...l, yaw: v * 120 })), smartReframed: true, reframeBefore: reframeBefore(c0) };
+      w.api.setTimeline(addClip(emptyTimeline(), c));
+      w.api.player.seek(2 * S);
+      const fovs = () => w.clip(c.id)!.keyframes.map((k) => k.look.fov);
+      const bends = () => w.clip(c.id)!.keyframes.map((k) => k.look.fisheye);
+      const was = fovs();
+      await w.say('Smart reframe', 'Besides pan and tilt, you can now widen or tighten every keyframe at once, and add fisheye to all of them.', 3000);
+      const sec = await w.section('Smart reframe');
+      if (!w.check('Inspector has a Smart reframe section', !!sec)) return;
+      await w.say('Field of view, all keyframes', '20° wider at every keyframe.', 600);
+      if (!w.check('there is a Field of view slider for all keyframes', await w.slide(sec, 'Field of view, all keyframes', 20))) return;
+      w.check('every keyframe is 20° wider', fovs().every((f, i) => Math.abs(f - was[i]! - 20) < 0.01), fovs());
+      const shown = (t: number) => { const k = w.clip(c.id)!; return lookAt(k.keyframes, k.look, t * S).fov; };
+      w.check('and so is the view all through the clip', [1, 4.5, 8].every((t) => Math.abs(shown(t) - lookAt(c.keyframes, c.look, t * S).fov - 20) < 0.01), [1, 4.5, 8].map(shown));
+      await w.play(0, 4);
+      const sec2 = await w.section('Smart reframe');
+      await w.say('Fisheye, all keyframes', '30% more fisheye at every keyframe.', 600);
+      if (!w.check('there is a Fisheye slider for all keyframes', await w.slide(sec2, 'Fisheye, all keyframes', 0.3))) return;
+      w.check('every keyframe has 30% more fisheye', bends().every((b) => Math.abs(b - 0.3) < 0.01), bends());
+      w.check('the turn of the view is kept', w.clip(c.id)!.keyframes.every((k, i) => Math.abs(k.look.yaw - c.keyframes[i]!.look.yaw) < 1e-6));
+      await w.play(0, 4);
+      const sec3 = await w.section('Smart reframe');
+      await w.say('Back to 0', 'Both at 0 put every keyframe back as it was.', 600);
+      await w.slide(sec3, 'Field of view, all keyframes', 0);
+      await w.slide(sec3, 'Fisheye, all keyframes', 0);
+      w.check('at 0 every keyframe is as it was', fovs().every((f, i) => Math.abs(f - was[i]!) < 1e-6) && bends().every((b) => Math.abs(b) < 1e-6), { fov: fovs(), fisheye: bends() });
     },
   },
 ];

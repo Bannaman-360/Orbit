@@ -6,7 +6,7 @@
 
 import { lookAt, sortKeys, type Keyframe } from './keyframes';
 import type { Look } from './look';
-import type { ReframeBefore, ReframeShift, ShiftView, TimelineClip } from './timeline';
+import type { ReframeBefore, ReframeShift, ShiftRange, ShiftView, TimelineClip } from './timeline';
 
 /** A value at a media time (µs), with how sure the measurement is (0–1, missing = 1). */
 export interface PathPoint { t: number; v: number; w?: number }
@@ -233,62 +233,74 @@ export function clipWithoutSmartReframe<C extends TimelineClip>(c: C): C {
 
 // --- Moving every keyframe together ---
 // When smart reframe points the wrong way (say 30° off), one move fixes the whole clip: every
-// keyframe turns, tilts or pans by the same amount, so the move keeps its shape.
+// keyframe turns, tilts, pans, zooms or bends by the same amount, so the move keeps its shape.
 
-export type ShiftAxis = 'yaw' | 'pitch' | 'x' | 'y';
-const AXES: ShiftAxis[] = ['yaw', 'pitch', 'x', 'y'];
+export type ShiftAxis = 'yaw' | 'pitch' | 'x' | 'y' | 'fov' | 'fisheye';
+const AXES: ShiftAxis[] = ['yaw', 'pitch', 'x', 'y', 'fov', 'fisheye'];
 const wrapDeg = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+
+/** Where the zoom and fisheye stop by default (the 360 lens's ends; regular clips pass their own). */
+const FOV_RANGE: [number, number] = [1, 360];
+const FISHEYE_RANGE: [number, number] = [-0.5, 1]; // MIN_FISHEYE in media360's projection.ts
 
 /** How far every keyframe is moved along one axis (0 = not moved). */
 export const shiftOf = (c: Pick<TimelineClip, 'reframeShift'>, axis: ShiftAxis): number => c.reframeShift?.[axis] ?? 0;
 
-const viewOf = (l: Look): ShiftView => ({ yaw: l.yaw, pitch: l.pitch, x: l.pan?.x ?? 0, y: l.pan?.y ?? 0 });
+type View = Required<ShiftView>;
+const viewOf = (l: Look): View => ({ yaw: l.yaw, pitch: l.pitch, x: l.pan?.x ?? 0, y: l.pan?.y ?? 0, fov: l.fov, fisheye: l.fisheye });
 
-/** A view moved by s (turns wrap round; tilt and the part shown stop at their ends). */
-function moved(v: ShiftView, s: Partial<Record<ShiftAxis, number>>): ShiftView {
+/** A view moved by s (turns wrap round; tilt, the part shown, zoom and fisheye stop at their ends). */
+function moved(v: View, s: Partial<Record<ShiftAxis, number>>, r: ShiftRange = {}): View {
+  const [f0, f1] = r.fov ?? FOV_RANGE, [e0, e1] = r.fisheye ?? FISHEYE_RANGE;
   return {
     yaw: s.yaw ? wrapDeg(v.yaw + s.yaw) : v.yaw,
     pitch: s.pitch ? clamp(v.pitch + s.pitch, -90, 90) : v.pitch,
     x: s.x ? clamp(v.x + s.x, -1, 1) : v.x,
     y: s.y ? clamp(v.y + s.y, -1, 1) : v.y,
+    fov: s.fov ? clamp(v.fov + s.fov, f0, f1) : v.fov,
+    fisheye: s.fisheye ? clamp(v.fisheye + s.fisheye, e0, e1) : v.fisheye,
   };
 }
 
-const sameView = (a: ShiftView, b: ShiftView) =>
-  Math.abs(wrapDeg(a.yaw - b.yaw)) < 1e-6 && Math.abs(a.pitch - b.pitch) < 1e-6 && Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6;
+const sameView = (a: View, b: View) =>
+  Math.abs(wrapDeg(a.yaw - b.yaw)) < 1e-6 && Math.abs(a.pitch - b.pitch) < 1e-6 && Math.abs(a.x - b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6
+  && Math.abs(a.fov - b.fov) < 1e-6 && Math.abs(a.fisheye - b.fisheye) < 1e-6;
 
 /** The look with a view written in (the part shown only where the look has one, or it moves). */
-function withView(l: Look, v: ShiftView): Look {
+function withView(l: Look, v: View): Look {
   const pan = l.pan || v.x || v.y ? { pan: { x: v.x, y: v.y } } : {};
-  return { ...l, yaw: v.yaw, pitch: v.pitch, ...pan };
+  return { ...l, yaw: v.yaw, pitch: v.pitch, fov: v.fov, fisheye: v.fisheye, ...pan };
 }
 
 /**
  * Moves every keyframe of the clip (and its own look) together: `amount` is how far along `axis`
  * from where they were before any move, so dragging back and forth never wears the path down
  * at the picture's edges. A keyframe changed since the last move (or added) keeps that change,
- * and moves from there.
+ * and moves from there. `range` is where the zoom and fisheye stop for this clip's lens.
  */
-export function shiftReframe(c: TimelineClip, axis: ShiftAxis, amount: number): Partial<TimelineClip> {
+export function shiftReframe(c: TimelineClip, axis: ShiftAxis, amount: number, range?: ShiftRange): Partial<TimelineClip> {
   const old = c.reframeShift;
-  const was: Record<ShiftAxis, number> = { yaw: old?.yaw ?? 0, pitch: old?.pitch ?? 0, x: old?.x ?? 0, y: old?.y ?? 0 };
+  const before = old?.range ?? {}, r = range ?? before;
+  const was = Object.fromEntries(AXES.map((a) => [a, old?.[a] ?? 0])) as Record<ShiftAxis, number>;
   const now: Record<ShiftAxis, number> = { ...was, [axis]: axis === 'yaw' ? wrapDeg(amount) : amount };
-  const baseOf = (id: string, l: Look): ShiftView => {
-    const cur = viewOf(l), b = old?.base[id];
-    if (b && sameView(moved(b, was), cur)) return b;
+  const baseOf = (id: string, l: Look): View => {
+    const cur = viewOf(l), b0 = old?.base[id];
+    // (Moves saved before zoom and fisheye could move have no zoom or fisheye of their own.)
+    const b = b0 && { ...b0, fov: b0.fov ?? cur.fov, fisheye: b0.fisheye ?? cur.fisheye };
+    if (b && sameView(moved(b, was, before), cur)) return b;
     // Changed since (or new): where it would be without the move.
-    return { yaw: wrapDeg(cur.yaw - was.yaw), pitch: cur.pitch - was.pitch, x: cur.x - was.x, y: cur.y - was.y };
+    return { yaw: wrapDeg(cur.yaw - was.yaw), pitch: cur.pitch - was.pitch, x: cur.x - was.x, y: cur.y - was.y, fov: cur.fov - was.fov, fisheye: cur.fisheye - was.fisheye };
   };
-  const base: Record<string, ShiftView> = {};
+  const base: Record<string, View> = {};
   const move = (id: string, l: Look): Look => {
     const b = (base[id] = baseOf(id, l));
-    return withView(l, moved(b, now));
+    return withView(l, moved(b, now, r));
   };
   const look = move('', c.look);
   const keyframes = c.keyframes.map((k) => ({ ...k, look: move(k.id, k.look) }));
   const any = AXES.some((a) => now[a] !== 0);
-  const reframeShift: ReframeShift | undefined = any ? { ...Object.fromEntries(AXES.filter((a) => now[a] !== 0).map((a) => [a, now[a]])), base } : undefined;
+  const reframeShift: ReframeShift | undefined = any ? { ...Object.fromEntries(AXES.filter((a) => now[a] !== 0).map((a) => [a, now[a]])), base, ...(r.fov || r.fisheye ? { range: r } : {}) } : undefined;
   return { look, keyframes, reframeShift };
 }
 

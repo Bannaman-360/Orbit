@@ -14,6 +14,7 @@
 **Smart reframe**
 - Smart reframe's keyframes now only point the view. Zoom, fisheye, tilt, roll and colour stay your own: change them once and the whole clip follows, instead of only at one of the many keyframes smart reframe made. Your own keyframes still animate them as before, and a smart reframe keyframe you change becomes one of your own (it stays if you remove smart reframe).
 - Flip view 180° (360 clips, in the Smart reframe panel). Turns the whole clip round to face the opposite way, front to back and up to down. Use it when smart reframe points backwards, or to look back the way you came. Press again to turn it back.
+- Field of view and fisheye join Pan and Tilt under "Pointing the wrong way?" in the Smart reframe panel (360 clips, and regular clips seen through their lens). Each widens or tightens, or bends, every keyframe by the same amount, so the move keeps its shape; at 0 every keyframe is back as it was.
 - Use this lens on all clips (in Lens). Gives every clip of the same kind (360, or regular) the field of view and fisheye you see now, for their whole length. Handy after an auto edit: set the width once instead of clip by clip.
 
 **Auto edit**

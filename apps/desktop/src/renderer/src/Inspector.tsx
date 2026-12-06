@@ -1,7 +1,8 @@
 // Editing panels: sections for the clip under the playhead (which the user can move between
 // panels), and the settings of the selected overlay, transition or audio.
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { beatsOf, useBeatsVersion } from './musicBeats';
 import { effectiveLens, lensK, MIN_FISHEYE } from '@ace/media360';
 import {
   ANIMATIONS, blurLabel, FONTS, framingAspect, DEFAULT_CROP, DEFAULT_TRACK_EASE_S, DEFAULT_TRACK_LENS, DEFAULT_TRACK_MAX_FOV, MAX_ZOOM_FOV, mediaToTimeline, NO_EFFECTS, trackActive, trackExtent, lookAt, trackHeld, trackRange, trackWeight, GAUGES, lookPatch, GRADE_PRESETS, TEXT_PRESETS, gradeFromPreset, keyframeNear, NEUTRAL_GRADE, timelineDuration, TRANSITION_GROUPS, transitionUs,
@@ -11,7 +12,7 @@ import {
   type OffKey, isCompound, CURVES, setEasing, titleTemplate, applyTitleTemplate, TEXT_PATHS, isNeutralSound,
   NEUTRAL_WINDOW, WINDOW_GROUPS, type WindowGrade,
 } from '@ace/project';
-import { clipTrack, keptFrom, isSmartReframed, shiftOf, shiftReframe, type ShiftAxis } from '@ace/project';
+import { clipTrack, fitGroupOf, FIT_MIN_CONFIDENCE, keptFrom, isSmartReframed, shiftOf, shiftReframe, type ShiftAxis } from '@ace/project';
 import { airtimeStats, CUSTOM_SIGMA_RANGE, DEFAULT_AIRTIME, SMOOTHING_SIGMA_S } from '@ace/telemetry';
 import { baseName } from './api';
 import { autoInput, INPUT_NAMES, inputName, resolvedInput, wideColor } from './color';
@@ -108,6 +109,10 @@ export interface InspectorProps {
   onLoadLut: () => void;
   onClearLut: () => void;
   onAudio: (patch: Partial<AudioClip>, key: string) => void;
+  /** Re-cuts the selected song to last this long (µs), with pieces of at least this many bars. */
+  onFitMusic: (targetUs: number, pieceBars: number) => void;
+  /** Puts the selected song back as it was before it was fitted. */
+  onUnfitMusic: () => void;
   onDetachAudio: () => void;
   onReattachAudio: (clipId: string) => void;
   onOverlay: (patch: Partial<Overlay>, key: string) => void;
@@ -1130,6 +1135,9 @@ function PanelHeader({ title, sub, onClose }: { title: string; sub: string; onCl
 function AudioPanel(p: InspectorProps & { audio: AudioClip }) {
   const a = p.audio;
   const linked = a.linkedClipId ? p.timeline.clips.find((c) => c.id === a.linkedClipId) : null;
+  // A fitted song: its fades are its first piece's fade in and its last piece's fade out.
+  const group = fitGroupOf(p.timeline, a);
+  const fadeIn = group.reduce((x, y) => (y.startUs < x.startUs ? y : x)).fadeInUs, fadeOut = group.reduce((x, y) => (y.startUs > x.startUs ? y : x)).fadeOutUs;
   return (
     <aside className="inspector">
       <PanelHeader title={`♪ ${baseName(a.path)}`} sub={linked ? 'Detached clip audio' : 'Music'} onClose={p.onCloseSelection} />
@@ -1137,11 +1145,11 @@ function AudioPanel(p: InspectorProps & { audio: AudioClip }) {
         <SectionList list="sel:audio" sections={{ 'Volume & fades': (
         <Section title="Volume & fades" defaultOpen>
           <Slider label="Volume" value={a.volume} min={0} max={2} reset={linked ? 1 : 0.8} units={PCT} format={pct} onChange={(v) => p.onAudio({ volume: v }, 'm-vol')} />
-          <Slider label="Fade in" value={a.fadeInUs / 1e6} min={0} max={10} step={0.1} reset={0} format={secs} units={SEC} onChange={(v) => p.onAudio({ fadeInUs: v * 1e6 }, 'm-fi')} />
-          <Slider label="Fade out" value={a.fadeOutUs / 1e6} min={0} max={10} step={0.1} reset={linked ? 0 : 1.5} format={secs} units={SEC} onChange={(v) => p.onAudio({ fadeOutUs: v * 1e6 }, 'm-fo')} />
+          <Slider label="Fade in" value={fadeIn / 1e6} min={0} max={10} step={0.1} reset={0} format={secs} units={SEC} onChange={(v) => p.onAudio({ fadeInUs: v * 1e6 }, 'm-fi')} />
+          <Slider label="Fade out" value={fadeOut / 1e6} min={0} max={10} step={0.1} reset={linked ? 0 : 1.5} format={secs} units={SEC} onChange={(v) => p.onAudio({ fadeOutUs: v * 1e6 }, 'm-fo')} />
           <p className="hint">Drag it on the timeline to move it, or drag its edges to trim. It stops where the video ends.</p>
         </Section>
-        ), 'Sound tools': (
+        ), ...(linked ? {} : { 'Fit to length': <MusicFitSection {...p} audio={a} /> }), 'Sound tools': (
         <Section title="Sound tools" pro badge={a.sound?.duck ? 'Ducking' : isNeutralSound(a.sound) ? undefined : 'On'}>
           <SoundTools sound={a.sound} music={!linked} hasVoiceClips={[...p.timeline.clips, ...p.timeline.connected, ...p.timeline.audio].some((c) => c.sound?.voice)} onSound={(sound, key) => p.onAudio({ sound }, key)} />
         </Section>
@@ -1152,6 +1160,37 @@ function AudioPanel(p: InspectorProps & { audio: AudioClip }) {
         </div>
       </div>
     </aside>
+  );
+}
+
+const FIT_JOINS: ['2' | '4' | '8', string][] = [['8', 'Fewer joins'], ['4', 'Balanced'], ['2', 'Closest length']];
+
+/** Re-cuts the song at its bar lines to last as long as the edit (or a length you choose). */
+function MusicFitSection(p: InspectorProps & { audio: AudioClip }) {
+  const a = p.audio;
+  useBeatsVersion();
+  const grid = beatsOf(a.path);
+  const editUs = timelineDuration(p.timeline);
+  const [mode, setMode] = useState<'edit' | 'own'>('edit');
+  const [ownS, setOwnS] = useState(Math.round(a.fit ? a.fit.targetUs / 1e6 : Math.max(10, editUs / 1e6)));
+  const [joins, setJoins] = useState<'2' | '4' | '8'>(a.fit ? (String(a.fit.pieceBars) as '2' | '4' | '8') : '4');
+  const targetUs = mode === 'edit' ? editUs : ownS * 1e6;
+  const why = !grid ? 'Finding the beat…' : mode === 'edit' && editUs < 1e6 ? 'Add some clips first: the song is fitted to the edit’s length.' : null;
+  return (
+    <Section title="Fit to length" pro badge={a.fit ? fmtTime(a.fit.targetUs) : undefined}>
+      <Seg value={mode} options={[['edit', 'The edit'], ['own', 'Your own']]} onChange={setMode} />
+      {mode === 'own' && <Slider label="Length" value={ownS} min={5} max={600} step={1} reset={60} format={(v) => fmtTime(v * 1e6)} onChange={(v) => setOwnS(Math.round(v))} />}
+      <Seg value={joins} options={FIT_JOINS} onChange={setJoins} />
+      <div className="row-buttons">
+        <button disabled={!!why} onClick={() => p.onFitMusic(targetUs, Number(joins))}>{a.fit ? 'Fit again' : `Fit to ${fmtTime(targetUs)}`}</button>
+        {a.fit && <button onClick={p.onUnfitMusic}>Put back as it was</button>}
+      </div>
+      <p className="hint">
+        {why ?? (grid && grid.confidence < FIT_MIN_CONFIDENCE
+          ? 'This song has no clear beat, so it will fade out at the right time instead of being cut at the bar lines.'
+          : 'Keeps the start and the real ending and leaves out (or repeats) bars in the middle, where they sound alike. Each join is a clip you can trim; moving one moves the whole song.')}
+      </p>
+    </Section>
   );
 }
 

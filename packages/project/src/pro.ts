@@ -55,6 +55,7 @@ export const PRO_FEATURES = {
   enhance: 'Smooth slow motion',
   subtitles: 'Auto subtitles',
   smartReframe: 'Smart reframe',
+  musicFit: 'Music fit to length',
   resolution: 'Exports bigger than 1080p',
   frameRate: 'Exports over 30 fps',
   codec: 'HEVC, 10-bit and ProRes',
@@ -118,6 +119,7 @@ export function proUses(tl: Timeline, ctx: ProScanContext = {}): ProUse[] {
     clip(c, where, true);
   });
   tl.audio.forEach((a, i) => { if (soundOn(a.sound)) push('sound', tl.audio.length > 1 ? `Sound ${i + 1}` : 'Sound'); });
+  if (tl.audio.some((a) => a.fit)) push('musicFit', 'Music');
   for (const o of tl.overlays) {
     const where = overlayWhere(o);
     if (o.caption) push('subtitles', 'Subtitles');

@@ -207,6 +207,18 @@ export interface AudioClip {
   linkedClipId?: string;
   /** EQ, compressor, wind reduction; music: ducking under talking (see sound.ts). */
   sound?: SoundFx;
+  /** One piece of a song fitted to a length (see musicFit.ts): the pieces move, and are removed, together. */
+  fit?: AudioFit;
+}
+
+/** How a song was fitted to a length, kept on each of its pieces. */
+export interface AudioFit {
+  group: string;
+  /** The length it was fitted to (µs), and how long its pieces are at least (bars). */
+  targetUs: number;
+  pieceBars: number;
+  /** The music clip as it was before, to put it back. */
+  from: { inUs: number; outUs: number; fadeInUs: number; fadeOutUs: number; speed?: number; keepPitch?: boolean };
 }
 
 /** A note at a point in time (M key). Colours are a small fixed set, like Finder tags. */

@@ -3,7 +3,7 @@ import { gpuLosses, MIN_FISHEYE, onDeviceLost, parseCube, ReframeRenderer } from
 import {
   addClip, designFor, GAUGE_DESIGNS, gaugeSet, clipDuration, clipStarts, localAt, deleteSideAt, detachAudio, duplicateClip, emptyTimeline, FRAMINGS, framingAspect, GAUGES, keyframeNear, loadTimeline, locate,
   mediaToTimeline, moveClip, newAudioClip, newClip, newGaugeOverlay, newTextOverlay, nextKeyTime, prevKeyTime, reattachAudio, removeAudio,
-  removeClipRipple, withOff, removeKeyframe, removeOverlay, setEasing, CURVES, TITLE_CATEGORIES, TITLE_TEMPLATES, newTitleOverlay, setKeep, setKeyframe, splitAt, timelineDuration, transitionLook, trimClip, updateAudio, type Transform,
+  removeClipRipple, withOff, applyMusicFit, fitMusic, moveFitGroup, patchMusic, removeFitGroup, unfitMusic, removeKeyframe, removeOverlay, setEasing, CURVES, TITLE_CATEGORIES, TITLE_TEMPLATES, newTitleOverlay, setKeep, setKeyframe, splitAt, timelineDuration, transitionLook, trimClip, updateAudio, type Transform,
   updateClip, updateOverlay, addMarker, updateMarker, removeMarker, markerNear, splitOverlay, trimOverlayAt, overlayState, rollCut, slipClip, slideClip, insertClipAt, overwriteClipAt,
   hasRamp, mediaAt, moveSpeedKey, rippleItems, DEFAULT_LENS_LOOK, fisheyeForLook, lookAt, removeSpeedKey, setClipSpeed, setSpeedEase, setSpeedKey, speedAt, speedKeyNear,
   COMFORT_FOV, fitSubjectFrac, fitTrackMaxFov, fracForFov, moveKeyframe, trackWeight, DEFAULT_TRACK_MAX_FOV, MAX_ZOOM_FOV, setTrackRange, trackExtent, trackHeld, trackRange,
@@ -36,7 +36,8 @@ import { angleBetween, directionAt, trackSubject } from './tracker';
 import { InspectorPanel, SelectionPanel, type InspectorProps } from './Inspector';
 import { MediaBin, type BinItem } from './MediaBin';
 import { AppMenu, ShortcutsDialog } from './Menu';
-import { forgetMedia, getMedia, loadMusic, mediaNow, MISSING, whyCannotOpen, wholeRecordings } from './media';
+import { forgetMedia, getMedia, loadMusic, mediaNow, MISSING, musicNow, whyCannotOpen, wholeRecordings } from './media';
+import { beatsOf } from './musicBeats';
 import { withoutSecondLens } from './cameras';
 import { ensureProxies, forgetProxies, onProxyChange, PREVIEW_LEVELS, setPreviewLevel, type PreviewLevel } from './proxy';
 import { drawOverlays, hitOverlay, layerCss, overlayBox, placedCss, rideDataNote } from './overlayRender';
@@ -1337,7 +1338,7 @@ export function App() {
     if (jumpSel.length) { removeJumps(jumpSel); return; }
     if (!s && pickedSpeed) { deleteSpeedPoint(pickedSpeed.clipId, pickedSpeed.id); return; }
     if (!s && kf) { deleteKeyframeById(kf.clipId, kf.id); return; }
-    if (s?.kind === 'audio') commit(removeAudio(t, s.id));
+    if (s?.kind === 'audio') commit(t.audio.find((a) => a.id === s.id)?.fit ? removeFitGroup(t, s.id) : removeAudio(t, s.id));
     else if (s?.kind === 'overlay') commit(removeOverlay(t, s.id));
     else if (s?.kind === 'transition') commit(updateClip(t, s.id, { transitionIn: undefined }));
     else if (s?.kind === 'layer') commit(trimEmptyTracks(removeConnected(t, s.id)));
@@ -2678,7 +2679,14 @@ export function App() {
         },
     onLoadLut: loadLutFile,
     onClearLut: () => commit({ ...tlRef.current, lutPath: null }),
-    onAudio: (patch, key) => selectedAudio && commit(updateAudio(tlRef.current, selectedAudio.id, patch), `${key}:${selectedAudio.id}`),
+    onAudio: (patch, key) => selectedAudio && commit(patchMusic(tlRef.current, selectedAudio.id, patch), `${key}:${selectedAudio.fit?.group ?? selectedAudio.id}`),
+    onFitMusic: (targetUs, pieceBars) => {
+      const t = tlRef.current, a = selectedAudio && t.audio.find((x) => x.id === selectedAudio.id);
+      const grid = a && beatsOf(a.path), m = a && musicNow.get(a.path);
+      if (!a || !grid || !m) return;
+      commit(applyMusicFit(t, a.id, fitMusic(grid, m.durationUs, Math.max(1e6, targetUs), { pieceBars }), pieceBars));
+    },
+    onUnfitMusic: () => selectedAudio && commit(unfitMusic(tlRef.current, selectedAudio.id)),
     onDetachAudio: () => detach(),
     onReattachAudio: (clipId) => { commit(reattachAudio(tlRef.current, clipId)); setSel(null); },
     onOverlay: editOverlay,
@@ -2872,7 +2880,12 @@ export function App() {
           onSpeed={(id, speed) => changeSpeed(id, { speed }, 'speed')}
           onSpeedMenu={(clipId, id, x, y) => { pickSpeedPoint(clipId, id); setSpeedMenu({ clipId, id, x, y }); }}
           onReorderClip={(id, to) => commit(moveClip(tlRef.current, id, to))}
-          onMoveAudio={(id, startUs, inUs, outUs) => commit(updateAudio(tlRef.current, id, { startUs, inUs, outUs }), `music:${id}`)}
+          onMoveAudio={(id, startUs, inUs, outUs) => {
+            const t = tlRef.current, a = t.audio.find((x) => x.id === id);
+            // A fitted song moves as one; trimming a piece changes only that piece.
+            if (a?.fit && a.inUs === inUs && a.outUs === outUs) commit(moveFitGroup(t, id, startUs), `music:${a.fit.group}`);
+            else commit(updateAudio(t, id, { startUs, inUs, outUs }), `music:${id}`);
+          }}
           onMoveOverlay={(id, startUs, endUs) => commit(updateOverlay(tlRef.current, id, { startUs, endUs }), `ov-time:${id}`)}
           onMoveConnected={(id, startUs, trackId) => {
             const next = moveConnected(tlRef.current, id, startUs, trackId);

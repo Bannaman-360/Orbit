@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Typecheck and unit tests (no footage needed), quietly. Prints one line each, plus only what failed:
 #   typecheck ok   /   typecheck FAILED (first 30 errors)
+#   third-party notices up to date   /   …out of date: run node scripts/third-party-notices.mjs
 #   tests ok (Test Files 120 passed …)   /   tests FAILED (failing tests and their first lines)
 # Full output: selftest-out/typecheck.log and selftest-out/test.log.
 # Extra arguments go to Vitest, e.g. scripts/check.sh packages/project  (tests in one folder only).
@@ -21,6 +22,11 @@ rc=0
 if [ $# -eq 0 ]; then
   if pnpm -s typecheck >"$OUT/typecheck.log" 2>&1; then echo "typecheck ok"
   else echo "typecheck FAILED ($(grep -c 'error TS' "$OUT/typecheck.log") errors)"; grep 'error TS' "$OUT/typecheck.log" | head -30; rc=1; fi
+fi
+
+if [ $# -eq 0 ]; then
+  # A library or AI model added or updated without its notice.
+  node scripts/third-party-notices.mjs --check || rc=1
 fi
 
 if pnpm -s exec vitest run "$@" >"$OUT/test.log" 2>&1; then

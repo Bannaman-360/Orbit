@@ -1,6 +1,6 @@
 // One rendering step shared by preview, export and frame grabs, so they always match.
 
-import { clipTrack, bakeCurves, curvesUsed, denoiseFrames, denoiseOn, filmLut, qualifierUniforms, qualifiersOn, wheelsNeutral, wheelUniforms, DEFAULT_CROP, NO_EFFECTS, NEUTRAL_GRADE, withOff, applyTrack, fisheyeForLook, type OwnLens, blurFrames, keptFrom, lookAt, curveOf, trackWeight, xfOf, type Look, type ShareOf, type TimelineClip, type Transform } from '@ace/project';
+import { clipTrack, bakeCurves, shotMatchUniforms, curvesUsed, denoiseFrames, denoiseOn, filmLut, qualifierUniforms, qualifiersOn, wheelsNeutral, wheelUniforms, DEFAULT_CROP, NO_EFFECTS, NEUTRAL_GRADE, withOff, applyTrack, fisheyeForLook, type OwnLens, blurFrames, keptFrom, lookAt, curveOf, trackWeight, xfOf, type Look, type ShareOf, type TimelineClip, type Transform } from '@ace/project';
 import { cropAt, DEFAULT_AXIS_MAP, planCrop, smoothUnder, type CropPlan, type CropRequest } from '@ace/telemetry';
 import type { Lut3D, PresentInput, ReframeRenderer, RenderMode } from '@ace/media360';
 import { inputFor } from './color';
@@ -526,7 +526,7 @@ const baked = new WeakMap<object, { key: string; data: Float32Array; mode: numbe
 let bakes = 0;
 const films = new Map<string, Lut3D>();
 /** A clip's own finishing (not keyframed): curves, qualifier, film look, noise reduction. */
-export function clipFinish(clip: TimelineClip | null | undefined): Pick<PresentInput, 'curves' | 'qualifiers' | 'film' | 'denoise'> {
+export function clipFinish(clip: TimelineClip | null | undefined): Pick<PresentInput, 'curves' | 'qualifiers' | 'film' | 'denoise' | 'match'> {
   if (!clip) return {};
   const off = new Set(clip.off ?? []);
   let curves: PresentInput['curves'] = null;
@@ -547,7 +547,8 @@ export function clipFinish(clip: TimelineClip | null | undefined): Pick<PresentI
     film = { key: clip.film.look, lut, mix: clip.film.mix };
   }
   const d = clip.denoise && !off.has('denoise') && denoiseOn(clip.denoise) ? { ...clip.denoise, frames: denoiseFrames(clip.denoise) } : null;
-  return { curves, qualifiers, film, denoise: d };
+  const match = off.has('match') ? null : shotMatchUniforms(clip.match);
+  return { curves, qualifiers, film, denoise: d, match };
 }
 
 /** The same view with nothing done to the picture: no colour, LUT, sharpening, effects or motion blur. */

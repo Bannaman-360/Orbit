@@ -46,6 +46,8 @@ export const PRO_FEATURES = {
   qualifier: 'Colour qualifier',
   denoise: 'Noise reduction',
   film: 'Film looks',
+  shotMatch: 'Shot match',
+  voiceClean: 'Voice cleanup',
   effects: 'Effects',
   transitions: 'Transitions',
   titles: 'Motion titles',
@@ -103,6 +105,8 @@ export function proUses(tl: Timeline, ctx: ProScanContext = {}): ProUse[] {
     if (!off.has('qualifier') && c.qualifiers?.length) add('qualifier');
     if (!off.has('denoise') && denoiseOn(c.denoise)) add('denoise');
     if (!off.has('film') && c.film && c.film.mix > 0.001 && isProFilmLook(c.film.look)) add('film');
+    if (!off.has('match') && c.match && c.match.mix > 0.001) add('shotMatch');
+    if ((c.sound?.clean ?? 0) > 0 && c.volume > 0) add('voiceClean');
     if (!first && c.transitionIn && c.transitionIn.durationUs > 0 && isProTransition(c.transitionIn.kind)) add('transitions');
     if (soundOn(c.sound)) add('sound');
     if (enhanceOn(c.enhance)) add('enhance');

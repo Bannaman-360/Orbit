@@ -131,6 +131,8 @@ export interface AceApi {
   wordsPath(src: string): Promise<{ path: string; exists: boolean }>;
   /** Where a file's sound levels and spectrum are kept once worked out. */
   soundPath(src: string, tag: string): Promise<{ path: string; exists: boolean }>;
+  /** Where a file's sound with the voice cleaned up is kept. */
+  voicePath(src: string, tag: string): Promise<{ path: string; exists: boolean }>;
   proxyFinish(file: string): Promise<void>;
   proxyDiscard(file: string): Promise<void>;
   listFixtures(): Promise<string[]>;

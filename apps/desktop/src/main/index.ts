@@ -19,6 +19,12 @@ import { guardNavigation } from './navigation';
 import { cancelModel, downloadModel, modelStates, readModelFile, removeModel, removeRetiredModels } from './models';
 
 const SELFTEST = process.argv.includes('--selftest');
+/** Opens the copyright notices and licences of the libraries and AI models the app uses. */
+async function openNotices() {
+  const file = app.isPackaged ? path.join(process.resourcesPath, 'THIRD-PARTY-NOTICES.txt') : path.join(app.getAppPath(), 'resources', 'THIRD-PARTY-NOTICES.txt');
+  const err = await shell.openPath(file);
+  if (err) void dialog.showMessageBox({ type: 'info', message: 'Third-party notices', detail: `They couldn’t be opened (${err}). The file is ${file}.` });
+}
 /** The app's name, in one place (window title, About box, installer). */
 const APP_NAME = 'Action Cam Editor';
 // (Not app.setName: that would move the data folder of existing installs.)
@@ -376,6 +382,8 @@ ipcMain.handle('motion:path', (_e, src: string) => workedOutPath(src, 'motion', 
 ipcMain.handle('words:path', (_e, src: string) => workedOutPath(src, 'words', 'json'));
 /** Where a file's sound levels and spectrum are kept (see soundSpectrum.ts). */
 ipcMain.handle('sound:path', (_e, src: string, tag: string) => workedOutPath(src, 'sound', 'bin', String(tag ?? '')));
+/** Where a file's sound with the voice cleaned up is kept (see voiceClean.ts). */
+ipcMain.handle('voice:path', (_e, src: string, tag: string) => workedOutPath(src, 'voice', 'pcm', String(tag ?? '')));
 const inProxyDir = (p: string) => inside(p, proxyDir());
 ipcMain.handle('proxy:path', async (_e, src: string, level: number, tag = '') => {
   if (!canRead(src)) throw new Error('File access denied');
@@ -598,7 +606,7 @@ function buildMenu() {
     { label: 'Edit', submenu: [it('Undo', 'undo'), it('Redo', 'redo'), sep, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }, sep, it('Split', 'split'), it('Split and Delete Left', 'delLeft'), it('Split and Delete Right', 'delRight'), it('Duplicate Clip', 'duplicate'), it('Delete', 'delete'), sep, it('Add Keyframe', 'keyframe'), it('Add Marker', 'marker'), it('Add Text', 'text'), it('Track Subject…', 'track')] },
     { label: 'View', submenu: [it('Media', 'toggleMedia'), it('Inspector', 'toggleInspector'), it('Timeline', 'toggleTimeline'), it('Markers', 'markersPanel'), it('Scopes', 'scopesPanel'), sep, it('Customize…', 'customize'), it('Arrange Interface', 'arrange'), it('Undo Interface Change', 'undoUi'), sep, it('Show Before / After', 'compare'), it('Full-Screen Preview', 'fullscreen'), { role: 'togglefullscreen', label: 'Enter Full Screen Window' }, ...(app.isPackaged ? [] : [sep, { role: 'reload' }, { role: 'toggleDevTools' }] as MenuItemConstructorOptions[])] },
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, ...(MAC ? [sep, { role: 'front' }] as MenuItemConstructorOptions[] : [])] },
-    { label: 'Help', submenu: [...(MAC ? [] : [it('Check for Updates…', 'checkUpdates'), sep]), it('Show Tour Again', 'tour'), it('Welcome Screen', 'welcome'), sep, it('Keyboard Shortcuts', 'shortcuts'), sep, it('Report a Problem…', 'report')] },
+    { label: 'Help', submenu: [...(MAC ? [] : [it('Check for Updates…', 'checkUpdates'), sep]), it('Show Tour Again', 'tour'), it('Welcome Screen', 'welcome'), sep, it('Keyboard Shortcuts', 'shortcuts'), sep, it('Report a Problem…', 'report'), sep, { label: 'Third-Party Notices', click: () => void openNotices() }] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }

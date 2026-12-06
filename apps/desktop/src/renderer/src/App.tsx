@@ -17,6 +17,8 @@ import { ace, baseName, type FoundMedia, type ProjectMeta, type UpdateState } fr
 import { NameSheet, ProjectsPage, SaveFirstSheet } from './Projects';
 import { AudioPlayer } from './audioEngine';
 import { hasTwoLenses, lensUi, matchClipLenses, setLensUi } from './lensMatching';
+import { clipName, matchClips } from './shotMatchRun';
+import { useVoiceVersion } from './voiceClean';
 import { cardOf, importMakeWayFor, running, startCards, useCards } from './cardImport';
 import { ExportDialog } from './ExportDialog';
 import { BatchDialog, QueuePanel } from './QueuePanel';
@@ -107,6 +109,8 @@ const speedId = (c: { speed?: number; speedKeys?: { t: number; speed: number; ea
 const structureKey = (tl: Timeline) =>
   tl.clips.map((c) => `${c.id}:${c.mediaPath}:${c.inUs}:${c.outUs}:${speedId(c)}:${c.transitionIn?.durationUs ?? 0}`).join('|')
   + `#${tl.connected.map((c) => `${c.id}:${c.mediaPath}:${c.inUs}:${c.outUs}:${speedId(c)}:${c.startUs}:${c.trackId}`).join('|')}#${tl.tracks.map((t) => `${t.id}${t.hidden ? 'h' : ''}`).join(',')}`;
+/** Voice cleanup amounts heard (changing one plays the sound again). */
+const voiceKey = (tl: Timeline) => [...tl.clips, ...tl.connected, ...tl.audio].map((c) => c.sound?.clean ?? '').join(',');
 const audioKey = (tl: Timeline) =>
   `${structureKey(tl)}#${tl.connected.map((c) => `${c.volume}${c.muteBelow ?? ''}${c.keepPitch === false ? 'p' : ''}`).join(',')}#${tl.tracks.map((t) => (t.muted ? 'm' : '-')).join('')}#${tl.clips.map((c) => `${c.volume}${c.audioDetached ? 'd' : ''}${c.muteBelow ?? ''}${c.keepPitch === false ? 'p' : ''}`).join(',')}#${tl.audio
     .map((a) => `${a.path}:${a.startUs}:${a.inUs}:${a.outUs}:${a.volume}:${a.fadeInUs}:${a.fadeOutUs}:${speedId(a)}:${a.muteBelow ?? ''}:${a.keepPitch === false ? 'p' : ''}`)
@@ -390,7 +394,8 @@ export function App() {
   // Re-seek when clips change shape; restart audio when anything audible changes.
   const sKey = structureKey(flattenTimeline(tl));
   useEffect(() => player.invalidate(), [sKey, player]);
-  const aKey = audioKey(flattenTimeline(tl));
+  const voiceV = useVoiceVersion();
+  const aKey = `${audioKey(flattenTimeline(tl))}#${voiceKey(flattenTimeline(tl))}#${voiceV}`;
   useEffect(() => {
     let cancelled = false;
     void audio.prepare(flattenTimeline(tlRef.current)).then(() => {
@@ -1214,6 +1219,32 @@ export function App() {
       setError(`Lens match: ${e}`);
     } finally {
       setLensBusy(false);
+    }
+  };
+
+  // --- Shot match (m8) -------------------------------------------------------------------------
+  const [shotMatchBusy, setShotMatchBusy] = useState<string | null>(null);
+  /** Matches the targets' colour to the reference clip (each gets its own match; the grade stays). */
+  const shotMatchNow = async (targetIds: string[], referenceId: string) => {
+    if (shotMatchBusy || !targetIds.length) return;
+    setShotMatchBusy('Looking at both clips…');
+    try {
+      const t0 = tlRef.current;
+      const got = await matchClips(t0, targetIds, referenceId, (done, total) => { if (total > 1) setShotMatchBusy(`Matching clip ${Math.min(total, done + 1)} of ${total}…`); });
+      let t = tlRef.current, n = 0, failed = 0;
+      for (const [id, m] of got) {
+        if (!findClip(t, id)) continue;
+        if (!m) { failed++; continue; }
+        t = updateClip(t, id, { match: m });
+        n++;
+      }
+      if (n) commit(t);
+      const who = clipName(t0, referenceId);
+      setNotice(n ? `Matched ${n === 1 ? 'the clip' : `${n} clips`} to ${who}.${failed ? ` ${failed} couldn’t be matched: too dark or too little to go by.` : ''} Strength in Shot match sets how much is used.` : 'The clips couldn’t be matched: the pictures are too dark, or show too little to go by.');
+    } catch (e) {
+      setError(`Shot match didn’t work: ${e}. Try again, or pick another clip to match to.`);
+    } finally {
+      setShotMatchBusy(null);
     }
   };
 
@@ -2712,6 +2743,9 @@ export function App() {
     },
     lensBusy,
     onMatchLenses: (which) => void matchLensesNow(which),
+    shotMatchBusy,
+    onShotMatch: (ref) => { if (clip) void shotMatchNow([clip.id], ref); },
+    onShotMatchAll: () => { if (clip) { const t = tlRef.current; void shotMatchNow([...t.clips, ...t.connected].filter((c) => c.id !== clip.id && !c.mediaPath.startsWith('seq:')).map((c) => c.id), clip.id); } },
     onLensesToAll: () => {
       if (!clip) return;
       const t = tlRef.current;

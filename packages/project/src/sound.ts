@@ -18,6 +18,9 @@ export interface SoundFx {
   voice?: boolean;
   /** Music only: how far it goes down under talking, dB (0 = off; up to 24). */
   duck?: number;
+  /** Voice cleanup (AI): how much of the cleaned voice is heard instead of the sound as recorded, 0–1 (0 = off).
+   *  The cleaned sound is worked out once per file (see voiceClean.ts in the app) and played in place of the original. */
+  clean?: number;
 }
 
 export const NO_SOUND_FX: SoundFx = { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off', wind: 0 };
@@ -61,6 +64,8 @@ export function cleanSound(raw: unknown): SoundFx | undefined {
   if (r.voice === true) out.voice = true;
   const duck = num(r.duck, 0, 24, 0);
   if (duck) out.duck = duck;
+  const clean = num(r.clean, 0, 1, 0);
+  if (clean) out.clean = clean;
   return out;
 }
 

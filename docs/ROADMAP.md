@@ -213,7 +213,7 @@ Our edge over both: gyro, GPS, airtime and HiLight tags in every clip, which nei
 |---|---|---|---|
 | 6. Auto edit | Auto edit from a ride; music fit to length; "slow down every jump" | Premiere Remix; neither has a ride-aware auto edit | **Done** (for the next beta; self-test mode `autoedit`) |
 | 7. Search | Search by what happened: smart bins from ride data (jumps, speed, place) and spoken words | Premiere Media Intelligence, Resolve IntelliSearch | **Done** (for the next beta; self-test mode `search`) |
-| 8. Match and clean | Shot match colour between cameras; AI voice cleanup against wind and engine | Resolve Shot Match / Voice Isolation, Premiere Color Match / Enhance Speech | |
+| 8. Match and clean | Shot match colour between cameras; AI voice cleanup against wind and engine | Resolve Shot Match / Voice Isolation, Premiere Color Match / Enhance Speech | **Done** (for the next beta; self-test mode `match`) |
 | 9. AI masks and words | AI object mask (click a rider); text-based editing (cut by deleting words) | Resolve Magic Mask, Premiere Object Mask / Text-based editing | |
 | Later | Scene cut detection, render-in-place cache, relight and depth effects | Resolve | |
 
@@ -257,6 +257,28 @@ AI models for 8 and 9 must be MIT or Apache-2.0 (same hosting as milestone 5).
   open project and turns results into a dynamic smart bin. Neither reads GPS, jumps or HiLights. So: exact words like
   Premiere, smart bins like Resolve, and ride data as the main thing to search by. Not done: searching by what the
   picture shows (needs a vision model; later, with milestone 9's object mask).
+
+## Milestone 8: Match and clean
+- **Shot match** (`packages/project/src/shotMatch.ts`, `shotMatchRun.ts`, `ShotMatch.tsx`): its own correction on the
+  clip (`TimelineClip.match`), applied in the finish shader after the grade, wheels, curves, qualifiers and colour masks
+  and before the project LUT and film look (`shotMatch` in `finish.ts`). Fitted from five moments of each clip, rendered
+  small as shown (without LUT, film look or the target's own match): a colour balance per channel from the near-grey
+  parts (the whole picture's average, half trusted, when little is grey), tone on brightness `black + gain · y^gamma`
+  fitted at 13 shares of the pixels, then colour amount from the median distance from grey. Limits stop a bad pair of
+  pictures from doing anything wild. Strength mixes every part back towards no change; `off: ['match']` compares.
+- **Voice cleanup** (`voiceClean.ts`, `voiceCleanWorker.ts`): DeepFilterNet3 (MIT or Apache-2.0), the torchDF one-file
+  streaming ONNX export (16 MB, `deepfilternet3` in `models.ts`, mirrored to `models-v1`). 48 kHz mono in 10 ms steps
+  with a state vector; 30 ms late, taken off. Each file is cleaned once, whole, in 20 s stretches with 1 s before each to
+  settle on, on up to 4 workers, into the data folder's `voice/` (16-bit, 48 kHz mono). `SoundFx.clean` (0–1) mixes the
+  cleaned voice with the sound as recorded, block by block as playback decodes it (`voicedSound` in the audio engine),
+  so the amount changes instantly. Export (`mixTimeline`) waits for the cleanup.
+- Self-test mode `match`.
+- Research (2026-12-06): Resolve's Shot Match (right-click the reference ▸ Shot Match to This Clip) puts its
+  correction in its own node without moving the wheels and works best on normalised clips; Premiere's Color Match
+  (Lumetri ▸ Color Wheels & Match) compares two frames side by side. Premiere's Enhance Speech has one amount (Mix,
+  now "Enhancement"), and turning it down is the usual fix for words that sound damaged; Resolve's Voice Isolation is
+  on/off with an amount. So: a separate, removable match with a strength, fitted from several moments rather than one
+  frame (rides change light), and voice cleanup as one amount that mixes the cleaned voice back with the original.
 
 ## Verification for every milestone
 - **Unit tests** for the model and maths.

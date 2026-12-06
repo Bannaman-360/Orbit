@@ -52,6 +52,11 @@ The bundled ffmpeg is an LGPL 2.1 build with no GPL or non-free parts; its licen
 it was built from are listed in `resources/ffmpeg/` inside the app. Electron and Chromium licences
 are in the app's `Resources` folder.
 
+The libraries bundled into the app and the AI models it downloads are credited in
+`THIRD-PARTY-NOTICES.txt` (in the app's `Resources` folder, and Help ▸ Third-Party Notices). It is
+made by `scripts/third-party-notices.mjs` from `node_modules` plus the models listed in the script:
+run it after adding or updating a library or a model (`scripts/check.sh` says when it's out of date).
+
 ## Later
 
 - **Signing** (no warnings on first launch): see the top of `apps/desktop/electron-builder.yml`.

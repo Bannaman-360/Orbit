@@ -22,6 +22,9 @@ extraResources:
   - from: resources/ffmpeg
     to: ffmpeg
     filter: ["**/*"]
+  # Copyright notices and licences of the libraries and AI models (scripts/third-party-notices.mjs).
+  - from: resources/THIRD-PARTY-NOTICES.txt
+    to: THIRD-PARTY-NOTICES.txt
 fileAssociations:
   - ext: acproj
     name: Action Cam Editor Project

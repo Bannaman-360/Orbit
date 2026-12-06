@@ -14,7 +14,7 @@ import type { Timeline, TimelineClip } from './timeline';
 export type AttrGroup = 'grade' | 'qualifiers' | 'input' | 'view' | 'stabilize' | 'effects' | 'denoise' | 'placement' | 'masks' | 'lenses' | 'sound';
 
 export const ATTR_GROUPS: { id: AttrGroup; label: string; detail: string }[] = [
-  { id: 'grade', label: 'Color grade', detail: 'Light and color sliders, LUT strength, color wheels, curves and film look' },
+  { id: 'grade', label: 'Color grade', detail: 'Light and color sliders, LUT strength, color wheels, curves, film look and shot match' },
   { id: 'qualifiers', label: 'Color ranges', detail: 'Corrections to one range of colors, like the greenery' },
   { id: 'input', label: 'Input color', detail: 'How the camera recorded color, like GP-Log' },
   { id: 'view', label: 'View and lens', detail: 'Where the view points, field of view, fisheye and lens' },
@@ -48,7 +48,7 @@ const LOOK_FIELDS: Record<KeyGroup, (keyof Look)[]> = {
 };
 /** Switched-off settings (`off`) that belong to each group. */
 const OFF_ROOTS: Partial<Record<AttrGroup, string[]>> = {
-  grade: ['grade', 'wheels', 'curves', 'film'],
+  grade: ['grade', 'wheels', 'curves', 'film', 'match'],
   qualifiers: ['qualifier'],
   effects: ['fx', 'motionBlur'],
   denoise: ['denoise'],
@@ -82,7 +82,7 @@ export function changedGroups(clip: TimelineClip): AttrGroup[] {
   const looks = [clip.look, ...clip.keyframes.map((k) => k.look)];
   const any = (f: (l: Look) => boolean) => looks.some(f);
   const out: AttrGroup[] = [];
-  if (any((l) => !same({ ...NEUTRAL_GRADE, ...l.grade }, NEUTRAL_GRADE) || !wheelsNeutral(l.wheels)) || !curvesNeutral(clip.curves) || clip.film) out.push('grade');
+  if (any((l) => !same({ ...NEUTRAL_GRADE, ...l.grade }, NEUTRAL_GRADE) || !wheelsNeutral(l.wheels)) || !curvesNeutral(clip.curves) || clip.film || clip.match) out.push('grade');
   if (clip.qualifiers?.length) out.push('qualifiers');
   if ((clip.inputColor && clip.inputColor !== 'auto') || clip.wideColor !== undefined) out.push('input');
   if (any((l) => l.yaw !== 0 || l.pitch !== 0 || l.roll !== 0 || l.fov !== 100 || l.fisheye !== 0 || !!l.pan) || clip.lensMode || clip.lensFix || clip.lensLook) out.push('view');
@@ -163,7 +163,7 @@ export function pasteAttributes(target: TimelineClip, copied: CopiedAttributes, 
     patch.keyframes = keys;
   }
 
-  if (has('grade')) { patch.curves = clone(src.curves); patch.film = clone(src.film); }
+  if (has('grade')) { patch.curves = clone(src.curves); patch.film = clone(src.film); patch.match = clone(src.match); }
   if (has('qualifiers')) patch.qualifiers = clone(src.qualifiers);
   if (has('input')) { patch.inputColor = src.inputColor; patch.wideColor = src.wideColor; }
   if (has('view')) { patch.lensMode = src.lensMode; patch.lensFix = clone(src.lensFix); patch.lensLook = clone(src.lensLook); }

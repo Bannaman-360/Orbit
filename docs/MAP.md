@@ -25,6 +25,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 - Tracking and stabilizing: `tracker.ts` (1050), `subjectFit.ts` (fits the path to the selection from the outline of what moves), `flowStab.ts`, `background.ts`, `interest.ts`, `smartReframe.ts`.
 - Auto edit: `AutoEdit.tsx` (dialog, opened from Media, AI tools and the `autoEdit` command), `autoEditRun.ts` (reads ride data, fits the music, builds the timeline; saved as a new project by `madeAutoEdit` in `App.tsx`).
 - Search (m7): `rideFacts.ts` (each clip's ride data, route, date and spoken words for search; named places; listening kept in `words/`), the search UI and smart bins in `MediaBin.tsx`.
+- Match and clean (m8): `shotMatchRun.ts` (pictures of a clip for the fit, matching clips), `ShotMatch.tsx` (Color ▸ Shot match), `voiceClean.ts` (voice cleanup jobs, the `voice/` cache, `voicedSound` used by the audio engine), `voiceCleanWorker.ts` (DeepFilterNet3).
 - AI: `whisper.ts`/`whisperWorker.ts`/`subtitles.ts`, `smoothMotion.ts`/`enhanceWorker.ts`, `aiModels.ts`, `aiJobs.ts`, `AiDialogs.tsx`, `AiProgress.tsx`.
 - Other cameras: `cameras.ts`. Card import UI: `cardImport.ts`, `ImportWindow.tsx`.
 - Panels: `MediaBin.tsx`, `Markers.tsx`, `Hilights.tsx`, `Multicam.tsx`/`multicamSync.ts`, `SoundTools.tsx`, `CurveEditor.tsx`, `SpeedLine.tsx`, `TitlePicker.tsx`, `TransitionTiles.tsx`, `Projects.tsx`, `Pro.tsx`, `Tour.tsx`, `Menu.tsx`, `ReportProblem.tsx`.
@@ -35,7 +36,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 - `packages/engine` (MP4): `source.ts` (moov index, sample reads), `decoder.ts` (WebCodecs, seeking), `chapters.ts`, `audio.ts`, `beats.ts`, `boxes.ts`, `udta.ts`, `spherical.ts`, `insta360.ts`, `dji.ts`, `protobuf.ts`.
 - `packages/media360` (WebGPU): `renderer.ts` (546), `shader.ts` (WGSL; keep in sync with `eac.ts`/`projection.ts`), `finish.ts` (666: blur, masks, sharpen, NR, grading pass), `rig.ts` (dual fisheye), `sourceLens.ts` (regular clips), `eac.ts`, `projection.ts`, `calibrate.ts`, `seamColor.ts`, `lensMatch.ts`, `inputColor.ts`, `scopes.ts`, `flow.ts`, `mosse.ts`, `lut.ts`.
 - `packages/telemetry` (GPMF): `gpmf-node.ts` (main process), `gpmf-klv.ts`, `orientation.ts` (524, stabilizer), `gyro.ts`, `crop.ts`, `airtime.ts` (466, airtime and jump distance), `metrics.ts` (gauge readouts), `cameras.ts` (other cameras' motion).
-- `packages/project` (edit model): `timeline.ts` (807), `overlays.ts` (699), `layers.ts`, `look.ts`, `keyframes.ts`, `curves.ts`, `speed.ts`, `grading.ts` (514), `masks.ts`, `sound.ts`, `compound.ts`, `multicam.ts`, `captions.ts`, `reframe.ts`, `track.ts`, `musicFit.ts` (re-cut a song at bar lines to a length; fitted pieces grouped by `AudioClip.fit`), `autoEdit.ts` (moments from ride data, cuts on the beat), `rideSearch.ts` (search by what happened: plain words to moments), `snap.ts`, `pro.ts` (what needs Pro), `gaugeSpan.ts`, `enhance.ts`, `lensLook.ts`.
+- `packages/project` (edit model): `timeline.ts` (807), `overlays.ts` (699), `layers.ts`, `look.ts`, `keyframes.ts`, `curves.ts`, `speed.ts`, `grading.ts` (514), `masks.ts`, `sound.ts`, `compound.ts`, `multicam.ts`, `captions.ts`, `reframe.ts`, `track.ts`, `musicFit.ts` (re-cut a song at bar lines to a length; fitted pieces grouped by `AudioClip.fit`), `autoEdit.ts` (moments from ride data, cuts on the beat), `rideSearch.ts` (search by what happened: plain words to moments), `shotMatch.ts` (shot match: fit and apply, mirrored by `shotMatch` in `finish.ts`), `snap.ts`, `pro.ts` (what needs Pro), `gaugeSpan.ts`, `enhance.ts`, `lensLook.ts`.
 - Unit tests sit beside the code as `*.test.ts`.
 
 ## Self-tests
@@ -46,6 +47,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
   - playback and editing: `perf`, `full`, `speed`, `scrubback`, `framestep` (one frame per arrow press, and holding it), `strip`, `zoom`, `follow`, `closetrack` (a rider passing a 360 camera at arm's length; needs local `fixtures/max2/GS010023.MP4`), `stab`, `flat`, `protrim` (roll/slip/slide, JKL, Source view), `snap` (snapping, beats), `markers` (markers, project v2, missing files), `keys` (keyframes)
   - colour, lens, 360: `color`, `lens`, `lenslook`, `equirect`, `seamcheck`, `cameras`
   - files: `chapters`, `card`, `odd`, `long`, `pool` (ratings, folders, relink, preview copies), `highlights` (HiLight tags; makes a tagged copy of `GS010114.360`), `autoedit` (m6: music fit, auto edit of `GS010083.360` to `beats-120.wav`, the dialog, the new project), `search` (m7: jumps on `GS010083.360`, speed and a named place on `GS010144.360`, spoken words, the Media panel, smart bins; pictures `search-light/dark.png`)
+  - `match` (m8: shot match on GX010133 graded as another camera and against GS010083; preview and export; the Color panel; voice cleanup of a noisy speech clip it makes from `speech.wav`: clearer, lined up, at any amount; Sound tools; pictures `match-*`, `voice-*`)
   - `regular` (360 vs regular detection, Fit, crop; preview vs export), `layers` (V2–V6, PiP, split screen; 2×4K playback), `masks`
   - milestones: `beta8` (m2: track headers, solo, compound, multicam, social presets), `motion` (m3: curves, titles, sound tools, queue), `finish` (m4: grading, effects, scopes; 4K grading playback), `ai` (m5: reframe, subtitles, slow motion; downloads models once; needs `fixtures/synthetic/speech.wav` from `scripts/make-speech-fixture.sh`)
   - ride data and export: `gauges`, `airtime`, `spectrum`, `export`, `tenbitexport`, `rider`
@@ -73,10 +75,12 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 | import, card, files | `card drop odd chapters pool` |
 | interface only | `ui tour` |
 | subject tracking (`tracker.ts`, `track.ts`) | `follow rider zoom closetrack` |
+| shot match, voice cleanup (`shotMatch*`, `voiceClean*`) | `match` (+ `finish` for the shader, `motion` for sound) |
 | licence, Pro | `licence` |
 | before a release | `scripts/regress.sh --quick` (the user runs the full one) |
 
 ## Other
 - Website: `site/` (`site.config.json` for name and prices; `site/README.md`). Workflows: `.github/workflows/installers.yml` (checks every push; releases), `site.yml`.
+- `scripts/third-party-notices.mjs`: writes `apps/desktop/resources/THIRD-PARTY-NOTICES.txt` (libraries from node_modules, AI models listed in the script); run after adding a library or model.
 - `scripts/ride-data.ts <file>` (run with `npx -y tsx`): a file's GPS lock, speeds per minute and jumps, without the app or coordinates. Use it first when a clip's speed or jumps look wrong.
 - Docs: `docs/ROADMAP.md` (milestones, decisions; read only for milestone work), `docs/LICENSING.md`, `docs/INSTALL.md`, `docs/BETA.md`, `CHANGELOG.md` (newest first: read the top only).

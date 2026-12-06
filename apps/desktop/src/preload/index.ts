@@ -84,6 +84,7 @@ contextBridge.exposeInMainWorld('ace', {
   motionPath: inv('motion:path'),
   wordsPath: inv('words:path'),
   soundPath: inv('sound:path'),
+  voicePath: inv('voice:path'),
   proxyFinish: inv('proxy:finish'),
   proxyDiscard: inv('proxy:discard'),
   proxyUsage: inv('proxy:usage'),

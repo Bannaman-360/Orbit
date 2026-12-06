@@ -47,6 +47,10 @@ struct Finish {
   winSp : vec4f,    // sharpen
   winGr : vec4f,    // grain
   winGl : vec4f,    // glow
+  // Shot match (see packages/project/src/shotMatch.ts): balance per channel and on (w),
+  // then black, gain, gamma, colour amount.
+  mt0 : vec4f,
+  mt1 : vec4f,
 };
 
 @group(0) @binding(0) var samp : sampler;
@@ -169,6 +173,14 @@ fn srgbToLight(v : vec3f) -> vec3f {
 }
 
 fn luma(c : vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
+
+// Shot match: colour balance, then tone on brightness, then colour amount (as applyShotMatch).
+fn shotMatch(cIn : vec3f) -> vec3f {
+  let c = cIn * f.mt0.xyz;
+  let y = luma(c);
+  let y2 = clamp(f.mt1.x + f.mt1.y * pow(max(y, 0.0), f.mt1.z), 0.0, 1.0);
+  return clamp(vec3f(y2) + (c - vec3f(y)) * f.mt1.w, vec3f(0.0), vec3f(1.0));
+}
 
 // Eases what is brighter than white into the top of the range (see shoulder in inputColor.ts).
 fn shoulder(c : vec3f) -> vec3f { return select(0.8 + 0.2 * (1.0 - exp(-(c - 0.8) / 0.2)), c, c <= vec3f(0.8)); }
@@ -536,6 +548,7 @@ fn applyLut(c : vec3f) -> vec3f {
   }
   /*END*/
   c = clamp(c, vec3f(0.0), vec3f(1.0));
+  if (f.mt0.w > 0.5) { c = shotMatch(c); }
   if (f.blend.z > 0.5) { c = applyLut(c); }
   /*PRO*/
   if (f.pro.w > 0.001) { c = applyFilm(c); }

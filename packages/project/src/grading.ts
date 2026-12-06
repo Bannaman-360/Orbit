@@ -511,4 +511,4 @@ export function cleanFilm(raw: unknown): FilmChoice | undefined {
 }
 
 /** Clip-level grading switched off to compare (clip.off keys). */
-export type GradingOffKey = 'wheels' | `wheels.${WheelName}` | 'curves' | 'qualifier' | 'denoise' | 'film';
+export type GradingOffKey = 'wheels' | `wheels.${WheelName}` | 'curves' | 'qualifier' | 'denoise' | 'film' | 'match';

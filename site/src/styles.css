@@ -397,8 +397,10 @@ main { overflow-x: clip; }
   .ha-spec { display: none; }
   .ha-cap span:last-child { display: none; }
   .hero-top .kicker { font-size: 8px; letter-spacing: .16em; }
-  .hero-top-r { display: none; }
   .hero h1 { font-size: 13.2vw; line-height: .87; }
+}
+@media (max-width: 360px) {
+  .hero-top-r { display: none; }
 }
 
 @media (min-width: 901px) and (max-height: 850px) {

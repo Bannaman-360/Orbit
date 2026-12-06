@@ -3,7 +3,7 @@ import { gpuLosses, MIN_FISHEYE, onDeviceLost, parseCube, ReframeRenderer } from
 import {
   addClip, designFor, GAUGE_DESIGNS, gaugeSet, clipDuration, clipStarts, localAt, deleteSideAt, detachAudio, duplicateClip, emptyTimeline, FRAMINGS, framingAspect, GAUGES, keyframeNear, loadTimeline, locate,
   mediaToTimeline, moveClip, newAudioClip, newClip, newGaugeOverlay, newTextOverlay, nextKeyTime, prevKeyTime, reattachAudio, removeAudio,
-  removeClipRipple, withOff, removeKeyframe, removeOverlay, setEasing, CURVES, TITLE_CATEGORIES, TITLE_TEMPLATES, newTitleOverlay, setKeyframe, splitAt, timelineDuration, transitionLook, trimClip, updateAudio, type Transform,
+  removeClipRipple, withOff, removeKeyframe, removeOverlay, setEasing, CURVES, TITLE_CATEGORIES, TITLE_TEMPLATES, newTitleOverlay, setKeep, setKeyframe, splitAt, timelineDuration, transitionLook, trimClip, updateAudio, type Transform,
   updateClip, updateOverlay, addMarker, updateMarker, removeMarker, markerNear, splitOverlay, trimOverlayAt, overlayState, rollCut, slipClip, slideClip, insertClipAt, overwriteClipAt,
   hasRamp, mediaAt, moveSpeedKey, rippleItems, DEFAULT_LENS_LOOK, fisheyeForLook, lookAt, removeSpeedKey, setClipSpeed, setSpeedEase, setSpeedKey, speedAt, speedKeyNear,
   COMFORT_FOV, fitSubjectFrac, fitTrackMaxFov, fracForFov, moveKeyframe, trackWeight, DEFAULT_TRACK_MAX_FOV, MAX_ZOOM_FOV, setTrackRange, trackExtent, trackHeld, trackRange,
@@ -122,6 +122,9 @@ function firstClipShape(prev: Timeline, next: Timeline): Timeline {
   return best.label === next.framing ? next : { ...next, framing: best.label };
 }
 
+/** What moving the view changes (between keyframes these wait for a keyframe to be added). */
+const VIEW_KEYS = new Set(['yaw', 'pitch', 'roll', 'fov', 'fisheye', 'pan']);
+
 export function App() {
   const freePlan = !hasPro(useLicence());
   /** Free plan: "Pro" beside a Pro item in a menu. */
@@ -131,6 +134,36 @@ export function App() {
   const tlRef = useRef(tl);
   tlRef.current = tl;
   const hist = useRef({ past: [] as Timeline[], future: [] as Timeline[], lastKey: '', lastAt: 0 });
+  /**
+   * A view moved to between keyframes: shown at the playhead, but kept only when a keyframe is
+   * added there (K). Moving the playhead or playing lets it go, as in other 360 editors.
+   */
+  const draftRef = useRef<{ clipId: string; mediaUs: number; look: Look } | null>(null);
+  const [, draftTick] = useState(0);
+  const setDraft = (d: typeof draftRef.current) => {
+    if (draftRef.current === d) return;
+    draftRef.current = d;
+    draftTick((n) => n + 1);
+  };
+  /** A clip as shown: with the moved view put in as a keyframe (never stored). */
+  const withDraft = (c: TimelineClip): TimelineClip => {
+    const d = draftRef.current;
+    return d && d.clipId === c.id ? { ...c, keyframes: setKeyframe(c.keyframes, d.mediaUs, d.look, 0) } : c;
+  };
+  const shownTimelineRef = useRef((t: Timeline) => t);
+  const shownCache = useRef<{ tl: Timeline; d: typeof draftRef.current; out: Timeline } | null>(null);
+  /** The timeline as the preview shows it (with the moved view). */
+  const shownTimeline = (t: Timeline): Timeline => {
+    const d = draftRef.current;
+    if (!d) return t;
+    const sc = shownCache.current;
+    if (sc && sc.tl === t && sc.d === d) return sc.out;
+    const c = findClip(t, d.clipId);
+    const out = c ? updateClip(t, c.id, { keyframes: withDraft(c).keyframes }) : t;
+    shownCache.current = { tl: t, d, out };
+    return out;
+  };
+  shownTimelineRef.current = shownTimeline;
 
   /** Applies an edit. Edits with the same `key` within a second merge into one undo step. */
   const commit = useCallback((given: Timeline, key = '') => {
@@ -162,6 +195,7 @@ export function App() {
     const h = hist.current;
     const prev = h.past.pop();
     if (!prev) return;
+    setDraft(null);
     h.future.push(tlRef.current);
     h.lastKey = '';
     tlRef.current = prev;
@@ -171,6 +205,7 @@ export function App() {
     const h = hist.current;
     const next = h.future.pop();
     if (!next) return;
+    setDraft(null);
     h.past.push(tlRef.current);
     h.lastKey = '';
     tlRef.current = next;
@@ -305,7 +340,7 @@ export function App() {
   canvasGenRef.current = canvasGen;
   const slotClip = useRef<(string | null)[]>(Array.from({ length: MAX_LAYERS }, () => null));
   // (Playback sees compound clips as the clips they hold.)
-  const player = useMemo(() => new TimelinePlayer(() => sourceRef.current?.tl ?? flattenTimeline(tlRef.current)), []);
+  const player = useMemo(() => new TimelinePlayer(() => sourceRef.current?.tl ?? flattenTimeline(shownTimelineRef.current(tlRef.current))), []);
   const audio = useMemo(() => new AudioPlayer(), []);
   const lastResult = useRef<TickResult | null>(null);
   const renderWaiters = useRef<(() => void)[]>([]);
@@ -733,8 +768,14 @@ export function App() {
   const at: Located | null = source ? null : layerSel ? layerLocated(tl, layerSel, time) : locate(tl, time);
   const clip = at?.clip ?? null;
   const media = clip ? mediaNow(clip.mediaPath) ?? null : null;
-  const look = clip && at ? clipLookAt(clip, at.mediaUs) : null;
   const snapUs = media ? 1e6 / media.fps : 20_000;
+  // The moved view lasts while the playhead stays on its frame and nothing plays.
+  {
+    const d = draftRef.current;
+    if (d && (playing || !at || at.clip.id !== d.clipId || Math.abs(at.mediaUs - d.mediaUs) > snapUs / 2 || keyframeNear(at.clip.keyframes, d.mediaUs, snapUs))) draftRef.current = null;
+  }
+  const viewDraft = !!draftRef.current;
+  const look = clip && at ? clipLookAt(withDraft(clip), at.mediaUs) : null;
   const duration = timelineDuration(tl);
 
   const seek = useCallback((T: number) => player.seek(T), [player]);
@@ -897,15 +938,25 @@ export function App() {
       if (!Object.keys(restPatch).length) return;
       patch = restPatch;
     }
-    const own = ownLookAt(c, cur.mediaUs), now = clipLookAt(c, cur.mediaUs);
+    // (With a view moved to between keyframes, it is the starting point.)
+    const shown = withDraft(c);
+    const own = ownLookAt(shown, cur.mediaUs), now = clipLookAt(shown, cur.mediaUs);
     /** Stores settings on the clip itself (or its keyframe here): never what tracking shows. */
     const store = (p: Partial<Look>): Partial<TimelineClip> => {
       const next = { ...own, ...p };
       // (A fisheye that follows the field of view isn't stored: the clip keeps its own.)
-      if (look) next.fisheye = lookAt(c.keyframes, c.look, cur.mediaUs).fisheye;
-      return c.keyframes.length ? { keyframes: setKeyframe(c.keyframes, cur.mediaUs, next, snapUs) } : { look: next };
+      if (look) next.fisheye = lookAt(shown.keyframes, c.look, cur.mediaUs).fisheye;
+      if (!c.keyframes.length) return { look: next };
+      // Between keyframes, moving the view adds no keyframe: it is shown until one is added (K).
+      if (!keyframeNear(c.keyframes, cur.mediaUs, snapUs) && Object.keys(p).every((x) => VIEW_KEYS.has(x))) {
+        if (!draftRef.current) setNotice('This view isn’t kept yet. Add a keyframe here (K) to keep it.');
+        setDraft({ clipId: c.id, mediaUs: cur.mediaUs, look: next });
+        return {};
+      }
+      setDraft(null);
+      return { keyframes: setKeyframe(c.keyframes, cur.mediaUs, next, snapUs) };
     };
-    const put = (p: Partial<TimelineClip>) => commit(updateClip(tlRef.current, c.id, { ...adopted, ...p }), `${key}:${c.id}`);
+    const put = (p: Partial<TimelineClip>) => { if (Object.keys(p).length || Object.keys(adopted).length) commit(updateClip(tlRef.current, c.id, { ...adopted, ...p }), `${key}:${c.id}`); };
     // Direction lock: pan and tilt aim the locked direction, for the whole clip.
     const locked = directionLock(c);
     if (locked && (patch.yaw !== undefined || patch.pitch !== undefined)) {
@@ -960,8 +1011,9 @@ export function App() {
 
   const addKeyframe = () => {
     if (!clip || !at) return;
-    // (The clip's own view, not where tracking has taken it.)
-    editClip({ keyframes: setKeyframe(clip.keyframes, at.mediaUs, ownLookAt(clip, at.mediaUs), snapUs) }, 'addkey');
+    // (The clip's own view, not where tracking has taken it; a view moved to here is kept.)
+    editClip({ keyframes: setKeyframe(clip.keyframes, at.mediaUs, ownLookAt(withDraft(clip), at.mediaUs), snapUs) }, 'addkey');
+    setDraft(null);
   };
   /** Deletes a keyframe. Removing the last one leaves the clip looking like it did there. */
   const deleteKeyframeById = (clipId: string, id: string) => {
@@ -2570,7 +2622,12 @@ export function App() {
     onDeleteKeyframe: deleteKeyframe,
     onDeleteKeyframeId: (id) => clip && deleteKeyframeById(clip.id, id),
     onGoToKeyframe: (id) => clip && pickKeyframe(clip.id, id),
-    onClearKeyframes: () => clip && at && editClip({ keyframes: [], look: ownLookAt(clip, at.mediaUs) }, 'clearkeys'),
+    onClearKeyframes: () => { if (clip && at) { editClip({ keyframes: [], look: ownLookAt(withDraft(clip), at.mediaUs) }, 'clearkeys'); setDraft(null); } },
+    viewDraft,
+    onKeep: (on: boolean) => {
+      const k = clip && at ? keyframeNear(clip.keyframes, at.mediaUs, snapUs) : undefined;
+      if (k && clip) editClip({ keyframes: setKeep(clip.keyframes, k.id, on) }, 'keep');
+    },
     onEasing: (e: Easing) => {
           const k = clip && at ? keyframeNear(clip.keyframes, at.mediaUs, snapUs) : undefined;
           if (k && clip) editClip({ keyframes: setEasing(clip.keyframes, k.id, e) }, 'easing');

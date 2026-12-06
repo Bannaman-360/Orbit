@@ -554,12 +554,19 @@ function ClipMarks(p: Props & { clip: TimelineClip; startUs: number; widthPx: nu
           onEnd={p.onDragEnd}
         />
       )}
+      {/* Keep direction: a line from the keyframe to the next one (or the clip's end). */}
+      {kfs.map(({ k, x }, i) => {
+        if (!k.keep) return null;
+        const after = kfs.filter((o) => o.k.t > k.t).reduce<number | null>((m, o) => (m === null || o.x < m ? o.x : m), null);
+        const from = Math.max(0, x), to = Math.min(p.widthPx, after ?? p.widthPx);
+        return to > from + 2 ? <i key={`keep-${k.id}-${i}`} className="clip-kf-keep" style={{ left: from, width: to - from }} title="The direction is kept here" /> : null;
+      })}
       {kfs.map(({ k, x }) => (
         <button
           key={k.id}
           className={`clip-kf${p.keyframe?.id === k.id ? ' selected' : ''}`}
           style={{ left: Math.max(7, Math.min(p.widthPx - 11, x)) }}
-          title={`Keyframe at ${fmtTime(k.t)} — click to go to it, drag to move, ${DEL_KEY} or right-click to delete`}
+          title={`${k.keep ? 'Keyframe keeping its direction' : 'Keyframe'} at ${fmtTime(k.t)} — click to go to it, drag to move, ${DEL_KEY} or right-click to delete`}
           aria-label={`Keyframe at ${fmtTime(k.t)}`}
           onPointerDown={(e) => { if (e.button !== 0 || macCtrlClick(e)) return; e.stopPropagation(); kfDrag.current = { id: k.id, t: k.t, moved: false }; p.onKeyframe(c.id, k.id); dragKf(e); }}
           onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); p.onKeyframeMenu(c.id, k.id, e.clientX, e.clientY); }}

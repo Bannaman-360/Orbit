@@ -422,6 +422,7 @@ input[type='range']:disabled { opacity: 0.45; }
 .clip-kf { position: absolute; bottom: 17px; width: 20px; height: 22px; min-height: 0; padding: 0; margin-left: -10px; background: none !important; border: none; box-shadow: none; filter: none !important; z-index: 4; cursor: pointer; }
 .clip-kf::after { content: ''; width: 10px; height: 10px; background: var(--keyframe); transform: rotate(45deg); box-shadow: 0 0 0 1px #000; border-radius: 1px; transition: transform var(--anim); }
 .clip-kf:hover::after { transform: rotate(45deg) scale(1.25); }
+.clip-kf-keep { position: absolute; bottom: 27px; height: 2px; background: var(--keyframe); opacity: 0.8; border-radius: 1px; pointer-events: none; z-index: 3; }
 .clip-kf.selected::after { box-shadow: 0 0 0 1.5px #fff, 0 0 0 3.5px var(--accent); }
 /* Music, sound, titles and gauges: tinted strips with a solid leading edge in their colour. */
 .music, .ov-item { --kind: var(--audio); --fill: 34%; background: linear-gradient(to right, var(--kind) 0 4px, transparent 4px), color-mix(in srgb, var(--kind) var(--fill), var(--timeline-bg)); background-origin: border-box; color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kind) 50%, transparent); gap: 6px; padding-left: 10px; }

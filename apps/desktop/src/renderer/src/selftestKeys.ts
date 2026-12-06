@@ -122,6 +122,7 @@ export async function keysCheck(api: EditorApi) {
   await variants(api, ok, out);
   await typedThenDiamond(api, ok, out);
   await afterTracking(api, ok, out);
+  await draftAndKeep(api, ok, out);
   return { fails, ...out };
 }
 
@@ -173,10 +174,19 @@ async function variants(api: EditorApi, ok: (n: string, pass: boolean, info?: un
       const c = api.getTimeline().clips.find((x) => x.id === 'cX')!;
       const yaw = (id: string) => c.keyframes.find((x) => x.id === id)?.look.yaw;
       const fresh = c.keyframes.filter((x) => x.id !== 'kA' && x.id !== 'kB');
-      const want = how === 'list' || how === 'next' ? 'kB' : how === 'on first' ? 'kA' : 'new';
+      // Between keyframes, moving the view adds no keyframe: it is shown, and kept once one is added (K).
+      const want = how === 'list' || how === 'next' ? 'kB' : how === 'on first' ? 'kA' : 'none';
       const got = fresh.length ? `new at ${(fresh[0]!.t / S).toFixed(3)}s` : yaw('kA') === 77 && yaw('kB') === 77 ? 'both' : yaw('kA') === 77 ? 'kA' : yaw('kB') === 77 ? 'kB' : 'none';
-      const good = want === 'new' ? got.startsWith('new') && yaw('kA') !== 77 && yaw('kB') !== 77 : got === want;
-      report.push(`${good ? 'ok  ' : 'BAD '} ${name} / ${how}: changed ${got} (want ${want}), playhead ${(api.player.time / S).toFixed(4)}s`);
+      let good = got === want, extra = '';
+      if (how === 'between') {
+        const shown = +(pan.value);
+        api.run!('keyframe');
+        await sleep(200);
+        const after = api.getTimeline().clips.find((x) => x.id === 'cX')!.keyframes.filter((x) => x.id !== 'kA' && x.id !== 'kB');
+        good &&= Math.abs(shown - 77) < 0.6 && after.length === 1 && Math.abs(after[0]!.look.yaw - 77) < 0.6;
+        extra = `, shown ${shown}, after K: ${after.map((x) => x.look.yaw.toFixed(1)).join(',') || 'nothing'}`;
+      }
+      report.push(`${good ? 'ok  ' : 'BAD '} ${name} / ${how}: changed ${got} (want ${want})${extra}, playhead ${(api.player.time / S).toFixed(4)}s`);
     }
   }
   out.variants = report;
@@ -284,4 +294,69 @@ async function afterTracking(api: EditorApi, ok: (n: string, pass: boolean, info
     shown.push(+(+(pan()?.value ?? NaN)).toFixed(1));
   }
   ok('and the view shows each keyframe’s pan', JSON.stringify(shown) === JSON.stringify(want), shown);
+}
+
+/**
+ * Moving the view between keyframes is only shown (let go when the playhead moves), and a
+ * keyframe set to keep its direction holds it in the world until the next keyframe.
+ */
+async function draftAndKeep(api: EditorApi, ok: (n: string, pass: boolean, info?: unknown) => void, out: Record<string, unknown>) {
+  const all = await ace.listFixtures();
+  const m = await getMedia(all.find((f) => f.endsWith('max2/GS010113.360'))!);
+  const plain = newClip(m.path, m.durationUs, true);
+  const k = (id: string, t: number, yaw: number): Keyframe => ({ id, t, look: { ...plain.look, yaw }, easing: 'smooth' });
+  api.setTimeline(addClip(emptyTimeline(), { ...plain, id: 'cD', keyframes: [k('kA', 1 * S, 20), k('kB', 3 * S, -30)] }));
+  await sleep(400);
+  document.querySelector<HTMLElement>('.dock-tab[data-panel="reframe"]')?.click();
+  await sleep(200);
+  openSection('View');
+  openSection('Keyframes');
+  await sleep(200);
+  const pan = () => $$<HTMLInputElement>('[data-panel-body="reframe"] input[type="range"][aria-label="Pan"]')[0];
+  const clip = () => api.getTimeline().clips[0]!;
+  // 1. Between keyframes: shown, not stored, gone when the playhead moves.
+  api.player.seek(2 * S);
+  await sleep(250);
+  const before = +(pan()?.value ?? NaN);
+  setRange(pan()!, 60);
+  await sleep(250);
+  const shown = +(pan()?.value ?? NaN);
+  const keysAfter = clip().keyframes.map((x) => `${x.id} ${x.look.yaw}`);
+  api.player.seek(2.5 * S);
+  await sleep(250);
+  api.player.seek(2 * S);
+  await sleep(250);
+  const back = +(pan()?.value ?? NaN);
+  out['draft: before, shown, after moving away'] = [before, shown, back, keysAfter];
+  ok('moving the view between keyframes shows it', Math.abs(shown - 60) < 0.6, shown);
+  ok('and adds or changes no keyframe', JSON.stringify(keysAfter) === JSON.stringify(['kA 20', 'kB -30']), keysAfter);
+  ok('and is let go when the playhead moves', Math.abs(back - before) < 0.6, [before, back]);
+
+  // 2. Keep direction on the first keyframe (its checkbox).
+  api.player.seek(1 * S);
+  await sleep(300);
+  const box = $$<HTMLLabelElement>('label.check').find((l) => l.textContent?.includes('Keep direction until the next keyframe'))?.querySelector('input');
+  box?.click();
+  await sleep(250);
+  ok('the keyframe’s Keep direction box turns it on', !!box && clip().keyframes.find((x) => x.id === 'kA')?.keep === true, !!box);
+  const c = clip();
+  const { clipLookAt, clipViewToWorld } = await import('./frameRender');
+  const world: { yaw: number; pitch: number }[] = [];
+  for (let t = 1 * S; t < 3 * S; t += 0.25 * S) {
+    const lk = clipLookAt(c, t);
+    world.push(clipViewToWorld(m, c, t, lk.yaw, lk.pitch));
+  }
+  const off = (a: { yaw: number; pitch: number }, b: { yaw: number; pitch: number }) => Math.max(Math.abs(((a.yaw - b.yaw + 540) % 360) - 180), Math.abs(a.pitch - b.pitch));
+  const drift = Math.max(...world.map((w) => off(w, world[0]!)));
+  out['keep: world direction 1–3 s'] = world.map((w) => `${w.yaw.toFixed(1)},${w.pitch.toFixed(1)}`);
+  ok('the direction holds in the world until the next keyframe', drift < 0.5, +drift.toFixed(2));
+  ok('the next keyframe’s own view applies from it on', Math.abs(clipLookAt(c, 3 * S).yaw + 30) < 0.01 && Math.abs(clipLookAt(c, 1 * S).yaw - 20) < 0.01, [clipLookAt(c, 1 * S).yaw, clipLookAt(c, 3 * S).yaw]);
+  // A keyframe added inside the kept stretch starts from the direction shown there.
+  api.player.seek(2 * S);
+  await sleep(250);
+  const heldYaw = clipLookAt(clip(), 2 * S).yaw;
+  api.run!('keyframe');
+  await sleep(250);
+  const added = clip().keyframes.find((x) => x.id !== 'kA' && x.id !== 'kB');
+  ok('a keyframe added there starts from the kept direction', !!added && Math.abs(added.look.yaw - heldYaw) < 0.05, [added?.look.yaw, heldYaw]);
 }

@@ -299,3 +299,21 @@ export function unshiftReframe(c: TimelineClip): Partial<TimelineClip> {
   for (const a of AXES) if (shiftOf(out, a)) out = { ...out, ...shiftReframe(out, a, 0) };
   return { look: out.look, keyframes: out.keyframes, reframeShift: undefined };
 }
+
+// --- Flipping the view ---
+// Smart reframe sometimes points backwards, or the rider wants to look back the way they came:
+// one press turns the whole clip round to face the opposite way (front to back, up to down).
+
+const flipLook = (l: Look): Look => ({ ...l, yaw: wrapDeg(l.yaw + 180), pitch: l.pitch ? -l.pitch : 0 });
+
+/**
+ * Points the view the opposite way for the whole clip: every keyframe and the clip's own look
+ * turn 180° and their tilt mirrors (a direction lock turns with them). Zoom, fisheye, roll and
+ * the rest stay. Pressing it again puts the view back.
+ */
+export function flipView(c: TimelineClip): Partial<TimelineClip> {
+  const patch: Partial<TimelineClip> = { look: flipLook(c.look), keyframes: c.keyframes.map((k) => ({ ...k, look: flipLook(k.look) })) };
+  const lock = c.stabilize.lock;
+  if (lock) patch.stabilize = { ...c.stabilize, lock: { ...lock, yaw: wrapDeg(lock.yaw + 180), pitch: lock.pitch ? -lock.pitch : 0 } };
+  return patch;
+}

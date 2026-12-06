@@ -98,9 +98,26 @@ export function mixLook(a: Look, b: Look, fr: number | GroupFractions): Look {
 
 export const sortKeys = (keys: Keyframe[]) => [...keys].sort((a, b) => a.t - b.t);
 
-/** The look at time t. With no keyframes the base look applies. */
+/**
+ * The look at time t. With no keyframes the base look applies.
+ * Smart reframe's keyframes only point the view (its turn, and the part shown on regular
+ * clips): tilt, roll, zoom, fisheye and everything else come from the rider's own keyframes, or
+ * the clip's look when there are none.
+ */
 export function lookAt(keys: Keyframe[], base: Look, t: number): Look {
   if (!keys.length) return base;
+  if (keys.some((k) => k.smart)) {
+    const own = keys.filter((k) => !k.smart);
+    const rest = own.length ? mixedAt(own, t) : base;
+    const dir = mixedAt(keys, t);
+    const { pan: _p, ...noPan } = rest;
+    return { ...noPan, yaw: dir.yaw, ...(dir.pan ? { pan: dir.pan } : rest.pan ? { pan: rest.pan } : {}) };
+  }
+  return mixedAt(keys, t);
+}
+
+/** Every value of the keyframes, mixed at t. */
+function mixedAt(keys: Keyframe[], t: number): Look {
   const k = sortKeys(keys);
   if (t <= k[0]!.t) return k[0]!.look;
   const last = k[k.length - 1]!;
@@ -115,7 +132,8 @@ export function lookAt(keys: Keyframe[], base: Look, t: number): Look {
 /** Adds a keyframe at t, or replaces the one within `snapUs` of it. */
 export function setKeyframe(keys: Keyframe[], t: number, look: Look, snapUs = 20_000, easing: Easing = 'smooth'): Keyframe[] {
   const existing = keys.find((k) => Math.abs(k.t - t) <= snapUs);
-  if (existing) return sortKeys(keys.map((k) => (k === existing ? { ...k, look } : k)));
+  // (A smart reframe keyframe that is changed becomes the rider's own.)
+  if (existing) return sortKeys(keys.map((k) => { if (k !== existing) return k; const { smart: _s, ...own } = k; return { ...own, look }; }));
   return sortKeys([...keys, { id: newId('k'), t, look, easing }]);
 }
 

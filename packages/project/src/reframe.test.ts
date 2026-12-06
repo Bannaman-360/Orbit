@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clipWithoutSmartReframe, isSmartReframed, shiftOf, shiftReframe, unshiftReframe, reframeBefore, smartKeyCount, withoutSmartReframe, holdGaps, clampPath, courseBetween, courseToWorld, lazyFollow, pathAt, pathKeyframes, planPath, simplifyPath, smoothPath, unwrapDegrees } from './reframe';
-import { lookAt, type Keyframe } from './keyframes';
+import { clipWithoutSmartReframe, flipView, isSmartReframed, shiftOf, shiftReframe, unshiftReframe, reframeBefore, smartKeyCount, withoutSmartReframe, holdGaps, clampPath, courseBetween, courseToWorld, lazyFollow, pathAt, pathKeyframes, planPath, simplifyPath, smoothPath, unwrapDegrees } from './reframe';
+import { lookAt, setKeyframe, type Keyframe } from './keyframes';
 import { newClip, type TimelineClip } from './timeline';
 import { DEFAULT_LOOK } from './look';
 
@@ -219,5 +219,65 @@ describe('moving every smart reframe keyframe at once', () => {
     expect(off.keyframes.map((k) => [k.id, k.look.yaw, k.look.pitch])).toEqual([['mine', 0, 0]]);
     expect(off.look.pitch).toBe(0);
     expect(withoutSmartReframe(r).reframeShift).toBeUndefined();
+  });
+});
+
+describe('smart reframe keyframes only point the view', () => {
+  const base = (): TimelineClip => ({ ...newClip('a.360', 10 * S, true), look: { ...DEFAULT_LOOK, fov: 90, fisheye: 0.3, pitch: -10, roll: 2 } });
+  const path = [{ t: 0, v: 0 }, { t: 5 * S, v: 90 }, { t: 10 * S, v: 180 }];
+  const smart = (c: TimelineClip) => pathKeyframes(c, path, (l, v) => ({ ...l, yaw: v }));
+
+  it('turns the view, while zoom, fisheye, tilt and roll stay the clip’s own', () => {
+    const c = base();
+    // Smart keyframes that happen to hold other values (e.g. from an older project) change only the turn.
+    const keys = smart(c).map((k) => ({ ...k, look: { ...k.look, fov: 150, fisheye: 0.9, pitch: 40, roll: 30 } }));
+    const l = lookAt(keys, c.look, 2.5 * S);
+    expect(l.yaw).toBeCloseTo(45);
+    expect([l.fov, l.fisheye, l.pitch, l.roll]).toEqual([90, 0.3, -10, 2]);
+    // Changing the clip's zoom changes it everywhere, keyframes or not.
+    expect(lookAt(keys, { ...c.look, fov: 120 }, 7 * S).fov).toBe(120);
+  });
+
+  it('the rider’s own keyframes still move zoom and the rest', () => {
+    const c = base();
+    const mine: Keyframe[] = [
+      { id: 'a', t: 0, look: { ...c.look, fov: 60 }, easing: 'linear' },
+      { id: 'b', t: 10 * S, look: { ...c.look, fov: 120 }, easing: 'linear' },
+    ];
+    const keys = pathKeyframes({ look: c.look, keyframes: mine }, path, (l, v) => ({ ...l, yaw: v }));
+    const l = lookAt(keys, c.look, 5 * S);
+    expect(l.yaw).toBeCloseTo(90);
+    expect(l.fov).toBeCloseTo(Math.sqrt(60 * 120));
+  });
+
+  it('a smart keyframe that is changed becomes the rider’s own', () => {
+    const keys = smart(base());
+    const k = keys[1]!;
+    const next = setKeyframe(keys, k.t, { ...k.look, fov: 70 });
+    expect(next.find((x) => x.id === k.id)!.smart).toBeUndefined();
+    expect(lookAt(next, base().look, 0).fov).toBe(70);
+  });
+});
+
+describe('flipping the view', () => {
+  it('turns every keyframe and the clip round, mirrors the tilt, and keeps the rest', () => {
+    const c: TimelineClip = { ...newClip('a.360', 10 * S, true), look: { ...DEFAULT_LOOK, yaw: 10, pitch: 15, fov: 80 } };
+    c.keyframes = pathKeyframes(c, [{ t: 0, v: 20 }, { t: 5 * S, v: 170 }], (l, v) => ({ ...l, yaw: v }));
+    const f = { ...c, ...flipView(c) };
+    expect(f.look.yaw).toBe(-170);
+    expect(f.look.pitch).toBe(-15);
+    expect(f.look.fov).toBe(80);
+    expect(f.keyframes.map((k) => k.look.yaw)).toEqual([-160, -10]);
+    expect(f.keyframes.every((k) => k.smart)).toBe(true);
+    // Twice puts it back.
+    const back = { ...f, ...flipView(f) };
+    expect(back.keyframes.map((k) => k.look.yaw)).toEqual([20, 170]);
+    expect(back.look).toEqual(c.look);
+  });
+
+  it('turns a direction lock with it', () => {
+    const c = newClip('a.360', 10 * S, true);
+    c.stabilize = { ...c.stabilize, lock: { yaw: -90, pitch: 5 } };
+    expect(flipView(c).stabilize?.lock).toEqual({ yaw: 90, pitch: -5 });
   });
 });

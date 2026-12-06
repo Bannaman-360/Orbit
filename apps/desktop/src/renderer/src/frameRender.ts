@@ -93,7 +93,8 @@ function keptDirection(clip: TimelineClip, mediaUs: number): { yaw: number; pitc
   // (A regular clip nobody has reframed shows its whole picture: nothing to aim.)
   if (!media || !canReframe(media) || (media.lens && !clip.lensMode)) return null;
   if (Math.abs(mediaUs - k.t) < 1) return null;
-  const w = clipViewToWorld(media, clip, k.t, k.look.yaw, k.look.pitch);
+  // (The tilt there as shown: a smart reframe keyframe only holds the turn.)
+  const w = clipViewToWorld(media, clip, k.t, k.look.yaw, k.smart ? lookAt(clip.keyframes, clip.look, k.t).pitch : k.look.pitch);
   return worldToClipView(media, clip, mediaUs, w.yaw, w.pitch);
 }
 

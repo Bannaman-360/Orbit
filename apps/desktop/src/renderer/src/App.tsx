@@ -966,6 +966,13 @@ export function App() {
       const keyedNow = changed.length > whole.length;
       const viewMoved = Object.keys(p).some((x) => VIEW_KEYS.has(x));
       const onKey = !!keyframeNear(c.keyframes, cur.mediaUs, snapUs);
+      // Smart reframe's keyframes only point the view: with no keyframes of the rider's own,
+      // zoom, fisheye, tilt and roll are set for the whole clip.
+      if (viewMoved && !keyedNow && !('yaw' in p) && !('pan' in p) && c.keyframes.every((k) => k.smart)) {
+        const keep = (l: Look): Look => { const { pan: _p, ...r } = next; return { ...r, yaw: l.yaw, ...(l.pan ? { pan: l.pan } : {}) }; };
+        if (draftRef.current?.clipId === c.id) setDraft(null);
+        return { look: keep(c.look), keyframes: c.keyframes.map((k) => ({ ...k, look: keep(k.look) })) };
+      }
       let out: Partial<TimelineClip> = whole.length ? setWholeClip(c, next, whole) : {};
       const d = draftRef.current;
       if (whole.length && d && d.clipId === c.id) setDraft({ ...d, look: whole.reduce((l, k) => withAnimValue(l, k, animValue(next, k)), d.look) });

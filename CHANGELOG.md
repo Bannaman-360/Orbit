@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.0-beta.30
 
 **Keyframes**
 - Moving the view between keyframes no longer adds a keyframe by itself. The new view shows at the playhead, and is kept only when you add a keyframe there (K, or Add keyframe). Move the playhead or play and it goes back. On a keyframe, moving the view still updates that keyframe, and other changes (colour, effects) still set a keyframe at the playhead.

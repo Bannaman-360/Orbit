@@ -1,4 +1,4 @@
-// The Sound tools section for a clip or a piece of music: wind reduction, low cut, a 3-band EQ,
+// The Sound tools section for a clip or a piece of music: low cut, a 3-band EQ,
 // a compressor, and (music) ducking under talking. Changes are heard on the next play.
 
 import { COMP_PRESETS, NO_SOUND_FX, SOUND_PRESETS, WINDY_RIDE_PLAIN, isNeutralSound, type CompPreset, type SoundFx } from '@ace/project';
@@ -31,14 +31,13 @@ export function SoundTools({ sound, onSound, music, hasVoiceClips, voicePath }: 
     <>
       <div className="chips">
         {SOUND_PRESETS.filter(([name]) => !music || name !== 'Talking').map(([name, patch]) => (
-          // (Wind cleanup needs a clip's own sound; music gets the wind reduction filter.)
+          // (Wind cleanup needs a clip's own sound; music gets the preset's low cut and EQ.)
           <button key={name} onClick={() => set(patch.windClean && !voicePath ? WINDY_RIDE_PLAIN : patch, `snd-preset-${name}`)}>{name}</button>
         ))}
         {sound && <button onClick={() => onSound(sound.duck || sound.voice || sound.clean ? { ...NO_SOUND_FX, ...(sound.duck ? { duck: sound.duck } : {}), ...(sound.voice ? { voice: true } : {}), ...(sound.clean ? { clean: sound.clean } : {}) } : undefined, 'snd-reset')}>Reset</button>}
       </div>
       {voicePath && <VoiceCleanup path={voicePath} amount={s.clean ?? 0} onAmount={(v) => set({ clean: v || undefined }, 'snd-clean')} />}
       {voicePath && <VoiceCleanup wind path={voicePath} amount={s.windClean ?? 0} overridden={(s.clean ?? 0) > 0} onAmount={(v) => set({ windClean: v || undefined }, 'snd-windclean')} />}
-      <Slider label="Wind reduction" value={s.wind} min={0} max={1} step={0.01} reset={0} format={pct} hint="A quick filter (no AI) that turns down the low roar of wind across the microphones. Wind cleanup above does it better on a clip’s own sound." onChange={(v) => set({ wind: v }, 'snd-wind')} />
       <Slider label="Low cut" value={s.lowCut} min={0} max={300} step={1} reset={0} format={hz} hint="Removes rumble below this pitch (80–120 Hz suits most rides)." onChange={(v) => set({ lowCut: v < 20 ? 0 : v }, 'snd-lowcut')} />
       <Slider label="Bass" value={s.low} min={-12} max={12} step={0.5} reset={0} format={db} onChange={(v) => set({ low: v }, 'snd-low')} />
       <Slider label="Middle" value={s.mid} min={-12} max={12} step={0.5} reset={0} format={db} hint="Voices sit here: a little more makes talking clearer." onChange={(v) => set({ mid: v }, 'snd-mid')} />

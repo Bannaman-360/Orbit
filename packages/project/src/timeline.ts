@@ -144,7 +144,7 @@ export interface TimelineClip {
   masks?: Mask[];
   /** Solo sound: while this clip plays, every other clip playing at the same time is silent. */
   soloSound?: boolean;
-  /** EQ, compressor, wind reduction (see sound.ts). */
+  /** EQ, compressor, cleanup (see sound.ts). */
   sound?: SoundFx;
   /** Colour and effect settings switched off to compare (see `withOff` in look.ts). */
   off?: string[];
@@ -218,7 +218,7 @@ export interface AudioClip {
   keepPitch?: boolean;
   /** Set when this is a video clip's own sound, detached onto the audio track. */
   linkedClipId?: string;
-  /** EQ, compressor, wind reduction; music: ducking under talking (see sound.ts). */
+  /** EQ, compressor, cleanup; music: ducking under talking (see sound.ts). */
   sound?: SoundFx;
   /** One piece of a song fitted to a length (see musicFit.ts): the pieces move, and are removed, together. */
   fit?: AudioFit;

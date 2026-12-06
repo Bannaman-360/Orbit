@@ -18,7 +18,7 @@ asks for Pro.
 | Gauges | Speed, altitude, distance, G-force, timer, clock in the Classic, Minimal and Sport designs | Every gauge and design (airtime, jump distance, map, sound) |
 | Titles, effects, transitions | Starter sets, about a third | All |
 | Masks and blur | None | All |
-| Sound | Volume, fades, loudness | EQ, compressor, wind reduction, ducking, beat snapping |
+| Sound | Volume, fades, loudness | EQ, compressor, cleanup, ducking, beat snapping |
 | AI tools | None | Smart reframe, auto subtitles, smooth slow motion |
 | Export tools | Presets (kept within the free limits) | Queue, batch export, your own presets |
 

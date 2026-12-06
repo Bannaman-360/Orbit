@@ -267,7 +267,7 @@ const FEATURES: Feature[] = [
       await w.say('Windy ride', 'The Windy ride preset now turns on Wind cleanup.', 300);
       await w.click(sec && w.button('Windy ride', sec));
       const fx = w.api.getTimeline().clips[0]?.sound;
-      w.check('Windy ride turns on Wind cleanup', (fx?.windClean ?? 0) > 0 && !fx?.wind, fx);
+      w.check('Windy ride turns on Wind cleanup', (fx?.windClean ?? 0) > 0, fx);
       w.check('Sound tools shows Wind cleanup', !!$('[data-wind-clean]'));
       const ready = await w.until(() => voiceState(path).state === 'ready', 180_000);
       if (!w.check('the sound is cleaned', ready, voiceState(path))) return;

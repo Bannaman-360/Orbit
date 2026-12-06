@@ -23,7 +23,7 @@ describe('pro features in an edit', () => {
     tl.clips[1]!.transitionIn = { kind: 'glitch', durationUs: S };
     tl.clips[0]!.masks = [newMask('rect')];
     tl.clips[0]!.look = { ...tl.clips[0]!.look, fx: { ...tl.clips[0]!.look.fx, vhs: 0.4 } };
-    tl.clips[0]!.sound = { ...NO_SOUND_FX, wind: 0.5 };
+    tl.clips[0]!.sound = { ...NO_SOUND_FX, lowCut: 80 };
     tl.clips[0]!.enhance = { smooth: true };
     tl.overlays.push(newTitleOverlay('tc-glitch', 0, S), newGaugeOverlay('airtime', 0, S));
     const caption = newTextOverlay(0, S, 'hello');

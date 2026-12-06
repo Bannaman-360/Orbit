@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.0-beta.31
 
 **Auto edit** (Pro)
 - Auto edit from your rides. Click Auto edit in Media (or AI tools ▸ Auto edit from your rides…), tick the rides, pick a song, and choose a length (30 s, 1 min, 3 min or the song's own), a shape (16:9, 9:16, 1:1, 4:5) and how fast it cuts. The app finds the best moments from what the camera recorded: every jump, your HiLight tags, your fastest stretches and where the bike was thrown around hardest (and loud moments, if you tick them). It keeps them in ride order, spread over the whole ride, and cuts each one on the beat, with each jump's landing right on a beat. "Slow down every jump" slows each one in the air. 360 clips turn to face where you ride. It's saved as a new project, so the edit you had open stays as it was, and every cut is an ordinary clip you can trim, move or swap. On a 25-second pump-track lap it picked 4 jumps for a 20-second edit and took well under a second.

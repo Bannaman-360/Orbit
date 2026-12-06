@@ -59,9 +59,8 @@ main { overflow-x: clip; }
 
 /* Film grain over everything, very quiet. */
 .grain {
-  position: fixed; inset: 0; z-index: 90; pointer-events: none; opacity: .05;
+  position: fixed; inset: 0; z-index: 90; pointer-events: none; opacity: .035;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
-  mix-blend-mode: overlay;
 }
 
 /* Type ------------------------------------------------------------------------------------ */
@@ -138,10 +137,8 @@ main { overflow-x: clip; }
 }
 .nav.is-open { background: var(--ink); border-bottom-color: var(--line-dark); }
 .nav.is-scrolled {
-  background: color-mix(in srgb, var(--ink) 86%, transparent);
+  background: rgba(10, 10, 10, .94);
   border-bottom-color: var(--line-dark);
-  backdrop-filter: blur(16px) saturate(1.2);
-  -webkit-backdrop-filter: blur(16px) saturate(1.2);
 }
 .nav-in { display: flex; align-items: center; gap: clamp(16px, 3vw, 40px); height: 72px; }
 .brand {
@@ -811,8 +808,7 @@ main { overflow-x: clip; }
 .dl-ver { color: var(--bone); font-family: var(--mono); font-size: 11px; white-space: nowrap; }
 .dl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: clamp(32px, 4.5vw, 48px); max-width: 1000px; }
 .dl-card {
-  border: 1px solid rgba(236, 231, 221, .2); background: rgba(8, 8, 8, .55);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(236, 231, 221, .2); background: rgba(8, 8, 8, .78);
   padding: 22px; display: grid; gap: 10px; align-content: start; min-width: 0;
 }
 .dl-card.is-yours { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
@@ -865,12 +861,12 @@ main { overflow-x: clip; }
            .colour-tools, .cta-in) {
       animation: fade-up linear both;
       animation-timeline: view();
-      animation-range: cover 0% cover 20%;
+      animation-range: cover 0% cover 10%;
     }
     .statement-line { animation: drift linear both; animation-timeline: view(); animation-range: cover 0% cover 100%; }
   }
 }
-@keyframes fade-up { from { opacity: 0; transform: translateY(30px); } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(18px); } }
 @keyframes drift { from { transform: translateY(30px); } to { transform: translateY(-30px); } }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

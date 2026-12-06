@@ -7,7 +7,7 @@
 import { cleanKeyCurves, type Keyframe } from './keyframes';
 import { DEFAULT_LOOK, IDENTITY_XF, NEUTRAL_GRADE, NO_EFFECTS, type Look } from './look';
 import { fixOverlay, type Overlay } from './overlays';
-import { fixSpeedKeys, localAt, mediaAt, playLength, speedAt, type SpeedKey } from './speed';
+import { fixSpeedKeys, localAt, mediaAt, playLength, type SpeedKey } from './speed';
 import type { ClipTrack } from './track';
 import { cleanEnhance, type Enhance } from './enhance';
 import type { LensLook } from './lensLook';
@@ -706,11 +706,6 @@ export function loadTimeline(raw: unknown): Timeline {
 // edit (roll, slip) or of the clip (slip, slide) instead. Times in µs; `dur` gives each file's
 // length so nothing runs past the end of its media.
 
-/** Media time `d` of timeline time away from `mediaUs` (before the in point too). */
-function mediaShift(c: TimelineClip, d: number): number {
-  return d >= 0 ? mediaAt(c, d) : c.inUs + d * speedAt(c, c.inUs);
-}
-
 /**
  * Moves the cut after clip `leftId` by `d` (timeline µs): the clip before it gets longer, the one
  * after shorter, or the other way round. The edit keeps its length. Returns the new timeline and
@@ -723,11 +718,11 @@ export function rollCut(tl: Timeline, leftId: string, d: number, dur: (path: str
   const lenA = playLength(a), lenB = playLength(b);
   // How far it can go: the left clip has media up to its file's end, the right one back to 0.
   const maxRight = Math.min(localAt(a, dur(a.mediaPath)) - lenA, lenB - MIN_CLIP_US);
-  const maxLeft = Math.min(lenA - MIN_CLIP_US, b.inUs / Math.max(1e-6, speedAt(b, b.inUs)));
+  const maxLeft = Math.min(lenA - MIN_CLIP_US, -localAt(b, 0));
   const m = Math.max(-maxLeft, Math.min(maxRight, d));
   if (Math.abs(m) < 1) return { tl, moved: 0 };
   const out = mediaAt(a, lenA + m);
-  const inn = mediaShift(b, m);
+  const inn = mediaAt(b, m);
   const clips = [...tl.clips];
   clips[i] = { ...a, outUs: Math.round(out) };
   clips[i + 1] = { ...b, inUs: Math.round(Math.max(0, inn)) };
@@ -761,7 +756,7 @@ export function slideClip(tl: Timeline, id: string, d: number, dur: (path: strin
   // …and the clip after starts later (shorter) or earlier (needs media before its in point).
   if (next) {
     hi = Math.min(hi, playLength(next) - MIN_CLIP_US);
-    lo = Math.max(lo, -next.inUs / Math.max(1e-6, speedAt(next, next.inUs)));
+    lo = Math.max(lo, localAt(next, 0));
   }
   const m = Math.max(lo, Math.min(hi, d));
   if (Math.abs(m) < 1) return tl;
@@ -769,7 +764,7 @@ export function slideClip(tl: Timeline, id: string, d: number, dur: (path: strin
     ...tl,
     clips: tl.clips.map((c, k) => {
       if (k === i - 1) return { ...c, outUs: Math.round(mediaAt(c, lenP + m)) };
-      if (k === i + 1) return { ...c, inUs: Math.round(Math.max(0, mediaShift(c, m))) };
+      if (k === i + 1) return { ...c, inUs: Math.round(Math.max(0, mediaAt(c, m))) };
       return c;
     }),
   };

@@ -37,7 +37,7 @@ jobs:
           foreach ($mode in @('startup','edits','projects','protrim','compat','licence')) {
             $r = Join-Path $out 'report.json'
             if (Test-Path $r) { Remove-Item $r }
-            $p = Start-Process $exe -WorkingDirectory apps/desktop -ArgumentList ".", "--selftest", "--selftest-mode=$mode", "--selftest-timeout=220" -PassThru
+            $p = Start-Process $exe -WorkingDirectory apps/desktop -ArgumentList ".", "--selftest", "--selftest-mode=$mode", "--selftest-timeout=220", "--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--use-webgpu-adapter=swiftshader" -PassThru
             if (!$p.WaitForExit(250000)) { taskkill /PID $p.Id /T /F }
             if (Test-Path $r) {
               Copy-Item $r "$out/report-$mode.json"

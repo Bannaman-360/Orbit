@@ -79,3 +79,12 @@ describe('TelemetrySeries', () => {
     expect(ts.jumps()).toHaveLength(2);
   });
 });
+
+it('interpolates locally across the international date line in both directions', () => {
+  for (const sign of [1, -1]) {
+    const fixes = [179.999, -179.999].map((lon, i) => ({ lon: sign * lon, t: i * 1e6, lat: 45, alt: 1, speed: 150, fix: 3 }));
+    const ride = new TelemetrySeries(fixes);
+    expect(Math.abs(ride.latLonAt(500000)!.lon)).toBeCloseTo(180);
+    expect(Math.sign(ride.track[1]!.x - ride.track[0]!.x)).toBe(sign);
+  }
+});

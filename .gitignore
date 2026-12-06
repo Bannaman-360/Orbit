@@ -9,8 +9,9 @@ fixtures/**
 !fixtures/README.md
 selftest-out/
 # Downloaded and built tools (ffmpeg), not committed
-build-deps/
-apps/desktop/resources/ffmpeg/
+build-deps
+# (No trailing slash: a link here, as worktrees make, must stay out of git too.)
+apps/desktop/resources/ffmpeg
 
 # Promo material (ad, tutorials): kept local, never committed
 marketing/

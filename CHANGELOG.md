@@ -5,6 +5,9 @@
 **Shot match** (Pro)
 - Make two cameras look alike. In Color ▸ Shot match, pick the clip to match to and press Match: the app looks at five moments of both clips and evens out colour balance, brightness and how strong colours are, like Shot Match in DaVinci Resolve. "Match all clips to this one" does every other clip in one go (a GoPro and an Insta360 on the same ride, or a clip shot as the sun went in). The match is kept apart from your grade, so you can still change the grade, and the LUT and film look go on top. Strength sets how much is used, its switch compares with and without, and Remove takes it off. It's copied with Copy attributes ▸ Color grade and saved with the project.
 
+**Credits**
+- Help ▸ Third-Party Notices lists the libraries and AI models the app uses, with their copyright notices and licences.
+
 **Voice cleanup** (Pro, AI)
 - Clear talking on a windy ride. In Sound tools, Voice cleanup takes wind, engine, tyre and road noise out from under the voice, like Enhance Speech in Premiere and Voice Isolation in Resolve. 100% keeps only the voice; less lets some of the ride back in, and changing it is instant. Each file is cleaned once, on this computer, and kept (about 5× faster than it plays); until it's done you hear it as recorded, and AI progress shows how far it's got. The first time, the voice model (16 MB) downloads. On a test of speech under gusting wind and an engine, the noise between words went down by 32 dB and the voice came through 12 dB clearer. Exports wait for the cleanup, so they always have it.
 

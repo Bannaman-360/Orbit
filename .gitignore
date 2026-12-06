@@ -17,3 +17,6 @@ apps/desktop/resources/ffmpeg
 marketing/
 # Website build output
 site/dist-preview/
+
+# The bundled ffmpeg (built by scripts/build-ffmpeg-mac.sh or the Installers workflow), never committed.
+apps/desktop/resources/ffmpeg/

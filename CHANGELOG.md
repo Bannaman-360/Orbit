@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.1.0-beta.32
 
 **Search by what happened**
 - Type what you remember in Media's search box and get the moments, not just the files: "jumps", "big jumps", "jumps over 1 s", "jumps over 5 m", "faster than 40 km/h" (or mph), "fastest", "HiLights", "hard hits", "stopped", "360", "today", "yesterday", "November", a place you named, or words said in the clips. Mix them: "big jumps at the pump track yesterday". It reads the ride data every GoPro records, which Premiere's and Resolve's search can't. Above the list it shows what it understood, and each moment shows what happened ("Jump · 1.1 s in the air, 8 m", "Up to 51 km/h") with View (in and out already marked) and ＋ (adds just that moment to the end of the timeline; double-click does the same).

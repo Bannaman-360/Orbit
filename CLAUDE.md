@@ -37,6 +37,7 @@ Installers locally: `pnpm --filter action-cam-editor dist:mac`. Bundled ffmpeg: 
 - **Never commit `marketing/`:** it stays local.
 - **Licensing:** ffmpeg must stay LGPL; never add x264/x265 or other GPL parts. The app is unsigned for now.
 - **UI:** Apple-like and customizable through the theme tokens in `src/renderer/src/ui/theme.ts`; use the CSS variables, not fixed colours. It must not hurt playback performance (`perf` mode).
+- **New features get a walkthrough:** each user-facing feature adds its steps to `selftestWalk.ts` (`release: 'next'`) in the same change, so the user can watch it with `Try new features.command` before a beta. Check it with `scripts/selftest.sh walk`.
 - **Copy:** plain words a rider understands, sentence case; errors say what happened and what to do.
 - **AI models:** downloaded at first use from the `models-v1` release (`src/main/models.ts`); a new model needs a pinned SHA-256 and an upload there.
 - **Hardware limits:** WebCodecs on this Mac can't write 10-bit, so 10-bit and ProRes go through the bundled ffmpeg. The bundled ffmpeg is minimal: no lavfi and no H.264 encoder (HEVC via VideoToolbox only).

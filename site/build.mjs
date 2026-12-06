@@ -40,8 +40,8 @@ const vars = {
   dlWinPortable: esc(picked.winPortable?.url ?? releasesPage),
   dlVersion: esc(versionLine(picked)),
   buyButton: cfg.buyUrl
-    ? `<a class="btn btn-hot btn-block" href="${esc(cfg.buyUrl)}">Buy Pro</a>`
-    : `<a class="btn btn-hot btn-block" href="#download" aria-describedby="buy-note">Try Pro free in the app</a><p class="fine" id="buy-note">Pro goes on sale in ${esc(cfg.launchDate)}.</p>`,
+    ? `<a class="btn btn-primary btn-block" href="${esc(cfg.buyUrl)}">Buy Pro</a>`
+    : `<a class="btn btn-primary btn-block" href="#download" aria-describedby="buy-note">Try Pro free in the app</a><p class="fine" id="buy-note">No payment yet; the beta is free.</p>`,
 };
 
 const fill = (text) => text.replace(/\{\{(\w+)\}\}/g, (m, k) => {

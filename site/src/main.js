@@ -24,19 +24,32 @@ if (repo) {
     .catch(() => { /* keep the links baked in at build time */ });
 }
 
-// Count the hero readout up once, unless the visitor prefers less motion.
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  const els = [...document.querySelectorAll('[data-count]')];
-  const t0 = performance.now();
-  const dur = 1100;
-  const tick = (t) => {
-    const k = Math.min(1, (t - t0) / dur);
-    const e = 1 - Math.pow(1 - k, 3);
-    for (const el of els) el.textContent = (Number(el.dataset.count) * e).toFixed(Number(el.dataset.dec || 0));
-    if (k < 1) requestAnimationFrame(tick);
-  };
-  requestAnimationFrame(tick);
+// The headline swaps the ride for another, and the readout under it follows, the way the
+// app's gauges would. Visitors who prefer less motion keep the first one.
+const RIDES = [
+  { word: 'your ride', label: 'Speed', value: '58 km/h' },
+  { word: 'your jump', label: 'Airtime', value: '1.07 s' },
+  { word: 'your drop', label: 'Altitude', value: '2,310 m' },
+  { word: 'your lap', label: 'G-force', value: '2.5 G' },
+];
+const word = document.querySelector('[data-rot]');
+const sigLabel = document.querySelector('[data-sig-label]');
+const sigValue = document.querySelector('[data-sig-value]');
+if (word && sigLabel && sigValue && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  let i = 0;
+  setInterval(() => {
+    if (document.hidden) return;
+    i = (i + 1) % RIDES.length;
+    const next = RIDES[i];
+    word.classList.add('is-swapping');
+    setTimeout(() => {
+      word.textContent = next.word;
+      sigLabel.textContent = next.label;
+      sigValue.textContent = next.value;
+      word.classList.remove('is-swapping');
+    }, 260);
+  }, 3600);
 }
 
-// Scroll effects are CSS only (styles.css, 'Scroll effects'): they follow the scroll position
+// Scroll effects are CSS only (styles.css, 'Motion'): they follow the scroll position
 // on the browser's own timeline, so no script runs while the page scrolls.

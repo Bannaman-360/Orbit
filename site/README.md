@@ -1,15 +1,19 @@
 # Website
 
-The app's marketing site: one page with features, supported cameras, pricing (free and Pro),
-downloads and questions. Plain HTML, CSS and a little JavaScript; no packages.
+The app's marketing site: one long page in the shape of a modern action-cam editor's site — a
+type-led hero on a blueprint grid, a dark band with the real editor, then cameras, workflow, 360
+reframing, gauge looks, export frames, pricing (free and Pro), questions and a dark download card.
+Plain HTML, CSS and a little JavaScript; no packages.
 
 - `site.config.json`: the app's name, tagline, prices, launch month, shop link and repo.
   **To rename the app or change a price, edit this file only.** Every `{{key}}` in
   `src/index.html` comes from it.
 - `buyUrl`: empty until the shop (Paddle) is open. While empty, the Pro card says when Pro goes on
   sale and points to the free trial; once set, it shows a Buy Pro button.
-- `src/`: the page (`index.html`), styles, scripts and pictures (`img/`, screenshots from the
-  self-tests, cropped and saved as WebP).
+- `src/`: the page (`index.html`), styles, scripts and pictures (`img/`). `app-editor.webp` is a
+  screenshot from the app (the latest `selftest-out/editor-clip1-start.png`, resized and saved as
+  WebP); the photos are Unsplash placeholders. `main.js` also swaps the hero's ride word and the
+  readout under it every few seconds, unless the visitor prefers less motion.
 - Download buttons link straight to the newest installers on GitHub Releases. The build bakes the
   links in, and the page checks for a newer release when it loads. A platform whose file hasn't
   been uploaded yet keeps the previous release's link.

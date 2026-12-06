@@ -14,6 +14,7 @@
   --muted: #615b50;
   --accent: #ff5a1f;
   --accent-ink: #1c0d05;
+  --accent-text: #a5350f;
   --teal: #1fd8c4;
   --lime: #d8ff4f;
   --sun: #ffb21a;
@@ -76,6 +77,12 @@ main { overflow-x: clip; }
   color: var(--accent);
   font-weight: 600;
 }
+.on-bone .kicker span,
+.on-bone .num,
+.on-bone .look-n,
+.on-bone .look-tag-pro,
+.on-bone .compare thead th:last-child,
+.on-bone .faq-list summary::before { color: var(--accent-text); }
 .micro {
   font: 500 9.5px/1.5 var(--mono);
   letter-spacing: .14em;
@@ -824,7 +831,7 @@ main { overflow-x: clip; }
 .howto summary { cursor: pointer; color: var(--bone); font-weight: 600; font-size: 12.5px; }
 .howto p, .howto ul { margin: 9px 0 0; }
 .howto ul { padding-left: 17px; display: grid; gap: 5px; }
-.cta-fine { text-align: center; margin-top: 22px; color: rgba(236, 231, 221, .45); }
+.cta-fine { text-align: center; margin-top: 22px; color: rgba(236, 231, 221, .55); }
 .cta-fine a { color: var(--lime); }
 @media (max-width: 760px) { .dl-grid { grid-template-columns: minmax(0, 1fr); } }
 
@@ -832,7 +839,7 @@ main { overflow-x: clip; }
 .foot { border-top: 1px solid var(--line-dark); padding-block: 54px 28px; background: var(--ink); }
 .foot-grid { display: grid; grid-template-columns: 1.6fr repeat(3, minmax(0, 1fr)); gap: 34px; }
 .foot-brand p { margin-top: 15px; color: var(--sub); font-size: 13.5px; max-width: 34ch; }
-.foot-brand .foot-note { margin-top: 11px; font-size: 11px; line-height: 1.6; color: rgba(236, 231, 221, .38); }
+.foot-brand .foot-note { margin-top: 11px; font-size: 11px; line-height: 1.6; color: rgba(236, 231, 221, .55); }
 .foot-grid nav h3 { font: 600 8px/1 var(--mono); letter-spacing: .22em; text-transform: uppercase; color: var(--sub); margin-bottom: 15px; }
 .foot-grid nav a { display: block; width: fit-content; margin-bottom: 9px; color: var(--bone); font-size: 13.5px; text-decoration: none; }
 .foot-grid nav a:hover { color: var(--accent); }

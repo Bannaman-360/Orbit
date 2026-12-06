@@ -16,8 +16,9 @@ mkdir -p "$OUT"
 export PATH="$HOME/.local/share/fnm:$PATH"
 eval "$(fnm env)" >/dev/null 2>&1 || true
 
-force=0; modes=()
-for a in "$@"; do [ "$a" = "--build" ] && force=1 || modes+=("$a"); done
+force=0; modes=(); extra=()
+# --selftest-file=<path> --selftest-at=<s> go to the app (diagnostic modes such as clipshake).
+for a in "$@"; do case "$a" in --build) force=1 ;; --selftest-*) extra+=("$a") ;; *) modes+=("$a") ;; esac; done
 [ ${#modes[@]} -eq 0 ] && { echo "usage: scripts/selftest.sh [--build] <mode>..."; exit 2; }
 
 # One run at a time: wait for any other self-test run (this script or a bare --selftest).
@@ -63,7 +64,7 @@ for m in "${modes[@]}"; do
   t=420
   case "$m" in rider) t=560 ;; long) t=600 ;; layers|edits) t=480 ;; motion) t=1080 ;; ai) t=1500 ;; esac
   rm -f "$OUT/report.json" "$OUT/report-$m.json"; t0=$(date +%s); timedout=0
-  (cd "$APP" && exec npx electron . --selftest --selftest-mode="$m" --selftest-timeout=$((t - 20))) >"$OUT/log-$m.txt" 2>&1 &
+  (cd "$APP" && exec npx electron . --selftest --selftest-mode="$m" --selftest-timeout=$((t - 20)) ${extra[@]+"${extra[@]}"}) >"$OUT/log-$m.txt" 2>&1 &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
     if [ $(( $(date +%s) - t0 )) -ge "$t" ]; then timedout=1; stop_run; kill -9 "$pid" 2>/dev/null; break; fi

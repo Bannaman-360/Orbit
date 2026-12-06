@@ -24,6 +24,9 @@ const APP_NAME = 'Action Cam Editor';
 // (Not app.setName: that would move the data folder of existing installs.)
 app.setAboutPanelOptions({ applicationName: APP_NAME });
 const SELFTEST_MODE = process.argv.find((a) => a.startsWith('--selftest-mode='))?.split('=')[1] ?? 'full';
+// For a reported clip: `--selftest-file=<path> --selftest-at=<seconds>` and other `--selftest-<key>=` values
+// reach the renderer as `selftestArgs` (diagnostic modes such as `clipshake`).
+const selftestArg = (k: string) => process.argv.find((a) => a.startsWith(`--selftest-${k}=`))?.slice(`--selftest-${k}=`.length) ?? '';
 // The repository (fixtures, self-test output) exists only in development, or for a self-test of the
 // installed app that is told where it is (ACE_REPO_ROOT). An installed app never touches it.
 const REPO_ROOT = !app.isPackaged ? path.resolve(app.getAppPath(), '..', '..') : SELFTEST && process.env.ACE_REPO_ROOT ? path.resolve(process.env.ACE_REPO_ROOT) : '';
@@ -54,6 +57,8 @@ if (HIDDEN) {
 
 /** Files the renderer may read: ones the user picked, plus anything under fixtures/. */
 const readable = new Set<string>();
+// A self-test of a reported clip may read that one file.
+if (SELFTEST && selftestArg('file')) readable.add(path.resolve(selftestArg('file')));
 /** Files the renderer may write: ones the user chose in a save dialog. */
 const writable = new Set<string>();
 const handles = new Map<string, FileHandle>();
@@ -103,7 +108,7 @@ async function listMedia(dir: string): Promise<string[]> {
 
 const asBytes = (b: Buffer) => new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
 
-ipcMain.handle('app:info', () => ({ selftest: SELFTEST, selftestMode: SELFTEST_MODE, fixtures: SELFTEST ? FIXTURES : '', packaged: app.isPackaged, name: APP_NAME, version: app.getVersion(), versions: process.versions }));
+ipcMain.handle('app:info', () => ({ selftest: SELFTEST, selftestMode: SELFTEST_MODE, selftestArgs: SELFTEST ? Object.fromEntries(process.argv.filter((a) => /^--selftest-[a-z]+=/.test(a)).map((a) => [a.slice(11, a.indexOf('=')), a.slice(a.indexOf('=') + 1)])) : {}, fixtures: SELFTEST ? FIXTURES : '', packaged: app.isPackaged, name: APP_NAME, version: app.getVersion(), versions: process.versions }));
 
 // --- Dialogs -----------------------------------------------------------------
 

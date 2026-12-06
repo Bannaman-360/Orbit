@@ -3,6 +3,7 @@
 ## Unreleased
 
 **Fixes**
+- Stabilization and subject tracking on long rides. On some clips over about 15 minutes, stabilization made the picture shake more instead of less (High shook most), and subject tracking lost the rider within a second. The app checks how the camera's motion sensor lines up with the picture, and over a long ride the camera's own sense of level drifts a little, so that check failed and the app read the camera's motion back to front. It now checks one minute at a time. On a 25-minute MAX 2 ride, High stabilization went from 4.6 to 0.6 pixels of shake per frame (2.3 with stabilization off), and a rider that tracking used to lose after 0.9 s is now followed all the way.
 - Sound level and sound spectrum gauges no longer make playback stutter. Their sound is now worked out ahead, in the background, as soon as the gauge is on the timeline, and kept, so playback only shows bars and levels that are already there. A clip is only worked out once: next time (even after restarting the app) it's ready straight away. Before, a newly added Sound level gauge read the whole clip's sound while it played, and playback fell behind by about a tenth.
 
 ## 0.1.0-beta.28

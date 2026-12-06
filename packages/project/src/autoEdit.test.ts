@@ -57,13 +57,23 @@ describe('planAutoEdit', () => {
         expect(c.outUs).toBeLessThanOrEqual(120 * S);
       }
       for (const c of cuts.filter((x) => x.kind === 'jump')) {
-        const landing = c.inUs < 50 * S ? 20.8 * S : 90.5 * S;
+        const landing = c.landingUs!;
+        expect([20.8 * S, 90.5 * S]).toContain(landing);
         expect(landing).toBeGreaterThan(c.inUs);
         expect(onBeat(c.atUs + localAt({ ...c, speed: 1 }, landing))).toBe(true);
         if (slowJumps) expect(c.speedKeys?.some((k) => k.speed === 0.4)).toBe(true);
       }
     });
   }
+
+  it('lands a jump right at the start of a file on a beat too, inside the file', () => {
+    const early = ride('e', { jumps: [{ startUs: 0.6 * S, endUs: 1.2 * S, airMs: 600 }], hilights: [] });
+    for (const slowJumps of [undefined, 0.4]) {
+      const c = planAutoEdit([early], opts({ slowJumps })).find((x) => x.kind === 'jump')!;
+      expect(c.inUs).toBeGreaterThanOrEqual(0);
+      expect(onBeat(c.atUs + localAt({ ...c, speed: 1 }, c.landingUs!))).toBe(true);
+    }
+  });
 
   it('uses every ride, in the order given', () => {
     const cuts = planAutoEdit([ride('a'), ride('b')], opts({ targetUs: 60 * S }));

@@ -211,7 +211,7 @@ Our edge over both: gyro, GPS, airtime and HiLight tags in every clip, which nei
 
 | Milestone | What | Seen in | Status |
 |---|---|---|---|
-| 6. Auto edit | Auto edit from a ride; music fit to length; "slow down every jump" | Premiere Remix; neither has a ride-aware auto edit | **In progress** (`claude/m6-auto-edit`) |
+| 6. Auto edit | Auto edit from a ride; music fit to length; "slow down every jump" | Premiere Remix; neither has a ride-aware auto edit | **Done** (for the next beta; self-test mode `autoedit`) |
 | 7. Search | Search by what happened: smart bins from ride data (jumps, speed, place) and spoken words | Premiere Media Intelligence, Resolve IntelliSearch | |
 | 8. Match and clean | Shot match colour between cameras; AI voice cleanup against wind and engine | Resolve Shot Match / Voice Isolation, Premiere Color Match / Enhance Speech | |
 | 9. AI masks and words | AI object mask (click a rider); text-based editing (cut by deleting words) | Resolve Magic Mask, Premiere Object Mask / Text-based editing | |

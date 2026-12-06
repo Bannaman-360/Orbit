@@ -66,6 +66,8 @@ export interface AutoCut {
   outUs: number;
   /** Speed ramp (slowed jumps). */
   speedKeys?: SpeedKey[];
+  /** A jump's landing (media µs): it falls on a beat. */
+  landingUs?: number;
   /** Where it starts and how long it plays on the timeline (µs). */
   atUs: number;
   lengthUs: number;
@@ -244,7 +246,7 @@ export function planAutoEdit(rides: RideSignals[], o: AutoEditOptions): AutoCut[
 
 /** Media in and out of a cut so it plays `len` µs: a jump's landing on a beat, others round their peak. */
 function placeCut(r: RideSignals, m: Moment, len: number, atUs: number, o: AutoEditOptions, beatAt: (i: number) => number, b0: number, beats: number):
-  Pick<AutoCut, 'key' | 'kind' | 'inUs' | 'outUs' | 'speedKeys'> {
+  Pick<AutoCut, 'key' | 'kind' | 'inUs' | 'outUs' | 'speedKeys' | 'landingUs'> {
   const fit = (inUs: number, keys?: SpeedKey[]) => {
     // Keep inside the file: move the whole cut rather than cut it short.
     const timed = (i: number) => ({ inUs: i, outUs: r.durationUs, speed: 1, ...(keys ? { speedKeys: keys } : {}) });
@@ -255,12 +257,22 @@ function placeCut(r: RideSignals, m: Moment, len: number, atUs: number, o: AutoE
   };
   if (m.kind !== 'jump') return fit(m.kind === 'hilight' ? m.peakUs - 0.6 * len : m.peakUs - len / 2);
   const keys = o.slowJumps ? slowKeys(m.takeoffUs!, m.peakUs, o.slowJumps) : undefined;
-  // The beat to land on: the last one that leaves about a second after landing.
-  let land = b0 + beats - 1;
-  while (land > b0 + 1 && beatAt(b0 + beats) - beatAt(land) < JUMP_AFTER * 0.8) land--;
-  const before = beatAt(land) - atUs;
-  // Media in so the landing plays `before` µs after the cut starts.
-  const probe = { inUs: m.takeoffUs! - JUMP_BEFORE - RAMP, outUs: r.durationUs, speed: 1, ...(keys ? { speedKeys: keys } : {}) };
-  const toLanding = localAt(probe, m.peakUs);
-  return fit(probe.inUs - (before - toLanding), keys);
+  const timed = (i: number) => ({ inUs: i, outUs: r.durationUs, speed: 1, ...(keys ? { speedKeys: keys } : {}) });
+  /** Media in so the landing plays `before` µs after the cut starts (found by halving: the later
+   *  the cut starts, the sooner the landing comes, through the ramp too). */
+  const inFor = (before: number) => {
+    let lo = m.peakUs - 10 * before - S, hi = m.peakUs;
+    for (let k = 0; k < 60; k++) {
+      const mid = (lo + hi) / 2;
+      if (localAt(timed(mid), m.peakUs) > before) lo = mid; else hi = mid;
+    }
+    return (lo + hi) / 2;
+  };
+  // The beat to land on: the last one that leaves about a second after landing, or failing that
+  // (a jump near the start or end of the file) any beat that keeps the whole cut inside the file.
+  const beatsIn = Array.from({ length: Math.max(0, beats - 1) }, (_, k) => b0 + beats - 1 - k);
+  const after = (l: number) => beatAt(b0 + beats) - beatAt(l) >= JUMP_AFTER * 0.8;
+  const inside = (l: number) => { const i = inFor(beatAt(l) - atUs); return i >= 0 && mediaAt(timed(i), len) <= r.durationUs; };
+  const land = beatsIn.find((l) => after(l) && inside(l)) ?? beatsIn.find(inside) ?? beatsIn.find(after) ?? b0 + beats - 1;
+  return { ...fit(inFor(beatAt(land) - atUs), keys), landingUs: m.peakUs };
 }

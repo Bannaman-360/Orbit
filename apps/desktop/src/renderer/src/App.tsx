@@ -80,7 +80,7 @@ type SaveFirst = { kind: 'save'; name: string } | { kind: 'discard' } | { kind: 
 /** A media item as saved in the project, with what the user said about it. */
 export interface LibraryEntry { path: string; rating?: number; flag?: 'fav' | 'reject'; bin?: string; /** Bytes: finds the file again if it's renamed. */ size?: number }
 /** A folder in the media pool (nested through `parent`). */
-export interface MediaBinFolder { id: string; name: string; parent?: string }
+export interface MediaBinFolder { id: string; name: string; parent?: string; query?: string }
 interface SaveFile { version: 2; timeline: Timeline; library: LibraryEntry[]; bins: MediaBinFolder[] }
 /** Older projects listed media as plain paths. */
 /** Every video file an edit uses, including those inside compound clips. */
@@ -275,15 +275,24 @@ export function App() {
   // Overwrite (.) at the timeline's playhead. The player simply plays a one-clip timeline meanwhile.
   const [source, setSource] = useState<{ path: string; inUs: number | null; outUs: number | null } | null>(null);
   const sourceRef = useRef<{ tl: Timeline; savedTime: number } | null>(null);
-  const openSource = (path: string) => {
+  /** `range`: a moment Search found, its in and out marked (media µs). */
+  const openSource = (path: string, range?: [number, number]) => {
     const c = clipFor(path);
     if (!c) return;
     const savedTime = sourceRef.current?.savedTime ?? player.time;
     player.pause();
     sourceRef.current = { tl: { ...addClip(emptyTimeline(), c), framing: tlRef.current.framing }, savedTime };
-    setSource({ path, inUs: null, outUs: null });
+    setSource({ path, inUs: range ? Math.round(range[0]) : null, outUs: range ? Math.round(range[1]) : null });
     player.invalidate();
-    player.seek(0);
+    player.seek(range ? range[0] : 0);
+  };
+  /** A moment Search found: viewed on its own, or added to the end of the timeline. */
+  const openMoment = (path: string, inUs: number, outUs: number, how: 'view' | 'add') => {
+    if (how === 'view') { openSource(path, [inUs, outUs]); return; }
+    const c = clipFor(path);
+    if (!c) return;
+    commit(addClip(tlRef.current, { ...c, inUs: Math.round(inUs), outUs: Math.round(outUs) }, tlRef.current.clips.length));
+    setNotice(`Added ${fmtTime(outUs - inUs)} of ${baseName(path)} to the end of the timeline.`);
   };
   const closeSource = () => {
     const sv = sourceRef.current;
@@ -2961,7 +2970,7 @@ export function App() {
       </div>
   );
   const panels: Record<string, PanelDef> = {
-    media: { title: 'Media', icon: 'media', render: () => <MediaBin level={level} items={bin} folders={bins} onFolders={setBins} onItem={(path, patch) => setBin((b) => b.map((x) => (x.path === path ? { ...x, ...patch } : x)))} onRelink={() => void relinkMissing()} onProxiesCleared={() => { forgetProxies(); ensureProxies(binMedia()); }} onImport={importDialog} onBatchExport={() => void needPro('queue', 'Batch export').then((ok) => ok && setBatchOpen(true))} onAutoEdit={() => setAutoEditOpen(true)} onAdd={(p) => addToTimeline(p)} onConnect={(p) => connectToTrack(p)} onSource={openSource} onRemove={(p) => setBin((b) => b.filter((x) => x.path !== p))} /> },
+    media: { title: 'Media', icon: 'media', render: () => <MediaBin level={level} items={bin} folders={bins} onFolders={setBins} onMoment={openMoment} onItem={(path, patch) => setBin((b) => b.map((x) => (x.path === path ? { ...x, ...patch } : x)))} onRelink={() => void relinkMissing()} onProxiesCleared={() => { forgetProxies(); ensureProxies(binMedia()); }} onImport={importDialog} onBatchExport={() => void needPro('queue', 'Batch export').then((ok) => ok && setBatchOpen(true))} onAutoEdit={() => setAutoEditOpen(true)} onAdd={(p) => addToTimeline(p)} onConnect={(p) => connectToTrack(p)} onSource={openSource} onRemove={(p) => setBin((b) => b.filter((x) => x.path !== p))} /> },
     viewer: { title: 'Preview', icon: 'viewer', bare: true, keep: true, render: viewerPanel },
     timeline: { title: 'Timeline', icon: 'timeline', bare: true, render: timelinePanel },
     ...Object.fromEntries((['reframe', 'stabilize', 'color', 'effects', 'clip'] as const).map((id) => [id, { title: PANELS[id], icon: id, render: () => <InspectorPanel {...inspector} panel={id} /> }])),

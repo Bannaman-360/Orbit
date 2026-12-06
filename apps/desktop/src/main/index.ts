@@ -372,6 +372,8 @@ async function workedOutPath(src: string, kind: string, ext: string, tag = '') {
 }
 /** Where a file's motion worked out from its picture is kept (see flowStab.ts). */
 ipcMain.handle('motion:path', (_e, src: string) => workedOutPath(src, 'motion', 'json'));
+/** Where the words spoken in a file are kept (see spokenWords.ts). */
+ipcMain.handle('words:path', (_e, src: string) => workedOutPath(src, 'words', 'json'));
 /** Where a file's sound levels and spectrum are kept (see soundSpectrum.ts). */
 ipcMain.handle('sound:path', (_e, src: string, tag: string) => workedOutPath(src, 'sound', 'bin', String(tag ?? '')));
 const inProxyDir = (p: string) => inside(p, proxyDir());

@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+**Search by what happened**
+- Type what you remember in Media's search box and get the moments, not just the files: "jumps", "big jumps", "jumps over 1 s", "jumps over 5 m", "faster than 40 km/h" (or mph), "fastest", "HiLights", "hard hits", "stopped", "360", "today", "yesterday", "November", a place you named, or words said in the clips. Mix them: "big jumps at the pump track yesterday". It reads the ride data every GoPro records, which Premiere's and Resolve's search can't. Above the list it shows what it understood, and each moment shows what happened ("Jump · 1.1 s in the air, 8 m", "Up to 51 km/h") with View (in and out already marked) and ＋ (adds just that moment to the end of the timeline; double-click does the same).
+- Name your places. Click the pin on a clip with GPS and type a name ("Pump track"): every clip recorded there shows it, and searching for that name finds the time spent there. Places are kept for all your projects; rename or forget them in Media's ••• menu.
+- Find what was said. Search for words, and Media offers to listen to your clips once (the same speech model as Auto subtitles): after that, "said let's go" or "whoa" finds the moment it was said. What's heard is kept, so it's never listened to twice. Words match exactly, as in Premiere.
+- Smart bins. Save as smart bin keeps a search as a bin in Media that fills itself as clips are added, as in Resolve. Its search icon shows the moments again. Smart bins are saved with the project.
+
 ## 0.1.0-beta.31
 
 **Auto edit** (Pro)

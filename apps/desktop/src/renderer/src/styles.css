@@ -973,3 +973,31 @@ button.project-thumb:hover:not(:disabled) { background: var(--group) center / co
 .auto-edit-dialog .field { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
 .auto-edit-rides { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow-y: auto; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
 .auto-edit-rides .check span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Search by what happened (Media) */
+.bin-search { margin: 0 10px 6px; padding: 6px; display: flex; flex-direction: column; gap: 4px; background: var(--group); border-radius: 10px; max-height: 45%; min-height: 0; }
+.bin-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.bin-chip { padding: 1px 8px; border-radius: 999px; font-size: 0.85em; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--text); }
+.bin-save-smart { margin-left: auto; min-height: 20px; padding: 0 8px; gap: 4px; font-size: 0.85em; }
+.bin-listen { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0; }
+.bin-listen button { min-height: 20px; padding: 0 8px; }
+.bin-found-count { margin: 2px 2px 0; }
+.bin-moments { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; }
+.bin-moment { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 7px; cursor: default; position: relative; }
+.bin-moment:hover { background: var(--hover); }
+.bin-moment-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.bin-moment-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bin-moment-kind { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
+.bin-moment-kind.k-jump { background: var(--accent); }
+.bin-moment-kind.k-speed { background: var(--ok); }
+.bin-moment-kind.k-hilight { background: #ffcc00; }
+.bin-moment-kind.k-hard { background: var(--error); }
+.bin-moment-kind.k-words { background: color-mix(in srgb, var(--accent) 50%, var(--text)); }
+.bin-moment-acts { display: none; gap: 4px; }
+.bin-moment:hover .bin-moment-acts { display: flex; }
+.bin-moment-acts button { padding: 0 7px; min-height: 20px; background: var(--control); }
+.bin-place { display: flex; gap: 4px; align-items: center; padding: 0 4px; }
+.bin-place input { flex: 1; min-width: 0; }
+.bin-place button { min-height: 0; padding: 2px 4px; background: transparent !important; box-shadow: none !important; color: var(--muted); }
+.bin-place-name { margin-top: 3px; }
+.bin-smart-empty { margin: 2px 0 4px 30px; }

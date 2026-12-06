@@ -127,6 +127,8 @@ export interface AceApi {
   proxyPath(src: string, level: number, tag?: string): Promise<{ path: string; exists: boolean }>;
   /** Where a file's motion worked out from its picture is kept. */
   motionPath(src: string): Promise<{ path: string; exists: boolean }>;
+  /** Where the words spoken in a file are kept. */
+  wordsPath(src: string): Promise<{ path: string; exists: boolean }>;
   /** Where a file's sound levels and spectrum are kept once worked out. */
   soundPath(src: string, tag: string): Promise<{ path: string; exists: boolean }>;
   proxyFinish(file: string): Promise<void>;

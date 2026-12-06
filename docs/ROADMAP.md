@@ -212,7 +212,7 @@ Our edge over both: gyro, GPS, airtime and HiLight tags in every clip, which nei
 | Milestone | What | Seen in | Status |
 |---|---|---|---|
 | 6. Auto edit | Auto edit from a ride; music fit to length; "slow down every jump" | Premiere Remix; neither has a ride-aware auto edit | **Done** (for the next beta; self-test mode `autoedit`) |
-| 7. Search | Search by what happened: smart bins from ride data (jumps, speed, place) and spoken words | Premiere Media Intelligence, Resolve IntelliSearch | |
+| 7. Search | Search by what happened: smart bins from ride data (jumps, speed, place) and spoken words | Premiere Media Intelligence, Resolve IntelliSearch | **Done** (for the next beta; self-test mode `search`) |
 | 8. Match and clean | Shot match colour between cameras; AI voice cleanup against wind and engine | Resolve Shot Match / Voice Isolation, Premiere Color Match / Enhance Speech | |
 | 9. AI masks and words | AI object mask (click a rider); text-based editing (cut by deleting words) | Resolve Magic Mask, Premiere Object Mask / Text-based editing | |
 | Later | Scene cut detection, render-in-place cache, relight and depth effects | Resolve | |
@@ -238,6 +238,25 @@ AI models for 8 and 9 must be MIT or Apache-2.0 (same hosting as milestone 5).
   data); AI Auto Edit is in its phone app. So: we keep start and end, pick joins by how alike the
   bars sound, stretch by at most 3 % with pitch kept to land exactly, and put each jump's landing
   on a beat.
+
+## Milestone 7: Search by what happened
+- **The search** (`packages/project/src/rideSearch.ts`): `parseSearch` reads plain words (jumps, big/biggest, air time
+  in s, distance in m or ft, speed in km/h, mph or m/s, fast/fastest, HiLights, hard hits, stopped, 360/regular, today,
+  yesterday, this/last week or month, month names, years, ISO dates, named places, quoted or `said …` words) and lists
+  what it understood. `searchClips` returns moments with their in and out: jumps (1.5 s before takeoff to 1 s after
+  landing), speed stretches, HiLights, hard hits (peaks over 3 G), stops (8 s or more), spoken words, or the time spent
+  at a place. Places and dates narrow everything down; other words narrow events to clips named or saying them.
+- **Facts per clip** (`rideFacts.ts`): ride data sampled every 0.1 s, a route every 2 s, the recording date (MP4
+  `created`, read as the camera's wall clock). Named places (300 m) are kept in localStorage for every project.
+- **Spoken words**: Whisper base over each clip's own sound, once, on request; kept in the data folder's `words/`
+  (`words:path`). `subtitles.ts` `listen()` is shared with Auto subtitles.
+- **Media panel** (`MediaBin.tsx`): chips, the moments list (View opens Source view with in and out marked, ＋ adds the
+  moment), Save as smart bin (`MediaFolder.query`, saved with the project), the pin to name a place, places in •••.
+- Research (2026-12-05): Premiere's Search panel (Media Intelligence) matches visuals by description but transcripts
+  and metadata as exact text, all on the computer; Resolve's IntelliSearch searches dialogue, faces and objects in the
+  open project and turns results into a dynamic smart bin. Neither reads GPS, jumps or HiLights. So: exact words like
+  Premiere, smart bins like Resolve, and ride data as the main thing to search by. Not done: searching by what the
+  picture shows (needs a vision model; later, with milestone 9's object mask).
 
 ## Verification for every milestone
 - **Unit tests** for the model and maths.

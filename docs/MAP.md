@@ -24,6 +24,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 - Colour and lens: `color.ts`, `Grading.tsx`, `Scopes.tsx`, `gradeView.ts`, `lensMatching.ts`, `lensSeam.ts`, `masksRender.ts`.
 - Tracking and stabilizing: `tracker.ts` (1050), `subjectFit.ts` (fits the path to the selection from the outline of what moves), `flowStab.ts`, `background.ts`, `interest.ts`, `smartReframe.ts`.
 - Auto edit: `AutoEdit.tsx` (dialog, opened from Media, AI tools and the `autoEdit` command), `autoEditRun.ts` (reads ride data, fits the music, builds the timeline; saved as a new project by `madeAutoEdit` in `App.tsx`).
+- Search (m7): `rideFacts.ts` (each clip's ride data, route, date and spoken words for search; named places; listening kept in `words/`), the search UI and smart bins in `MediaBin.tsx`.
 - AI: `whisper.ts`/`whisperWorker.ts`/`subtitles.ts`, `smoothMotion.ts`/`enhanceWorker.ts`, `aiModels.ts`, `aiJobs.ts`, `AiDialogs.tsx`, `AiProgress.tsx`.
 - Other cameras: `cameras.ts`. Card import UI: `cardImport.ts`, `ImportWindow.tsx`.
 - Panels: `MediaBin.tsx`, `Markers.tsx`, `Hilights.tsx`, `Multicam.tsx`/`multicamSync.ts`, `SoundTools.tsx`, `CurveEditor.tsx`, `SpeedLine.tsx`, `TitlePicker.tsx`, `TransitionTiles.tsx`, `Projects.tsx`, `Pro.tsx`, `Tour.tsx`, `Menu.tsx`, `ReportProblem.tsx`.
@@ -34,7 +35,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 - `packages/engine` (MP4): `source.ts` (moov index, sample reads), `decoder.ts` (WebCodecs, seeking), `chapters.ts`, `audio.ts`, `beats.ts`, `boxes.ts`, `udta.ts`, `spherical.ts`, `insta360.ts`, `dji.ts`, `protobuf.ts`.
 - `packages/media360` (WebGPU): `renderer.ts` (546), `shader.ts` (WGSL; keep in sync with `eac.ts`/`projection.ts`), `finish.ts` (666: blur, masks, sharpen, NR, grading pass), `rig.ts` (dual fisheye), `sourceLens.ts` (regular clips), `eac.ts`, `projection.ts`, `calibrate.ts`, `seamColor.ts`, `lensMatch.ts`, `inputColor.ts`, `scopes.ts`, `flow.ts`, `mosse.ts`, `lut.ts`.
 - `packages/telemetry` (GPMF): `gpmf-node.ts` (main process), `gpmf-klv.ts`, `orientation.ts` (524, stabilizer), `gyro.ts`, `crop.ts`, `airtime.ts` (466, airtime and jump distance), `metrics.ts` (gauge readouts), `cameras.ts` (other cameras' motion).
-- `packages/project` (edit model): `timeline.ts` (807), `overlays.ts` (699), `layers.ts`, `look.ts`, `keyframes.ts`, `curves.ts`, `speed.ts`, `grading.ts` (514), `masks.ts`, `sound.ts`, `compound.ts`, `multicam.ts`, `captions.ts`, `reframe.ts`, `track.ts`, `musicFit.ts` (re-cut a song at bar lines to a length; fitted pieces grouped by `AudioClip.fit`), `autoEdit.ts` (moments from ride data, cuts on the beat), `snap.ts`, `pro.ts` (what needs Pro), `gaugeSpan.ts`, `enhance.ts`, `lensLook.ts`.
+- `packages/project` (edit model): `timeline.ts` (807), `overlays.ts` (699), `layers.ts`, `look.ts`, `keyframes.ts`, `curves.ts`, `speed.ts`, `grading.ts` (514), `masks.ts`, `sound.ts`, `compound.ts`, `multicam.ts`, `captions.ts`, `reframe.ts`, `track.ts`, `musicFit.ts` (re-cut a song at bar lines to a length; fitted pieces grouped by `AudioClip.fit`), `autoEdit.ts` (moments from ride data, cuts on the beat), `rideSearch.ts` (search by what happened: plain words to moments), `snap.ts`, `pro.ts` (what needs Pro), `gaugeSpan.ts`, `enhance.ts`, `lensLook.ts`.
 - Unit tests sit beside the code as `*.test.ts`.
 
 ## Self-tests
@@ -44,7 +45,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
   - `edits`: copy/paste attributes (its window), undo/redo (keys and menu), session autosave. `projects`: Projects page, saving into a project as you go. `cardquit`: quitting mid-import leaves no half-copied file (checked by `selftest.sh` after the app quits). `sync`: gyro-to-video sync on a real .360. `clipshake` (diagnostic, for a reported clip outside fixtures): `scripts/selftest.sh clipshake --selftest-file=<path> --selftest-at=<s>` reports shake per stabilization level, and with `--selftest-vyaw= --selftest-vpitch= --selftest-size=` replays subject tracking from that spot (`--selftest-wyaw/wpitch` turns a saved world-track point into those view angles); PNG strips in `selftest-out/`.
   - playback and editing: `perf`, `full`, `speed`, `scrubback`, `framestep` (one frame per arrow press, and holding it), `strip`, `zoom`, `follow`, `closetrack` (a rider passing a 360 camera at arm's length; needs local `fixtures/max2/GS010023.MP4`), `stab`, `flat`, `protrim` (roll/slip/slide, JKL, Source view), `snap` (snapping, beats), `markers` (markers, project v2, missing files), `keys` (keyframes)
   - colour, lens, 360: `color`, `lens`, `lenslook`, `equirect`, `seamcheck`, `cameras`
-  - files: `chapters`, `card`, `odd`, `long`, `pool` (ratings, folders, relink, preview copies), `highlights` (HiLight tags; makes a tagged copy of `GS010114.360`), `autoedit` (m6: music fit, auto edit of `GS010083.360` to `beats-120.wav`, the dialog, the new project)
+  - files: `chapters`, `card`, `odd`, `long`, `pool` (ratings, folders, relink, preview copies), `highlights` (HiLight tags; makes a tagged copy of `GS010114.360`), `autoedit` (m6: music fit, auto edit of `GS010083.360` to `beats-120.wav`, the dialog, the new project), `search` (m7: jumps on `GS010083.360`, speed and a named place on `GS010144.360`, spoken words, the Media panel, smart bins; pictures `search-light/dark.png`)
   - `regular` (360 vs regular detection, Fit, crop; preview vs export), `layers` (V2–V6, PiP, split screen; 2×4K playback), `masks`
   - milestones: `beta8` (m2: track headers, solo, compound, multicam, social presets), `motion` (m3: curves, titles, sound tools, queue), `finish` (m4: grading, effects, scopes; 4K grading playback), `ai` (m5: reframe, subtitles, slow motion; downloads models once; needs `fixtures/synthetic/speech.wav` from `scripts/make-speech-fixture.sh`)
   - ride data and export: `gauges`, `airtime`, `spectrum`, `export`, `tenbitexport`, `rider`
@@ -68,6 +69,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 | sound, titles, queue | `motion` |
 | AI tools | `ai` |
 | auto edit, music fit (`autoEdit*`, `musicFit`, beat finding) | `autoedit snap motion` |
+| search, smart bins, places (`rideSearch`, `rideFacts`, `MediaBin`) | `search pool` |
 | import, card, files | `card drop odd chapters pool` |
 | interface only | `ui tour` |
 | subject tracking (`tracker.ts`, `track.ts`) | `follow rider zoom closetrack` |

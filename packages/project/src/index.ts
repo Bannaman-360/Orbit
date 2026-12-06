@@ -22,3 +22,4 @@ export * from './pro';
 export * from './attributes';
 export * from './musicFit';
 export * from './autoEdit';
+export * from './rideSearch';

@@ -11,6 +11,9 @@ export interface BeatGrid {
   downbeats: number[];
   /** 0–1: how clearly the music has a steady beat. */
   confidence: number;
+  /** How each bar sounds (one entry per downbeat): log energy in bands from low to high. Used to
+   *  find bars that sound alike, where a song can be cut and joined without it showing. */
+  bars?: number[][];
 }
 
 const RATE = 11025;
@@ -154,5 +157,36 @@ export function findBeats(channels: Float32Array[], sampleRate: number): BeatGri
   }
   const downbeats: number[] = [];
   for (let k = phase; k < beats.length; k += 4) downbeats.push(k);
-  return { bpm: +((60 * FPS) / period).toFixed(1), beats, downbeats, confidence: +strength.toFixed(2) };
+  return { bpm: +((60 * FPS) / period).toFixed(1), beats, downbeats, confidence: +strength.toFixed(2), bars: barSound(mono, beats, downbeats) };
+}
+
+const BANDS = 12;
+/**
+ * Average log energy in 12 bands (60 Hz to 5 kHz, spaced evenly in pitch) over each bar, from mono
+ * samples at RATE. A bar runs from its downbeat to the next (the last one lasts as long as the one before).
+ */
+export function barSound(mono: Float32Array, beats: number[], downbeats: number[]): number[][] {
+  const N = 1024, hop = 512, re = new Float64Array(N), im = new Float64Array(N);
+  const win = new Float64Array(N).map((_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
+  const edges = Array.from({ length: BANDS + 1 }, (_, b) => Math.max(1, Math.round(((60 * (5000 / 60) ** (b / BANDS)) / RATE) * N)));
+  const starts = downbeats.map((k) => beats[k]!);
+  const out: number[][] = [];
+  for (let b = 0; b < starts.length; b++) {
+    const a = starts[b]!, e = starts[b + 1] ?? a + (b > 0 ? a - starts[b - 1]! : 2);
+    const from = Math.floor(a * RATE), to = Math.min(mono.length - N, Math.floor(e * RATE) - N);
+    const acc = new Array<number>(BANDS).fill(0);
+    let frames = 0;
+    for (let o = from; o <= to; o += hop) {
+      for (let i = 0; i < N; i++) { re[i] = mono[o + i]! * win[i]!; im[i] = 0; }
+      fft(re, im);
+      for (let k = 0; k < BANDS; k++) {
+        let s = 0;
+        for (let q = edges[k]!; q < Math.max(edges[k]! + 1, edges[k + 1]!); q++) s += re[q]! * re[q]! + im[q]! * im[q]!;
+        acc[k]! += s;
+      }
+      frames++;
+    }
+    out.push(acc.map((s) => +Math.log10(1e-9 + s / Math.max(1, frames)).toFixed(3)));
+  }
+  return out;
 }

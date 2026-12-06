@@ -20,3 +20,5 @@ export * from './captions';
 export * from './enhance';
 export * from './pro';
 export * from './attributes';
+export * from './musicFit';
+export * from './autoEdit';

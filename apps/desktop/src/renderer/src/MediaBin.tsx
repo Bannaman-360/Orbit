@@ -24,7 +24,7 @@ type Show = 'all' | 'fav' | 'rated' | 'notRejected';
 const SHOWS: [Show, string][] = [['all', 'All'], ['notRejected', 'Hide rejected'], ['fav', 'Favourites'], ['rated', '3 stars or more']];
 const fmtBytes = (b: number) => (b > 1e9 ? `${(b / 1e9).toFixed(1)} GB` : `${Math.round(b / 1e6)} MB`);
 
-export function MediaBin({ items, folders = [], onAdd, onConnect, onImport, onRemove, onSource, onItem, onFolders, onRelink, onProxiesCleared, onBatchExport, level }: {
+export function MediaBin({ items, folders = [], onAdd, onConnect, onImport, onRemove, onSource, onItem, onFolders, onRelink, onProxiesCleared, onBatchExport, onAutoEdit, level }: {
   items: BinItem[];
   folders?: MediaFolder[];
   onAdd: (path: string) => void;
@@ -40,6 +40,8 @@ export function MediaBin({ items, folders = [], onAdd, onConnect, onImport, onRe
   onProxiesCleared?: () => void;
   /** Export several videos at once (each on its own). */
   onBatchExport?: () => void;
+  /** Opens Auto edit (cut the best moments of rides to music). */
+  onAutoEdit?: () => void;
   level: PreviewLevel;
 }) {
   const levelLabel = PREVIEW_LEVELS.find(([l]) => l === level)?.[1] ?? '';
@@ -152,6 +154,7 @@ export function MediaBin({ items, folders = [], onAdd, onConnect, onImport, onRe
         <span className="muted">{items.length ? `${items.length} item${items.length === 1 ? '' : 's'}` : 'No media yet'}</span>
         <span className="bin-head-actions">
           <button onClick={onImport}><Icon name="plus" size={14} /> Import</button>
+          {onAutoEdit && <button disabled={!items.some((i) => i.media)} title="Cut the best moments of your rides to music" onClick={onAutoEdit}><Icon name="sparkle" size={14} /> Auto edit</button>}
           <button className="bin-more" aria-label="More" title="Folders, missing files, preview copies" onClick={() => { setMenu((m) => !m); void ace.proxyUsage().then(setUsage); }}>•••</button>
         </span>
       </header>

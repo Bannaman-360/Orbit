@@ -2,8 +2,13 @@
 
 ## Unreleased
 
+**Auto edit** (Pro)
+- Auto edit from your rides. Click Auto edit in Media (or AI tools ▸ Auto edit from your rides…), tick the rides, pick a song, and choose a length (30 s, 1 min, 3 min or the song's own), a shape (16:9, 9:16, 1:1, 4:5) and how fast it cuts. The app finds the best moments from what the camera recorded: every jump, your HiLight tags, your fastest stretches and where the bike was thrown around hardest (and loud moments, if you tick them). It keeps them in ride order, spread over the whole ride, and cuts each one on the beat, with each jump's landing right on a beat. "Slow down every jump" slows each one in the air. 360 clips turn to face where you ride. It's saved as a new project, so the edit you had open stays as it was, and every cut is an ordinary clip you can trim, move or swap. On a 25-second pump-track lap it picked 4 jumps for a 20-second edit and took well under a second.
+- Fit music to length. Select a song on the timeline and open Fit to length: it's re-cut at its bar lines to last exactly as long as the edit (or a length you choose). Its start and its real ending are kept; bars in the middle are left out, or played again, where they sound alike, and the joins land on phrase lines. What's left over (less than a bar) is taken up by playing it up to 3 % faster or slower with the pitch kept. Fewer joins, Balanced and Closest length choose between fewer joins and smaller ones. Each piece is a music clip you can trim; moving one moves the whole song, and Put back as it was undoes it. A song without a clear beat fades out at the right time instead.
+
 **Fixes**
 - Panning after a Keep direction keyframe works again. After a keyframe set to keep its direction, the preview kept showing that direction whatever you panned to, and a keyframe added or changed after it showed no change, even though it was saved. (The picture is drawn at its frame's start, a few milliseconds before the playhead, which counted as before the keyframe.)
+
 
 ## 0.1.0-beta.30
 

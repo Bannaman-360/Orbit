@@ -203,6 +203,42 @@ CPU (needs cross-origin isolation); subtitles from music or voice-over tracks.
 - **Auto subtitles:** Whisper (base, or small for better accuracy) makes a captions track and an
   `.srt` file.
 
+# Second roadmap: ideas from DaVinci Resolve and Premiere Pro (2026-12-05)
+
+The user compared the app with Resolve 20 and Premiere Pro 25 and chose all of these, starting with
+milestone 6. Same rules as above: one milestone at a time, each tried by the user before the next.
+Our edge over both: gyro, GPS, airtime and HiLight tags in every clip, which neither editor reads.
+
+| Milestone | What | Seen in | Status |
+|---|---|---|---|
+| 6. Auto edit | Auto edit from a ride; music fit to length; "slow down every jump" | Premiere Remix; neither has a ride-aware auto edit | **Done** (for the next beta; self-test mode `autoedit`) |
+| 7. Search | Search by what happened: smart bins from ride data (jumps, speed, place) and spoken words | Premiere Media Intelligence, Resolve IntelliSearch | |
+| 8. Match and clean | Shot match colour between cameras; AI voice cleanup against wind and engine | Resolve Shot Match / Voice Isolation, Premiere Color Match / Enhance Speech | |
+| 9. AI masks and words | AI object mask (click a rider); text-based editing (cut by deleting words) | Resolve Magic Mask, Premiere Object Mask / Text-based editing | |
+| Later | Scene cut detection, render-in-place cache, relight and depth effects | Resolve | |
+
+AI models for 8 and 9 must be MIT or Apache-2.0 (same hosting as milestone 5).
+
+## Milestone 6: Auto edit and music fit
+- **Music fit to length** (`packages/project/src/musicFit.ts`): re-cuts a song at bar lines so it
+  lasts as long as the edit. Keeps the intro and the song's real ending; drops (or repeats) whole
+  bars in the middle where the joins sound alike. Written as ordinary music clips from the same file,
+  crossfaded, grouped by `AudioClip.fitGroup`. Weak beat grids end with a fade instead.
+- **Auto edit** (`packages/project/src/autoEdit.ts`, `autoEditRun.ts`, `AutoEdit.tsx`): scores each
+  second of a ride from jumps, HiLight tags, speed, hard G and loud moments (standing still scores
+  nothing), picks moments spread across the ride in ride order, cuts each to whole beats, fits the
+  music, and saves the result as a new project so the current edit is never touched. 360 clips
+  follow the direction of travel; "Slow down every jump" adds a speed ramp on each jump.
+- Self-test mode `autoedit`.
+- Research (2026-12-05): Premiere's Remix (from Audition) keeps the song's beginning and ending
+  unchanged, removes or loops middle sections at beat-matched cut points, lands within about a second
+  and time-stretches the rest; a Segments setting trades fewer joins (longer pieces) against smaller
+  jumps in the music. GoPro Quik "Beat Sync" lines key moments up with beats (it doesn't say it reads
+  GPS or HiLights). Insta360 Studio has only Auto Frame (highlight clips from 360 footage, no ride
+  data); AI Auto Edit is in its phone app. So: we keep start and end, pick joins by how alike the
+  bars sound, stretch by at most 3 % with pitch kept to land exactly, and put each jump's landing
+  on a beat.
+
 ## Verification for every milestone
 - **Unit tests** for the model and maths.
 - **Hidden self-tests** for each feature. Preview and export must match.

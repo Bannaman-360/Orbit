@@ -3,7 +3,7 @@ import { gpuLosses, MIN_FISHEYE, onDeviceLost, parseCube, ReframeRenderer } from
 import {
   addClip, designFor, GAUGE_DESIGNS, gaugeSet, clipDuration, clipStarts, localAt, deleteSideAt, detachAudio, duplicateClip, emptyTimeline, FRAMINGS, framingAspect, GAUGES, keyframeNear, loadTimeline, locate,
   mediaToTimeline, moveClip, newAudioClip, newClip, newGaugeOverlay, newTextOverlay, nextKeyTime, prevKeyTime, reattachAudio, removeAudio,
-  removeClipRipple, withOff, removeKeyframe, removeOverlay, setEasing, CURVES, TITLE_CATEGORIES, TITLE_TEMPLATES, newTitleOverlay, setKeep, setKeyframe, changedAnimKeys, isAnimated, setWholeClip, withAnimValue, animValue, startAnimating, stopAnimating, dropKeyValue, type AnimKey, splitAt, timelineDuration, transitionLook, trimClip, updateAudio, type Transform,
+  removeClipRipple, withOff, applyMusicFit, fitMusic, moveFitGroup, patchMusic, removeFitGroup, unfitMusic, removeKeyframe, removeOverlay, setEasing, CURVES, TITLE_CATEGORIES, TITLE_TEMPLATES, newTitleOverlay, setKeep, setKeyframe, changedAnimKeys, isAnimated, setWholeClip, withAnimValue, animValue, startAnimating, stopAnimating, dropKeyValue, type AnimKey, splitAt, timelineDuration, transitionLook, trimClip, updateAudio, type Transform,
   updateClip, updateOverlay, addMarker, updateMarker, removeMarker, markerNear, splitOverlay, trimOverlayAt, overlayState, rollCut, slipClip, slideClip, insertClipAt, overwriteClipAt,
   hasRamp, mediaAt, moveSpeedKey, rippleItems, DEFAULT_LENS_LOOK, fisheyeForLook, lookAt, removeSpeedKey, setClipSpeed, setSpeedEase, setSpeedKey, speedAt, speedKeyNear,
   COMFORT_FOV, fitSubjectFrac, fitTrackMaxFov, fracForFov, moveKeyframe, trackWeight, DEFAULT_TRACK_MAX_FOV, MAX_ZOOM_FOV, setTrackRange, trackExtent, trackHeld, trackRange,
@@ -29,6 +29,8 @@ import { ScopesPanel } from './Scopes';
 import { forgetPictureMotion, stabiliseFromPicture } from './flowStab';
 import { reframeNote as noteOf, smartReframe } from './smartReframe';
 import { ModelsDialog, SubtitlesDialog } from './AiDialogs';
+import { AutoEditDialog } from './AutoEdit';
+import type { AutoEditResult } from './autoEditRun';
 import { PasteAttributesDialog, type PasteTarget } from './PasteAttributes';
 import { AiProgressPanel } from './AiProgress';
 import { adoptReframe, canReframe, lensLookOf, clipLens, clipLookAt, directionLock, flatDirection, flatShot, FOLLOW_ROOM, ownLookAt, roomFov, shareOf, shownFov, withoutEffects, presentLook, pushClipFrame, reframeSignature, shownXf } from './frameRender';
@@ -36,7 +38,8 @@ import { angleBetween, directionAt, trackSubject } from './tracker';
 import { InspectorPanel, SelectionPanel, type InspectorProps } from './Inspector';
 import { MediaBin, type BinItem } from './MediaBin';
 import { AppMenu, ShortcutsDialog } from './Menu';
-import { forgetMedia, getMedia, loadMusic, mediaNow, MISSING, whyCannotOpen, wholeRecordings } from './media';
+import { forgetMedia, getMedia, loadMusic, mediaNow, MISSING, musicNow, whyCannotOpen, wholeRecordings } from './media';
+import { beatsOf } from './musicBeats';
 import { withoutSecondLens } from './cameras';
 import { ensureProxies, forgetProxies, onProxyChange, PREVIEW_LEVELS, setPreviewLevel, type PreviewLevel } from './proxy';
 import { drawOverlays, hitOverlay, layerCss, overlayBox, placedCss, rideDataNote } from './overlayRender';
@@ -1244,6 +1247,7 @@ export function App() {
   // --- Multicam ----------------------------------------------------------------------------------
   const [multicamOpen, setMulticamOpen] = useState(false);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
+  const [autoEditOpen, setAutoEditOpen] = useState(false);
   const [modelsOpen, setModelsOpen] = useState(false);
   // --- Copy and paste attributes (kept while the app is open, across projects) --------------------
   const [copiedAttrs, setCopiedAttrs] = useState<{ copied: CopiedAttributes; id: string; name: string; is360: boolean } | null>(null);
@@ -1350,7 +1354,7 @@ export function App() {
     if (jumpSel.length) { removeJumps(jumpSel); return; }
     if (!s && pickedSpeed) { deleteSpeedPoint(pickedSpeed.clipId, pickedSpeed.id); return; }
     if (!s && kf) { deleteKeyframeById(kf.clipId, kf.id); return; }
-    if (s?.kind === 'audio') commit(removeAudio(t, s.id));
+    if (s?.kind === 'audio') commit(t.audio.find((a) => a.id === s.id)?.fit ? removeFitGroup(t, s.id) : removeAudio(t, s.id));
     else if (s?.kind === 'overlay') commit(removeOverlay(t, s.id));
     else if (s?.kind === 'transition') commit(updateClip(t, s.id, { transitionIn: undefined }));
     else if (s?.kind === 'layer') commit(trimEmptyTracks(removeConnected(t, s.id)));
@@ -1826,6 +1830,16 @@ export function App() {
     if (from !== projectRef.current) return;
     if (to) { projectRef.current = to; setProjectPath(to); } else bindProject(null, null);
   };
+  /** An auto edit is made: keep the current edit, then open the new one as its own project. */
+  const madeAutoEdit = async (r: AutoEditResult) => {
+    if (!(await keepCurrent())) return;
+    const library = binRef.current.map((b) => ({ path: b.path, ...(b.rating ? { rating: b.rating } : {}), ...(b.flag ? { flag: b.flag } : {}), ...(b.bin ? { bin: b.bin } : {}) }));
+    bindProject(null, null);
+    await restore(JSON.stringify({ timeline: r.timeline, library, bins: binsRef.current }));
+    try { await writeProject({ name: r.name }); } catch (e) { setError(`The auto edit is open but couldn’t be saved to Projects: ${e}`); }
+    setAutoEditOpen(false);
+    setNotice(`Made “${r.name}”: ${r.summary} Every cut is an ordinary clip: trim, move or swap it like any other.`);
+  };
   const saveNamed = async (name: string) => {
     setNaming(false);
     try { await writeProject({ name }); flash(`Saved to Projects.`); } catch (e) { setError(`The project couldn’t be saved: ${e}`); }
@@ -2120,6 +2134,7 @@ export function App() {
     delMarker: () => { const m = markerNear(tlRef.current, player.time, 500_000); if (m) commit(removeMarker(tlRef.current, m.id)); },
     multicam: () => setMulticamOpen(true),
     subtitles: () => setSubtitlesOpen(true),
+    autoEdit: () => setAutoEditOpen(true),
     saveSrt: () => void saveSrt(),
     aiModels: () => setModelsOpen(true),
     angle1: () => void cutToAngle(0), angle2: () => void cutToAngle(1), angle3: () => void cutToAngle(2), angle4: () => void cutToAngle(3),
@@ -2532,6 +2547,7 @@ export function App() {
         { label: 'Remove smart reframe from the whole edit', disabled: ![...tl.clips, ...tl.connected].some(isSmartReframed), onClick: () => removeSmartReframe(allClipIds()) },
         'sep' as const,
         { label: 'Auto subtitles…', ...proHint(true), onClick: () => setSubtitlesOpen(true) },
+        { label: 'Auto edit from your rides…', ...proHint(true), onClick: () => setAutoEditOpen(true) },
         { label: 'Save subtitles as .srt…', disabled: !tl.overlays.some((o) => o.caption), onClick: () => void saveSrt() },
         'sep' as const,
         { label: 'AI progress…', onClick: () => { setQueueOpen(false); setAiProgressOpen(true); } },
@@ -2706,7 +2722,14 @@ export function App() {
         },
     onLoadLut: loadLutFile,
     onClearLut: () => commit({ ...tlRef.current, lutPath: null }),
-    onAudio: (patch, key) => selectedAudio && commit(updateAudio(tlRef.current, selectedAudio.id, patch), `${key}:${selectedAudio.id}`),
+    onAudio: (patch, key) => selectedAudio && commit(patchMusic(tlRef.current, selectedAudio.id, patch), `${key}:${selectedAudio.fit?.group ?? selectedAudio.id}`),
+    onFitMusic: (targetUs, pieceBars) => {
+      const t = tlRef.current, a = selectedAudio && t.audio.find((x) => x.id === selectedAudio.id);
+      const grid = a && beatsOf(a.path), m = a && musicNow.get(a.path);
+      if (!a || !grid || !m) return;
+      commit(applyMusicFit(t, a.id, fitMusic(grid, m.durationUs, Math.max(1e6, targetUs), { pieceBars }), pieceBars));
+    },
+    onUnfitMusic: () => selectedAudio && commit(unfitMusic(tlRef.current, selectedAudio.id)),
     onDetachAudio: () => detach(),
     onReattachAudio: (clipId) => { commit(reattachAudio(tlRef.current, clipId)); setSel(null); },
     onOverlay: editOverlay,
@@ -2900,7 +2923,12 @@ export function App() {
           onSpeed={(id, speed) => changeSpeed(id, { speed }, 'speed')}
           onSpeedMenu={(clipId, id, x, y) => { pickSpeedPoint(clipId, id); setSpeedMenu({ clipId, id, x, y }); }}
           onReorderClip={(id, to) => commit(moveClip(tlRef.current, id, to))}
-          onMoveAudio={(id, startUs, inUs, outUs) => commit(updateAudio(tlRef.current, id, { startUs, inUs, outUs }), `music:${id}`)}
+          onMoveAudio={(id, startUs, inUs, outUs) => {
+            const t = tlRef.current, a = t.audio.find((x) => x.id === id);
+            // A fitted song moves as one; trimming a piece changes only that piece.
+            if (a?.fit && a.inUs === inUs && a.outUs === outUs) commit(moveFitGroup(t, id, startUs), `music:${a.fit.group}`);
+            else commit(updateAudio(t, id, { startUs, inUs, outUs }), `music:${id}`);
+          }}
           onMoveOverlay={(id, startUs, endUs) => commit(updateOverlay(tlRef.current, id, { startUs, endUs }), `ov-time:${id}`)}
           onMoveConnected={(id, startUs, trackId) => {
             const next = moveConnected(tlRef.current, id, startUs, trackId);
@@ -2933,7 +2961,7 @@ export function App() {
       </div>
   );
   const panels: Record<string, PanelDef> = {
-    media: { title: 'Media', icon: 'media', render: () => <MediaBin level={level} items={bin} folders={bins} onFolders={setBins} onItem={(path, patch) => setBin((b) => b.map((x) => (x.path === path ? { ...x, ...patch } : x)))} onRelink={() => void relinkMissing()} onProxiesCleared={() => { forgetProxies(); ensureProxies(binMedia()); }} onImport={importDialog} onBatchExport={() => void needPro('queue', 'Batch export').then((ok) => ok && setBatchOpen(true))} onAdd={(p) => addToTimeline(p)} onConnect={(p) => connectToTrack(p)} onSource={openSource} onRemove={(p) => setBin((b) => b.filter((x) => x.path !== p))} /> },
+    media: { title: 'Media', icon: 'media', render: () => <MediaBin level={level} items={bin} folders={bins} onFolders={setBins} onItem={(path, patch) => setBin((b) => b.map((x) => (x.path === path ? { ...x, ...patch } : x)))} onRelink={() => void relinkMissing()} onProxiesCleared={() => { forgetProxies(); ensureProxies(binMedia()); }} onImport={importDialog} onBatchExport={() => void needPro('queue', 'Batch export').then((ok) => ok && setBatchOpen(true))} onAutoEdit={() => setAutoEditOpen(true)} onAdd={(p) => addToTimeline(p)} onConnect={(p) => connectToTrack(p)} onSource={openSource} onRemove={(p) => setBin((b) => b.filter((x) => x.path !== p))} /> },
     viewer: { title: 'Preview', icon: 'viewer', bare: true, keep: true, render: viewerPanel },
     timeline: { title: 'Timeline', icon: 'timeline', bare: true, render: timelinePanel },
     ...Object.fromEntries((['reframe', 'stabilize', 'color', 'effects', 'clip'] as const).map((id) => [id, { title: PANELS[id], icon: id, render: () => <InspectorPanel {...inspector} panel={id} /> }])),
@@ -3083,6 +3111,16 @@ export function App() {
       {arranging && <ArrangeBar items={items} drag={(e, id, label) => dragItem(e, id, label, null)} onCustomize={() => setCustomize('layout')} onDone={() => setArranging(false)} />}
       {customize && <Customize page={customize} onPage={setCustomize} onClose={() => setCustomize(null)} items={items} />}
       {pasteFor && copiedAttrs && <PasteAttributesDialog copied={copiedAttrs.copied} copiedName={copiedAttrs.name} copied360={copiedAttrs.is360} targets={pasteTargets(tl)} picked={pasteFor} onPaste={pasteAttrs} onClose={() => setPasteFor(null)} />}
+      {autoEditOpen && (
+        <AutoEditDialog
+          paths={bin.filter((b) => b.media).map((b) => b.path)}
+          songs={[...new Set(tl.audio.filter((a) => !a.linkedClipId).map((a) => a.path))]}
+          framing={tl.framing}
+          clipFor={clipFor}
+          onMade={madeAutoEdit}
+          onClose={() => setAutoEditOpen(false)}
+        />
+      )}
       {subtitlesOpen && <SubtitlesDialog timeline={tl} onCaptions={(caps) => commit(withCaptions(tlRef.current, caps), 'captions')} onSaveSrt={() => void saveSrt()} onClose={() => setSubtitlesOpen(false)} />}
       {modelsOpen && <ModelsDialog onClose={() => setModelsOpen(false)} />}
       {multicamOpen && <MulticamDialog files={bin.filter((b) => b.media).map((b) => b.path)} busy={multicamBusy} onMake={(ps, m) => void makeMulticam(ps, m)} onClose={() => setMulticamOpen(false)} />}

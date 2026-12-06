@@ -6,7 +6,7 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 QUICK="ui export airtime odd gauges"
-ALL="ui startup perf full color lens lenslook flat regular stab chapters card cardquit equirect cameras follow closetrack zoom seamcheck scrubback framestep speed strip protrim snap markers pool projects compat edits gauges airtime sync drop tour report odd long export tenbitexport rider layers masks beta8 motion finish ai spectrum highlights keys autoedit licence"
+ALL="ui startup perf full color lens lenslook flat regular stab chapters card cardquit equirect cameras follow closetrack zoom seamcheck scrubback framestep speed strip protrim snap markers pool projects compat edits gauges airtime sync drop tour report odd long export tenbitexport rider layers masks beta8 motion finish ai spectrum highlights keys autoedit search licence"
 modes="$ALL"; [ "${1:-}" = "--quick" ] && modes="$QUICK"
 
 "$HERE/selftest.sh" --build ui >/dev/null 2>&1 || true   # build once up front

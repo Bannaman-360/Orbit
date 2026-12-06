@@ -962,3 +962,9 @@ button.project-thumb:hover:not(:disabled) { background: var(--group) center / co
 .paste-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .paste-moves { align-items: flex-start; margin-top: 4px; }
 .paste-moves input { margin-top: 2px; }
+
+/* Auto edit */
+.auto-edit-dialog { width: min(560px, 92vw); max-height: 88vh; overflow-y: auto; }
+.auto-edit-dialog .field { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.auto-edit-rides { display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow-y: auto; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.auto-edit-rides .check span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

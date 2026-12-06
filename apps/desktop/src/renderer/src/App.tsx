@@ -29,6 +29,8 @@ import { ScopesPanel } from './Scopes';
 import { forgetPictureMotion, stabiliseFromPicture } from './flowStab';
 import { reframeNote as noteOf, smartReframe } from './smartReframe';
 import { ModelsDialog, SubtitlesDialog } from './AiDialogs';
+import { AutoEditDialog } from './AutoEdit';
+import type { AutoEditResult } from './autoEditRun';
 import { PasteAttributesDialog, type PasteTarget } from './PasteAttributes';
 import { AiProgressPanel } from './AiProgress';
 import { adoptReframe, canReframe, lensLookOf, clipLens, clipLookAt, directionLock, flatDirection, flatShot, FOLLOW_ROOM, ownLookAt, roomFov, shareOf, shownFov, withoutEffects, presentLook, pushClipFrame, reframeSignature, shownXf } from './frameRender';
@@ -1232,6 +1234,7 @@ export function App() {
   // --- Multicam ----------------------------------------------------------------------------------
   const [multicamOpen, setMulticamOpen] = useState(false);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
+  const [autoEditOpen, setAutoEditOpen] = useState(false);
   const [modelsOpen, setModelsOpen] = useState(false);
   // --- Copy and paste attributes (kept while the app is open, across projects) --------------------
   const [copiedAttrs, setCopiedAttrs] = useState<{ copied: CopiedAttributes; id: string; name: string; is360: boolean } | null>(null);
@@ -1814,6 +1817,16 @@ export function App() {
     if (from !== projectRef.current) return;
     if (to) { projectRef.current = to; setProjectPath(to); } else bindProject(null, null);
   };
+  /** An auto edit is made: keep the current edit, then open the new one as its own project. */
+  const madeAutoEdit = async (r: AutoEditResult) => {
+    if (!(await keepCurrent())) return;
+    const library = binRef.current.map((b) => ({ path: b.path, ...(b.rating ? { rating: b.rating } : {}), ...(b.flag ? { flag: b.flag } : {}), ...(b.bin ? { bin: b.bin } : {}) }));
+    bindProject(null, null);
+    await restore(JSON.stringify({ timeline: r.timeline, library, bins: binsRef.current }));
+    try { await writeProject({ name: r.name }); } catch (e) { setError(`The auto edit is open but couldn’t be saved to Projects: ${e}`); }
+    setAutoEditOpen(false);
+    setNotice(`Made “${r.name}”: ${r.summary} Every cut is an ordinary clip: trim, move or swap it like any other.`);
+  };
   const saveNamed = async (name: string) => {
     setNaming(false);
     try { await writeProject({ name }); flash(`Saved to Projects.`); } catch (e) { setError(`The project couldn’t be saved: ${e}`); }
@@ -2108,6 +2121,7 @@ export function App() {
     delMarker: () => { const m = markerNear(tlRef.current, player.time, 500_000); if (m) commit(removeMarker(tlRef.current, m.id)); },
     multicam: () => setMulticamOpen(true),
     subtitles: () => setSubtitlesOpen(true),
+    autoEdit: () => setAutoEditOpen(true),
     saveSrt: () => void saveSrt(),
     aiModels: () => setModelsOpen(true),
     angle1: () => void cutToAngle(0), angle2: () => void cutToAngle(1), angle3: () => void cutToAngle(2), angle4: () => void cutToAngle(3),
@@ -2520,6 +2534,7 @@ export function App() {
         { label: 'Remove smart reframe from the whole edit', disabled: ![...tl.clips, ...tl.connected].some(isSmartReframed), onClick: () => removeSmartReframe(allClipIds()) },
         'sep' as const,
         { label: 'Auto subtitles…', ...proHint(true), onClick: () => setSubtitlesOpen(true) },
+        { label: 'Auto edit from your rides…', ...proHint(true), onClick: () => setAutoEditOpen(true) },
         { label: 'Save subtitles as .srt…', disabled: !tl.overlays.some((o) => o.caption), onClick: () => void saveSrt() },
         'sep' as const,
         { label: 'AI progress…', onClick: () => { setQueueOpen(false); setAiProgressOpen(true); } },
@@ -2918,7 +2933,7 @@ export function App() {
       </div>
   );
   const panels: Record<string, PanelDef> = {
-    media: { title: 'Media', icon: 'media', render: () => <MediaBin level={level} items={bin} folders={bins} onFolders={setBins} onItem={(path, patch) => setBin((b) => b.map((x) => (x.path === path ? { ...x, ...patch } : x)))} onRelink={() => void relinkMissing()} onProxiesCleared={() => { forgetProxies(); ensureProxies(binMedia()); }} onImport={importDialog} onBatchExport={() => void needPro('queue', 'Batch export').then((ok) => ok && setBatchOpen(true))} onAdd={(p) => addToTimeline(p)} onConnect={(p) => connectToTrack(p)} onSource={openSource} onRemove={(p) => setBin((b) => b.filter((x) => x.path !== p))} /> },
+    media: { title: 'Media', icon: 'media', render: () => <MediaBin level={level} items={bin} folders={bins} onFolders={setBins} onItem={(path, patch) => setBin((b) => b.map((x) => (x.path === path ? { ...x, ...patch } : x)))} onRelink={() => void relinkMissing()} onProxiesCleared={() => { forgetProxies(); ensureProxies(binMedia()); }} onImport={importDialog} onBatchExport={() => void needPro('queue', 'Batch export').then((ok) => ok && setBatchOpen(true))} onAutoEdit={() => setAutoEditOpen(true)} onAdd={(p) => addToTimeline(p)} onConnect={(p) => connectToTrack(p)} onSource={openSource} onRemove={(p) => setBin((b) => b.filter((x) => x.path !== p))} /> },
     viewer: { title: 'Preview', icon: 'viewer', bare: true, keep: true, render: viewerPanel },
     timeline: { title: 'Timeline', icon: 'timeline', bare: true, render: timelinePanel },
     ...Object.fromEntries((['reframe', 'stabilize', 'color', 'effects', 'clip'] as const).map((id) => [id, { title: PANELS[id], icon: id, render: () => <InspectorPanel {...inspector} panel={id} /> }])),
@@ -3068,6 +3083,16 @@ export function App() {
       {arranging && <ArrangeBar items={items} drag={(e, id, label) => dragItem(e, id, label, null)} onCustomize={() => setCustomize('layout')} onDone={() => setArranging(false)} />}
       {customize && <Customize page={customize} onPage={setCustomize} onClose={() => setCustomize(null)} items={items} />}
       {pasteFor && copiedAttrs && <PasteAttributesDialog copied={copiedAttrs.copied} copiedName={copiedAttrs.name} copied360={copiedAttrs.is360} targets={pasteTargets(tl)} picked={pasteFor} onPaste={pasteAttrs} onClose={() => setPasteFor(null)} />}
+      {autoEditOpen && (
+        <AutoEditDialog
+          paths={bin.filter((b) => b.media).map((b) => b.path)}
+          songs={[...new Set(tl.audio.filter((a) => !a.linkedClipId).map((a) => a.path))]}
+          framing={tl.framing}
+          clipFor={clipFor}
+          onMade={madeAutoEdit}
+          onClose={() => setAutoEditOpen(false)}
+        />
+      )}
       {subtitlesOpen && <SubtitlesDialog timeline={tl} onCaptions={(caps) => commit(withCaptions(tlRef.current, caps), 'captions')} onSaveSrt={() => void saveSrt()} onClose={() => setSubtitlesOpen(false)} />}
       {modelsOpen && <ModelsDialog onClose={() => setModelsOpen(false)} />}
       {multicamOpen && <MulticamDialog files={bin.filter((b) => b.media).map((b) => b.path)} busy={multicamBusy} onMake={(ps, m) => void makeMulticam(ps, m)} onClose={() => setMulticamOpen(false)} />}

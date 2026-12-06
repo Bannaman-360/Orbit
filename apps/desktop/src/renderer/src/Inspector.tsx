@@ -12,7 +12,7 @@ import {
   type OffKey, isCompound, CURVES, setEasing, titleTemplate, applyTitleTemplate, TEXT_PATHS, isNeutralSound,
   NEUTRAL_WINDOW, WINDOW_GROUPS, type WindowGrade,
 } from '@ace/project';
-import { clipTrack, fitGroupOf, FIT_MIN_CONFIDENCE, keptFrom, isAnimated, type AnimKey, isSmartReframed, flipView, shiftOf, shiftReframe, type ShiftAxis } from '@ace/project';
+import { clipTrack, fitGroupOf, FIT_MIN_CONFIDENCE, keptFrom, isAnimated, type AnimKey, isSmartReframed, flipView, shiftOf, shiftReframe, type ShiftAxis, type ShiftRange } from '@ace/project';
 import { airtimeStats, CUSTOM_SIGMA_RANGE, DEFAULT_AIRTIME, SMOOTHING_SIGMA_S } from '@ace/telemetry';
 import { baseName } from './api';
 import { autoInput, INPUT_NAMES, inputName, resolvedInput, wideColor } from './color';
@@ -546,19 +546,29 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
               </div>
               {isSmartReframed(clip) && clip.keyframes.length > 0 && (() => {
                 // Moving every keyframe together, for when the whole move points the wrong way.
-                const shift = (a: ShiftAxis) => (v: number) => p.onClip(shiftReframe(clip, a, v), `reframe-shift-${a}`);
                 const viewShift = is360 || (!!flat && !!clip.lensMode);
+                // Where zoom and fisheye stop: the same ends as the Lens sliders.
+                const lensRange: ShiftRange | undefined = !viewShift ? undefined
+                  : flat ? { fov: [5, customLens ? 170 : flat.hfov], fisheye: [MIN_FISHEYE, 1] }
+                  : { fov: [1, 360], fisheye: [MIN_FISHEYE, 1] };
+                const shift = (a: ShiftAxis) => (v: number) => p.onClip(shiftReframe(clip, a, v, lensRange), `reframe-shift-${a}`);
                 const pic = media.width / media.height, out = framingAspect(p.timeline.framing);
                 const lock: string | false = viewShift
                   ? !!dirLock && 'Direction lock is on, so the view points one way for the whole clip. Turn Direction lock off to move the keyframes.'
                   : clip.fit !== 'fill' && 'The whole picture is shown (Fit), so there is nothing to move. Choose Fill frame under Framing.';
                 return (
                   <div className="reframe-shift">
-                    <p className="hint">Pointing the wrong way? These move every keyframe together, so the move keeps its shape. Double-click one to put it back.</p>
+                    <p className="hint">Pointing the wrong way, or too wide or tight? These change every keyframe together, so the move keeps its shape. Double-click one to put it back.</p>
                     {viewShift ? (
                       <>
                         <Slider label="Pan all keyframes" value={shiftOf(clip, 'yaw')} min={-180} max={180} step={0.5} reset={0} format={deg} units={DEG} locked={lock} hint="Turns the view at every keyframe left (−) or right (+) by the same amount." onChange={shift('yaw')} />
                         <Slider label="Tilt all keyframes" value={shiftOf(clip, 'pitch')} min={-60} max={60} step={0.5} reset={0} format={deg} units={DEG} locked={lock} hint="Tilts the view at every keyframe down (−) or up (+) by the same amount." onChange={shift('pitch')} />
+                        <Slider label="Field of view, all keyframes" value={shiftOf(clip, 'fov')} min={-90} max={90} step={0.5} reset={0} format={deg} units={DEG}
+                          locked={lock || ((tr?.autoZoom ?? 0) > 0 && 'Auto zoom sets the field of view while following the subject. Turn Auto zoom down to 0% in Subject tracking to change it here.')}
+                          hint="Widens (+) or narrows (−) the view at every keyframe by the same number of degrees. It stops at the lens’s widest and narrowest." onChange={shift('fov')} />
+                        <Slider label="Fisheye, all keyframes" value={shiftOf(clip, 'fisheye')} min={-1} max={1} step={0.005} reset={0} format={signed} units={PCT}
+                          locked={lock || (flat && !customLens && 'The original lens is kept as it is. Choose Custom under Lens to bend it.') || (!!lensLookOf(clip) && '“Keep this look when zooming” is on under Lens, so the fisheye follows the field of view. Turn it off to bend every keyframe.')}
+                          hint="Adds fisheye (+) or straightens the lens (−) at every keyframe by the same amount." onChange={shift('fisheye')} />
                       </>
                     ) : (
                       <>

@@ -178,10 +178,18 @@ export interface ReframeShift {
   /** Part shown across and down (−1…1 of the spare picture): filled regular clips. */
   x?: number;
   y?: number;
+  /** Field of view (degrees) and fisheye (−0.5…1): 360 clips, and regular clips seen through their lens. */
+  fov?: number;
+  fisheye?: number;
+  /** Where the zoom and fisheye stopped for the clip's lens when moved (missing = the 360 lens's ends). */
+  range?: ShiftRange;
   /** Each keyframe's view before the shift, by id ('' is the clip's own look). */
   base: Record<string, ShiftView>;
 }
-export interface ShiftView { yaw: number; pitch: number; x: number; y: number }
+/** (fov and fisheye are missing in moves saved before they could move.) */
+/** Where moving every keyframe's zoom (degrees) and fisheye stops. */
+export interface ShiftRange { fov?: [number, number]; fisheye?: [number, number] }
+export interface ShiftView { yaw: number; pitch: number; x: number; y: number; fov?: number; fisheye?: number }
 
 /** What smart reframe changes on a clip, as it was before. */
 export interface ReframeBefore {

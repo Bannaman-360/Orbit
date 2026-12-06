@@ -101,7 +101,7 @@ export function breakApart(tl: Timeline, clipId: string): Timeline {
   const i = tl.clips.findIndex((c) => c.id === clipId);
   const c = tl.clips[i];
   if (!c || !isCompound(c)) return tl;
-  const flat = flattenOne(tl, c, clipStarts(tl)[i]!, 0, true);
+  const flat = flattenOne(tl, c, clipStarts(tl)[i]!, [], true);
   return {
     ...tl,
     clips: [...tl.clips.slice(0, i), ...flat.clips, ...tl.clips.slice(i + 1)],
@@ -115,11 +115,11 @@ export function breakApart(tl: Timeline, clipId: string): Timeline {
 interface Flat { clips: TimelineClip[]; connected: ConnectedClip[]; tracks: VideoTrack[]; audio: AudioClip[]; overlays: Overlay[] }
 
 /** The pieces of compound clip `c` (starting at timeline time `S`) as ordinary clips. */
-function flattenOne(tl: Timeline, c: TimelineClip, S: number, depth: number, keepIds = false): Flat {
+function flattenOne(tl: Timeline, c: TimelineClip, S: number, ancestors: readonly string[], keepIds = false): Flat {
   const seq = findSequence(tl, sequenceIdOf(c));
   const empty: Flat = { clips: [], connected: [], tracks: [], audio: [], overlays: [] };
-  if (!seq || depth > 4) return empty;
-  const inner = flattenTimeline(sequenceTimeline(tl, seq), depth + 1);
+  if (!seq || ancestors.includes(seq.id)) return empty;
+  const inner = flattenTimeline(sequenceTimeline(tl, seq), [...ancestors, seq.id]);
   const a = c.inUs, b = Math.min(c.outUs, timelineDuration(inner));
   if (b <= a) return empty;
   // Breaking apart gives the pieces new ids (the same sequence may be used twice); else ids follow the compound.
@@ -162,7 +162,7 @@ function flattenOne(tl: Timeline, c: TimelineClip, S: number, depth: number, kee
 const flatCache = new WeakMap<Timeline, Timeline>();
 
 /** The timeline with every compound clip replaced by what it shows (for playback and export). */
-export function flattenTimeline(tl: Timeline, depth = 0): Timeline {
+export function flattenTimeline(tl: Timeline, ancestors: readonly string[] = []): Timeline {
   if (!tl.clips.some(isCompound) && !tl.connected.some(isCompound)) return tl;
   const hit = flatCache.get(tl);
   if (hit) return hit;
@@ -171,7 +171,7 @@ export function flattenTimeline(tl: Timeline, depth = 0): Timeline {
   const extra: Flat = { clips: [], connected: [], tracks: [], audio: [], overlays: [] };
   tl.clips.forEach((c, i) => {
     if (!isCompound(c)) { clips.push(c); return; }
-    const f = flattenOne(tl, c, starts[i]!, depth);
+    const f = flattenOne(tl, c, starts[i]!, ancestors);
     // (An empty or missing sequence keeps its place as a blank clip.)
     if (!f.clips.length) { clips.push(c); return; }
     clips.push(...f.clips);
@@ -184,7 +184,7 @@ export function flattenTimeline(tl: Timeline, depth = 0): Timeline {
   const connected: ConnectedClip[] = [];
   for (const c of tl.connected) {
     if (!isCompound(c)) { connected.push(c); continue; }
-    const f = flattenOne(tl, c, c.startUs, depth);
+    const f = flattenOne(tl, c, c.startUs, ancestors);
     let t = c.startUs;
     for (const p of f.clips) { connected.push({ ...p, trackId: c.trackId, startUs: Math.round(t), transitionIn: undefined }); t += playLength(p); }
   }

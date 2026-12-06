@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanSound, duckBlock, fftInPlace, isNeutralSound, newDuckState, WIND_FRAME, WindReducer } from './sound';
+import { aiClean, cleanSound, duckBlock, fftInPlace, isNeutralSound, newDuckState, WIND_FRAME, WindReducer, windFromCleaned } from './sound';
 
 const SR = 48000;
 function rng(seed: number) { let s = seed; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 2 ** 32 - 0.5; }; }
@@ -106,5 +106,47 @@ describe('sound settings', () => {
     expect(cleanSound({ low: 50, comp: 'loud', wind: 2, lowCut: 5, duck: 40, voice: 'yes' })).toEqual({ low: 12, mid: 0, high: 0, lowCut: 20, comp: 'off', wind: 1, duck: 24 });
     expect(isNeutralSound(cleanSound({}))).toBe(true);
     expect(isNeutralSound(cleanSound({ wind: 0.2 }))).toBe(false);
+  });
+});
+
+describe('wind cleanup from the voice cleanup', () => {
+  const n = SR * 2;
+  const voice = tone(n, 900, 0.3), tyres = tone(n, 6000, 0.05);
+  const windL = rumble(n, 7), windR = rumble(n, 8);
+  const mix = (w: Float32Array) => Float32Array.from(voice, (v, i) => v + tyres[i]! + w[i]!);
+  const L = mix(windL), R = mix(windR);
+  // What the AI hands back: the voice alone (wind and tyres gone).
+  const cleaned = voice.slice();
+  const db = (a: number, b: number) => 10 * Math.log10(a / Math.max(1e-20, b));
+
+  it('takes the wind out and keeps the voice, the tyres and both channels', () => {
+    const [l, r] = windFromCleaned([L, R], cleaned, SR, 1);
+    expect(db(band(L, 20, 120), band(l!, 20, 120))).toBeGreaterThan(15);
+    expect(Math.abs(db(band(voice, 880, 920), band(l!, 880, 920)))).toBeLessThan(1.5);
+    expect(Math.abs(db(band(L, 5800, 6200), band(l!, 5800, 6200)))).toBeLessThan(0.5);
+    expect(r!.length).toBe(n);
+    expect(l!.some((v, i) => Math.abs(v - r![i]!) > 1e-3)).toBe(true);
+  });
+
+  it('changes nothing at no amount or when the AI took nothing out', () => {
+    for (const [out] of [windFromCleaned([L, R], cleaned, SR, 0), windFromCleaned([L, L], L, SR, 1)]) {
+      let err = 0;
+      for (let i = 0; i < n; i++) err = Math.max(err, Math.abs(out![i]! - L[i]!));
+      expect(err).toBeLessThan(1e-4);
+    }
+  });
+
+  it('voice cleanup wins over wind cleanup', () => {
+    expect(aiClean({ ...cleanSound({ clean: 0.5, windClean: 1 })! })).toEqual({ amount: 0.5, wind: false });
+    expect(aiClean(cleanSound({ windClean: 1 }))).toEqual({ amount: 1, wind: true });
+    expect(aiClean(cleanSound({}))).toBeNull();
+  });
+
+  it('is quick enough for a 20-second stretch', () => {
+    const m = SR * 20, a = rumble(m, 1), b = rumble(m, 2), c = new Float32Array(m);
+    const t0 = performance.now();
+    windFromCleaned([a, b], c, SR, 1);
+    // (About 0.35 s on the Mac; the app runs it in a worker, a block ahead of playback.)
+    expect(performance.now() - t0).toBeLessThan(3000);
   });
 });

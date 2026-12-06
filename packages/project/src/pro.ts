@@ -7,7 +7,7 @@ import { curvesNeutral, denoiseOn, wheelsNeutral, wheelsWithOff } from './gradin
 import { enhanceOn } from './enhance';
 import type { Effects, Look } from './look';
 import type { GaugeDesign, GaugeKind, Overlay } from './overlays';
-import type { SoundFx } from './sound';
+import { aiClean, type SoundFx } from './sound';
 import type { Timeline, TimelineClip, TransitionKind } from './timeline';
 
 /** Exports a free user can make each month at 1080p (720p is unlimited). */
@@ -47,7 +47,7 @@ export const PRO_FEATURES = {
   denoise: 'Noise reduction',
   film: 'Film looks',
   shotMatch: 'Shot match',
-  voiceClean: 'Voice cleanup',
+  voiceClean: 'Voice and wind cleanup',
   effects: 'Effects',
   transitions: 'Transitions',
   titles: 'Motion titles',
@@ -106,7 +106,7 @@ export function proUses(tl: Timeline, ctx: ProScanContext = {}): ProUse[] {
     if (!off.has('denoise') && denoiseOn(c.denoise)) add('denoise');
     if (!off.has('film') && c.film && c.film.mix > 0.001 && isProFilmLook(c.film.look)) add('film');
     if (!off.has('match') && c.match && c.match.mix > 0.001) add('shotMatch');
-    if ((c.sound?.clean ?? 0) > 0 && c.volume > 0) add('voiceClean');
+    if (aiClean(c.sound) && c.volume > 0) add('voiceClean');
     if (!first && c.transitionIn && c.transitionIn.durationUs > 0 && isProTransition(c.transitionIn.kind)) add('transitions');
     if (soundOn(c.sound)) add('sound');
     if (enhanceOn(c.enhance)) add('enhance');

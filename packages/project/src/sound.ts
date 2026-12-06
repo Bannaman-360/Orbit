@@ -21,6 +21,9 @@ export interface SoundFx {
   /** Voice cleanup (AI): how much of the cleaned voice is heard instead of the sound as recorded, 0–1 (0 = off).
    *  The cleaned sound is worked out once per file (see voiceClean.ts in the app) and played in place of the original. */
   clean?: number;
+  /** Wind cleanup (AI): the voice cleanup's work used only on the wind, 0–1 (0 = off); see `windFromCleaned`.
+   *  Ignored while voice cleanup is on (that takes the wind out already). */
+  windClean?: number;
 }
 
 export const NO_SOUND_FX: SoundFx = { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off', wind: 0 };
@@ -38,11 +41,15 @@ export const compSettings = (p: CompPreset) => COMP_PRESETS.find(([id]) => id ==
 
 /** One-click sound settings for typical footage. */
 export const SOUND_PRESETS: [string, Partial<SoundFx>][] = [
-  ['Windy ride', { wind: 0.8, lowCut: 200, low: -3, mid: 1, high: 3, comp: 'gentle' }],
+  // (AI wind cleanup; music, which has no cleanup, gets WINDY_RIDE_PLAIN instead.)
+  ['Windy ride', { windClean: 1, wind: 0, lowCut: 60, low: 0, mid: 1, high: 1, comp: 'gentle' }],
   ['Talking', { wind: 0.4, lowCut: 90, low: -2, mid: 2, high: 2, comp: 'voice', voice: true }],
   ['Engine', { wind: 0.3, lowCut: 40, low: 2, mid: 0, high: -2, comp: 'punchy' }],
   ['Clean up', { wind: 0, lowCut: 70, low: 0, mid: 0, high: 0, comp: 'gentle' }],
 ];
+
+/** The Windy ride preset without AI (the wind reduction filter), for music. */
+export const WINDY_RIDE_PLAIN: Partial<SoundFx> = { windClean: undefined, wind: 0.8, lowCut: 200, low: -3, mid: 1, high: 3, comp: 'gentle' };
 
 /** True when the settings change nothing (no nodes needed). */
 export function isNeutralSound(s: SoundFx | undefined): boolean {
@@ -66,6 +73,8 @@ export function cleanSound(raw: unknown): SoundFx | undefined {
   if (duck) out.duck = duck;
   const clean = num(r.clean, 0, 1, 0);
   if (clean) out.clean = clean;
+  const windClean = num(r.windClean, 0, 1, 0);
+  if (windClean) out.windClean = windClean;
   return out;
 }
 
@@ -266,4 +275,78 @@ export class WindReducer {
     this.fill = N - WIND_HOP;
     this.readPos = 0;
   }
+}
+
+// ---- Wind cleanup (AI) -------------------------------------------------------------------------
+
+/**
+ * Where wind cleanup works: the AI voice cleanup's suppression is used in full below `fullHz`,
+ * fading to none at `noneHz`. Wind's roar sits low; tyres, chain, gravel and air above it stay.
+ */
+export const WIND_CLEAN = { fullHz: 1200, noneHz: 3500, floor: 0.01 };
+
+/** Which AI cleanup a sound asks for: voice cleanup wins (it takes the wind out as well). */
+export function aiClean(s: SoundFx | undefined): { amount: number; wind: boolean } | null {
+  if ((s?.clean ?? 0) > 0) return { amount: s!.clean!, wind: false };
+  if ((s?.windClean ?? 0) > 0) return { amount: s!.windClean!, wind: true };
+  return null;
+}
+
+/**
+ * Wind cleanup from the voice cleanup's result: per frequency and moment, how far the AI turned
+ * the sound down (cleaned against the mono original) is applied to each channel of the original,
+ * but only in the low band where wind lives (WIND_CLEAN). So the wind goes as it does with voice
+ * cleanup, while the rest of the ride and the stereo picture stay as recorded.
+ * `cleaned` must be lined up with `channels` and at the same rate. Returns new channels.
+ */
+export function windFromCleaned(channels: Float32Array[], cleaned: Float32Array, sampleRate: number, amount: number): Float32Array[] {
+  const N = WIND_FRAME, H = WIND_HOP, bins = N / 2 + 1;
+  const n = channels[0]?.length ?? 0, ch = channels.length;
+  if (amount <= 0) return channels.map((c) => c.slice());
+  const win = new Float32Array(N);
+  for (let i = 0; i < N; i++) win[i] = Math.sqrt(0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
+  const full = Math.floor((WIND_CLEAN.fullHz * N) / sampleRate), none = Math.min(bins - 1, Math.ceil((WIND_CLEAN.noneHz * N) / sampleRate));
+  const weight = new Float32Array(none + 1);
+  for (let k = 0; k <= none; k++) weight[k] = k <= full ? 1 : 0.5 + 0.5 * Math.cos((Math.PI * (k - full)) / Math.max(1, none - full));
+  const out = channels.map(() => new Float32Array(n + 2 * N));
+  const mr = new Float32Array(N), mi = new Float32Array(N), cr = new Float32Array(N), ci = new Float32Array(N);
+  const re = channels.map(() => new Float32Array(N)), im = channels.map(() => new Float32Array(N));
+  const gain = new Float32Array(none + 1), cpow = new Float32Array(none + 1), mpow = new Float32Array(none + 1);
+  const at = (x: Float32Array, j: number) => (j >= 0 && j < n ? x[j]! : 0);
+  // (Frames start a frame before the stretch and end a frame after, so every sample is covered evenly.)
+  for (let s = -N; s < n + N - H; s += H) {
+    mi.fill(0); ci.fill(0);
+    for (const q of im) q.fill(0);
+    for (let i = 0; i < N; i++) {
+      let m = 0;
+      for (let c = 0; c < ch; c++) { const v = at(channels[c]!, s + i) * win[i]!; re[c]![i] = v; m += v; }
+      mr[i] = m / ch;
+      cr[i] = at(cleaned, s + i) * win[i]!;
+    }
+    fftInPlace(mr, mi); fftInPlace(cr, ci);
+    for (let k = 0; k <= none; k++) {
+      const pm = mr[k]! ** 2 + mi[k]! ** 2, pc = cr[k]! ** 2 + ci[k]! ** 2;
+      // How far the AI turned this bin down, from the mono mix it was given.
+      gain[k] = pm > 1e-14 ? Math.max(WIND_CLEAN.floor, Math.min(1, Math.sqrt(pc / pm))) : 1;
+      cpow[k] = pc; mpow[k] = pm;
+    }
+    for (let c = 0; c < ch; c++) {
+      const r = re[c]!, q = im[c]!, o = out[c]!;
+      fftInPlace(r, q);
+      for (let k = 0; k <= none; k++) {
+        // Wind differs between the microphones and can cancel in the mono mix, so a bin can look
+        // clean there while one channel still roars. Where a channel is over twice as loud as
+        // the mix (cancelled), go by that channel against what the AI kept instead.
+        const px = r[k]! ** 2 + q[k]! ** 2;
+        const own = px > 2 * mpow[k]! && px > 1e-14 ? Math.max(WIND_CLEAN.floor, Math.min(1, Math.sqrt(cpow[k]! / px))) : 1;
+        const g = 1 - amount * weight[k]! * (1 - Math.min(gain[k]!, own));
+        r[k]! *= g; q[k]! *= g;
+        if (k > 0 && k < N / 2) { r[N - k]! *= g; q[N - k]! *= g; }
+      }
+      fftInPlace(r, q, true);
+      // Root-Hann in and out with a hop of a quarter frame adds up to 2: halve it.
+      for (let i = 0; i < N; i++) o[s + N + i]! += r[i]! * win[i]! * 0.5;
+    }
+  }
+  return out.map((o) => o.slice(N, N + n));
 }

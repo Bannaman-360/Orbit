@@ -958,7 +958,7 @@ function clipSections(p: InspectorProps & { clip: TimelineClip; look: Look }): R
       </Section>
     ),
     'Sound tools': hasSound && !clip.audioDetached && (
-        <Section title="Sound tools" pro badge={clip.sound?.clean ? 'Voice cleanup' : clip.sound?.voice ? 'Talking' : isNeutralSound(clip.sound) ? undefined : 'On'}>
+        <Section title="Sound tools" pro badge={clip.sound?.clean ? 'Voice cleanup' : clip.sound?.windClean ? 'Wind cleanup' : clip.sound?.voice ? 'Talking' : isNeutralSound(clip.sound) ? undefined : 'On'}>
           <SoundTools sound={clip.sound} voicePath={clip.mediaPath} onSound={(sound, key) => p.onClip({ sound }, key)} />
         </Section>
     ),

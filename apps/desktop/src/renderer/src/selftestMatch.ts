@@ -4,7 +4,7 @@
 // amount; the Sound tools section).
 
 import { AudioBufferSource, BufferTarget, CanvasSource, canEncodeAudio, canEncodeVideo, Mp4OutputFormat, Output, QUALITY_HIGH } from 'mediabunny';
-import { addClip, emptyTimeline, lookDistance, newClip, proUses, type Pixels, type Timeline, type TimelineClip } from '@ace/project';
+import { addClip, emptyTimeline, fftInPlace, lookDistance, newClip, proUses, type Pixels, type Timeline, type TimelineClip } from '@ace/project';
 import { ace } from './api';
 import { mixTimeline } from './audioEngine';
 import { framesAt } from './calib';
@@ -290,9 +290,53 @@ export async function matchCheck(api: EditorApi) {
       await api.restore!(saved);
       await sleep(500);
       ok('the amount is saved with the project', api.getTimeline().clips[0]?.sound?.clean === 0.8, api.getTimeline().clips[0]?.sound);
+
+      // Wind cleanup: the same cleaned sound, used only on the low band where wind lives.
+      const windTl = (amount: number): Timeline => {
+        const c = newClip(path, media.durationUs, false);
+        return addClip(emptyTimeline(), { ...c, outUs: len, sound: { low: 0, mid: 0, high: 0, lowCut: 0, comp: 'off', wind: 0, windClean: amount } });
+      };
+      const tw = performance.now();
+      const windy = (await mixTimeline(windTl(1), len))!;
+      const windMs = performance.now() - tw;
+      const rawBuf = (await mixTimeline(clip(0), len))!;
+      const wL = windy.getChannelData(0), wR = windy.getChannelData(1), rL = rawBuf.getChannelData(0);
+      // (Below the voice and the engine it's all wind; above, it should do what voice cleanup does.)
+      const drop = (x: Float32Array, f: number, t: number) => bandDb(rL, f, t) - bandDb(x, f, t);
+      const rumble = drop(wL, 30, 80), like = [[80, 200], [200, 600], [600, 1200]].map(([f, t]) => +(drop(wL, f!, t!) - drop(full, f!, t!)).toFixed(1));
+      const highKeep = drop(wL, 4000, 9000);
+      ok('wind cleanup takes the wind out', rumble > 15 && like.every((d) => Math.abs(d) < 2), { rumble: +rumble.toFixed(1), againstVoiceCleanup: like, ms: Math.round(windMs) });
+      ok('and keeps the rest of the ride', Math.abs(highKeep) < 1, +highKeep.toFixed(2));
+      ok('and keeps the stereo', wL.some((v, i) => Math.abs(v - wR[i]!) > 1e-3));
+      const wp = pauseDb(wL, ref), rp = pauseDb(rL, ref), vp = pauseDb(full, ref);
+      ok('wind cleanup takes less out than voice cleanup', rp - wp > 3 && wp - vp > 3, { raw: +rp.toFixed(1), wind: +wp.toFixed(1), voice: +vp.toFixed(1) });
+      ok('playback hears the wind cleanup', voicedSound(base, path, windTl(1).clips[0]!.sound).key.includes('|wind:'));
+      ok('wind cleanup is a Pro feature', proUses(windTl(1)).some((u) => u.feature === 'voiceClean'));
+      api.setTimeline(windTl(1));
+      await sleep(500);
+      ok('Sound tools has Wind cleanup, ready', !!$('[data-wind-clean] [data-voice-state="ready"]') || (await until(() => !!$('[data-wind-clean] [data-voice-state="ready"]'), 3000)));
+      api.setTimeline(clip(0));
+      await sleep(400);
+      [...document.querySelectorAll<HTMLButtonElement>('.chips button')].find((b) => b.textContent === 'Windy ride')?.click();
+      await sleep(300);
+      ok('the Windy ride preset uses wind cleanup', (api.getTimeline().clips[0]?.sound?.windClean ?? 0) > 0 && !api.getTimeline().clips[0]?.sound?.wind, api.getTimeline().clips[0]?.sound);
     }
   }
   return { ...out, fails };
+}
+
+/** Average level of a band (Hz) over a stretch of 48 kHz sound, dB. */
+function bandDb(x: Float32Array, from: number, to: number): number {
+  const N = 8192, re = new Float32Array(N), im = new Float32Array(N);
+  let e = 0, frames = 0;
+  for (let a = 0; a + N <= x.length; a += N) {
+    for (let i = 0; i < N; i++) re[i] = x[a + i]! * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
+    im.fill(0);
+    fftInPlace(re, im);
+    for (let k = Math.round((from * N) / 48000); k <= Math.round((to * N) / 48000); k++) e += re[k]! ** 2 + im[k]! ** 2;
+    frames++;
+  }
+  return 10 * Math.log10(e / Math.max(1, frames) + 1e-20);
 }
 
 /** How much voice cleanup at `amount` took off between words, and how much clearer the voice is (dB), against the sound as recorded (for the walkthrough). */

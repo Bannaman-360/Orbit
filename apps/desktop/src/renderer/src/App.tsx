@@ -109,8 +109,8 @@ const speedId = (c: { speed?: number; speedKeys?: { t: number; speed: number; ea
 const structureKey = (tl: Timeline) =>
   tl.clips.map((c) => `${c.id}:${c.mediaPath}:${c.inUs}:${c.outUs}:${speedId(c)}:${c.transitionIn?.durationUs ?? 0}`).join('|')
   + `#${tl.connected.map((c) => `${c.id}:${c.mediaPath}:${c.inUs}:${c.outUs}:${speedId(c)}:${c.startUs}:${c.trackId}`).join('|')}#${tl.tracks.map((t) => `${t.id}${t.hidden ? 'h' : ''}`).join(',')}`;
-/** Voice cleanup amounts heard (changing one plays the sound again). */
-const voiceKey = (tl: Timeline) => [...tl.clips, ...tl.connected, ...tl.audio].map((c) => c.sound?.clean ?? '').join(',');
+/** Voice and wind cleanup amounts heard (changing one plays the sound again). */
+const voiceKey = (tl: Timeline) => [...tl.clips, ...tl.connected, ...tl.audio].map((c) => `${c.sound?.clean ?? ''}/${c.sound?.windClean ?? ''}`).join(',');
 const audioKey = (tl: Timeline) =>
   `${structureKey(tl)}#${tl.connected.map((c) => `${c.volume}${c.muteBelow ?? ''}${c.keepPitch === false ? 'p' : ''}`).join(',')}#${tl.tracks.map((t) => (t.muted ? 'm' : '-')).join('')}#${tl.clips.map((c) => `${c.volume}${c.audioDetached ? 'd' : ''}${c.muteBelow ?? ''}${c.keepPitch === false ? 'p' : ''}`).join(',')}#${tl.audio
     .map((a) => `${a.path}:${a.startUs}:${a.inUs}:${a.outUs}:${a.volume}:${a.fadeInUs}:${a.fadeOutUs}:${speedId(a)}:${a.muteBelow ?? ''}:${a.keepPitch === false ? 'p' : ''}`)

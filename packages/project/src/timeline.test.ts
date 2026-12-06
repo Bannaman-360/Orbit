@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addClip, audioSpan, clipStarts, duplicateClip, emptyTimeline, loadTimeline, locate, moveClip, newAudioClip, newClip,
-  removeClip, splitAt, timelineDuration, trimClip, updateClip,
+  removeClip, splitAt, timelineDuration, trimClip, updateClip, withLensOf,
 } from './timeline';
 
 const S = 1_000_000;
@@ -65,5 +65,23 @@ describe('timeline', () => {
     expect(tl.clips[0]!.look.grade.exposure).toBe(0);
     expect(tl.clips[0]!.speed).toBe(1);
     expect(tl.framing).toBe('16:9');
+  });
+});
+
+describe('withLensOf', () => {
+  it('gives a clip another clip’s lens over its whole length, keyframes included', () => {
+    const c = newClip('/a.360', 10 * S, true);
+    const keyed = { ...c, keyframes: [{ id: 'k1', t: S, look: { ...c.look, fov: 80, yaw: 30 }, easing: 'smooth' as const }] };
+    const out = withLensOf(keyed, { look: { fov: 130, fisheye: 0.2 }, lensLook: { fov: 130, fisheye: 0.2 } });
+    expect(out.look.fov).toBe(130);
+    expect(out.look.fisheye).toBe(0.2);
+    expect(out.keyframes[0]!.look.fov).toBe(130);
+    expect(out.keyframes[0]!.look.yaw).toBe(30);
+    expect(out.lensLook).toEqual({ fov: 130, fisheye: 0.2 });
+  });
+  it('keeps a regular clip’s original lens within its picture', () => {
+    const c = { ...newClip('/b.mp4', 6 * S, false), lensMode: 'source' as const };
+    expect(withLensOf(c, { look: { fov: 150, fisheye: 0 }, lensMode: 'source' }, 118).look.fov).toBe(118);
+    expect(withLensOf(c, { look: { fov: 150, fisheye: 0 }, lensMode: 'custom' }, 118).look.fov).toBe(150);
   });
 });

@@ -288,6 +288,26 @@ export { newId };
 
 export const emptyTimeline = (): Timeline => ({ version: TIMELINE_VERSION, clips: [], audio: [], framing: '16:9', lutPath: null, overlays: [], markers: [], tracks: [], connected: [] });
 
+/**
+ * Gives a clip another clip's lens (field of view and fisheye, how the fisheye keeps its look
+ * while zooming, and for regular clips original or custom) over its whole length: its keyframes
+ * take it too, so nothing is left zooming on its own. `maxFov` caps the field of view (a regular
+ * clip's own lens can't show more than its picture).
+ */
+export function withLensOf(c: TimelineClip, from: { look: Pick<Look, 'fov' | 'fisheye'>; lensLook?: LensLook; lensMode?: TimelineClip['lensMode'] }, maxFov = Infinity): TimelineClip {
+  const mode = from.lensMode ?? c.lensMode;
+  const fov = mode === 'source' ? Math.min(maxFov, from.look.fov) : from.look.fov;
+  const set = (l: Look): Look => ({ ...l, fov, fisheye: from.look.fisheye });
+  const { lensLook: _old, ...rest } = c;
+  return {
+    ...rest,
+    ...(from.lensLook ? { lensLook: { ...from.lensLook } } : {}),
+    ...(mode ? { lensMode: mode } : {}),
+    look: set(c.look),
+    keyframes: c.keyframes.map((k) => ({ ...k, look: set(k.look) })),
+  };
+}
+
 export function newClip(mediaPath: string, durationUs: number, is360: boolean): TimelineClip {
   return {
     id: newId('c'),

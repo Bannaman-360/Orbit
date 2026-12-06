@@ -72,7 +72,7 @@ function VoiceCleanup({ path, amount, onAmount, wind, overridden }: { path: stri
     <div className="voice-clean" data-voice-clean={wind ? undefined : true} data-wind-clean={wind ? true : undefined}>
       {wind ? (
         <Slider label="Wind cleanup" value={amount} min={0} max={1} step={0.01} reset={0} format={pct}
-          hint="AI takes the roar of wind out and keeps the rest of the ride: voices, tyres and gravel, in stereo. Uses the same AI as voice cleanup."
+          hint="AI takes the roar of wind out and keeps the rest of the ride: voices, tyres and gravel, in stereo. Uses the same AI as voice cleanup. If the wind drowns everything out, there’s too little left to save: it can’t help and may sound worse, so compare before you keep it."
           onChange={(v) => start(v)} />
       ) : (
         <Slider label="Voice cleanup" value={amount} min={0} max={1} step={0.01} reset={0} format={pct}

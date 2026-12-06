@@ -1,19 +1,33 @@
 # Website
 
-The app's marketing site: one long page in the shape of a modern action-cam editor's site — a
-type-led hero on a blueprint grid, a dark band with the real editor, then cameras, workflow, 360
-reframing, gauge looks, export frames, pricing (free and Pro), questions and a dark download card.
-Plain HTML, CSS and a little JavaScript; no packages.
+The app's marketing site: one long page in the shape of a design studio's, not a software
+landing page. It starts as black-and-white ink and bone, then section 01 — **Add colour** —
+is where the page itself wakes up: a real GoPro frame, split flat against graded, with the
+colour wheels beside it. Every splash of colour after that is a frame from action-camera
+footage. Plain HTML, CSS and a little JavaScript; no packages.
+
+The page: a monochrome hero and outline ticker, the interactive grade, a full-bleed colour
+statement, the editor on one timeline, cameras, the data and gauge looks, export frames,
+pricing (free and Pro), questions and a colour download card.
 
 - `site.config.json`: the app's name, tagline, prices, launch month, shop link and repo.
   **To rename the app or change a price, edit this file only.** Every `{{key}}` in
   `src/index.html` comes from it.
 - `buyUrl`: empty until the shop (Paddle) is open. While empty, the Pro card says when Pro goes on
   sale and points to the free trial; once set, it shows a Buy Pro button.
-- `src/`: the page (`index.html`), styles, scripts and pictures (`img/`). `app-editor.webp` is a
-  screenshot from the app (the latest `selftest-out/editor-clip1-start.png`, resized and saved as
-  WebP); the photos are Unsplash placeholders. `main.js` also swaps the hero's ride word and the
-  readout under it every few seconds, unless the visitor prefers less motion.
+- `src/`: the page (`index.html`), styles, scripts and pictures (`img/`).
+  - `ride-colour.webp` and `ride-flat.webp` are the same frame, graded and flat. It is a real
+    reframe of `fixtures/max2/GS010004.360` (a chest-mounted GoPro MAX ride), projected from
+    the .360 file and graded for the page; `ride-vertical.webp` is the same moment reframed
+    for 9:16. The other photos
+    (surf, moto, forest rider) are still Unsplash placeholders — swap in real footage before
+    launch, and keep the frame's own colour as the accent.
+  - `app-editor.webp` is a screenshot from the app (the latest
+    `selftest-out/editor-clip1-start.png`, resized and saved as WebP).
+  - `main.js`: download links, the nav, and the colour section — the before/after slider,
+    the three wheels, the sliders, the look chips and Reset. The wheels and sliders change
+    the graded frame live with CSS filters and a blend layer, so the section demonstrates
+    the app instead of only describing it. It respects `prefers-reduced-motion`.
 - Download buttons link straight to the newest installers on GitHub Releases. The build bakes the
   links in, and the page checks for a newer release when it loads. A platform whose file hasn't
   been uploaded yet keeps the previous release's link.
@@ -38,9 +52,11 @@ It then lives at https://bannaman-360.github.io/Orbit/ until a domain is added
 
 ## Pictures
 
-The photos in `src/img/` are placeholders for the demo, from Unsplash (free to use under the
-Unsplash licence). The gauges and the tracking box on them are drawn by the page (`.g-*` and
-`.track` in `styles.css`), not baked into the photos. Swap in real footage from the app before launch.
+The ride frames are the user's own footage. The surf, moto and forest photos are placeholders from
+Unsplash (free to use under the Unsplash licence). The gauges and the tracking box on the forest
+photo are drawn by the page (`.g-*` and `.track` in `styles.css`), not baked into the photo. The
+colour section's flat and graded frames are two exports of one frame, so the slider compares the
+same moment.
 
 ## Editing the preview
 
@@ -53,3 +69,6 @@ copy or delete blocks, set the accent colour, then Save (it rewrites `content.ht
 To bring those edits into the real site, read `content.html` (and any uploaded photos, served at
 `/_blob/<id>`) from the artifact and copy them into `src/index.html` and `src/img/`, putting the
 `{{name}}`-style placeholders back.
+
+The preview editor's colour wheels are the page's own; use the app's colour panel for the real
+controls. The preview is a design surface, not a second editor.

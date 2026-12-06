@@ -1,6 +1,7 @@
 import { pickDownloads, versionLine } from './downloads.js';
 
 const repo = document.documentElement.dataset.repo;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Mark the download card for the visitor's computer.
 const ua = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '';
@@ -24,32 +25,212 @@ if (repo) {
     .catch(() => { /* keep the links baked in at build time */ });
 }
 
-// The headline swaps the ride for another, and the readout under it follows, the way the
-// app's gauges would. Visitors who prefer less motion keep the first one.
-const RIDES = [
-  { word: 'your ride', label: 'Speed', value: '58 km/h' },
-  { word: 'your jump', label: 'Airtime', value: '1.07 s' },
-  { word: 'your drop', label: 'Altitude', value: '2,310 m' },
-  { word: 'your lap', label: 'G-force', value: '2.5 G' },
-];
-const word = document.querySelector('[data-rot]');
-const sigLabel = document.querySelector('[data-sig-label]');
-const sigValue = document.querySelector('[data-sig-value]');
-if (word && sigLabel && sigValue && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  let i = 0;
-  setInterval(() => {
-    if (document.hidden) return;
-    i = (i + 1) % RIDES.length;
-    const next = RIDES[i];
-    word.classList.add('is-swapping');
-    setTimeout(() => {
-      word.textContent = next.word;
-      sigLabel.textContent = next.label;
-      sigValue.textContent = next.value;
-      word.classList.remove('is-swapping');
-    }, 260);
-  }, 3600);
+// ---------- nav ------------------------------------------------------------------------------
+const nav = document.getElementById('nav');
+const navLinks = document.getElementById('nav-links');
+const navToggle = document.querySelector('.nav-toggle');
+
+function setNav() {
+  nav?.classList.toggle('is-scrolled', window.scrollY > 24);
+}
+setNav();
+addEventListener('scroll', setNav, { passive: true });
+
+if (navToggle && navLinks) {
+  const closeMenu = () => {
+    navLinks.classList.remove('is-open');
+    nav?.classList.remove('is-open');
+    navToggle.setAttribute('aria-expanded', 'false');
+    navToggle.textContent = 'Menu';
+    document.body.style.removeProperty('overflow');
+  };
+  navToggle.addEventListener('click', () => {
+    const open = navLinks.classList.toggle('is-open');
+    nav?.classList.toggle('is-open', open);
+    navToggle.setAttribute('aria-expanded', String(open));
+    navToggle.textContent = open ? 'Close' : 'Menu';
+    if (open) document.body.style.overflow = 'hidden';
+    else document.body.style.removeProperty('overflow');
+  });
+  navLinks.addEventListener('click', (e) => { if (e.target.closest('a')) closeMenu(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+  addEventListener('resize', () => { if (innerWidth > 1060) closeMenu(); });
 }
 
-// Scroll effects are CSS only (styles.css, 'Motion'): they follow the scroll position
-// on the browser's own timeline, so no script runs while the page scrolls.
+// ---------- the colour grade ----------------------------------------------------------------
+// One frame, two grades: the range under the pointer moves the split. The wheels and sliders
+// push the graded side around, so the section does what the app does instead of just saying it.
+function initGrade() {
+  const stage = document.querySelector('[data-grade]');
+  if (!stage) return;
+  const viewport = stage.querySelector('.grade-viewport');
+  const range = stage.querySelector('.grade-range');
+  const colour = stage.querySelector('.grade-colour');
+  const img = colour?.querySelector('img');
+  const warmth = stage.querySelector('.grade-warmth');
+  const dials = [...stage.querySelectorAll('.wheel')];
+  const sliders = [...stage.querySelectorAll('[data-ctl]')];
+  const chips = [...stage.querySelectorAll('.look-chip')];
+  const reset = stage.querySelector('[data-reset]');
+  if (!viewport || !range || !img) return;
+
+  const DEFAULTS = { sat: 116, con: 110, temp: 0 };
+  const LOOKS = {
+    natural: { sat: 1, con: 1, sepia: 0, hue: 0 },
+    warm: { sat: 1.04, con: 1.02, sepia: 0.16, hue: -5 },
+    teal: { sat: 1.05, con: 1.1, sepia: 0, hue: 0 },
+    mono: { sat: 0, con: 1.06, sepia: 0.06, hue: 0 },
+  };
+  const start = {};
+  for (const d of dials) {
+    const puck = d.querySelector('.wheel-puck');
+    start[d.dataset.wheel] = {
+      x: parseFloat(puck?.style.getPropertyValue('--px')) || 50,
+      y: parseFloat(puck?.style.getPropertyValue('--py')) || 50,
+    };
+  }
+  const wheels = {
+    lift: { x: start.lift?.x ?? 50, y: start.lift?.y ?? 50 },
+    gamma: { x: start.gamma?.x ?? 50, y: start.gamma?.y ?? 50 },
+    gain: { x: start.gain?.x ?? 50, y: start.gain?.y ?? 50 },
+  };
+  let look = 'natural';
+
+  const setSplit = (v) => {
+    const n = Math.max(0, Math.min(100, Number(v) || 0));
+    viewport.style.setProperty('--split', `${n}%`);
+    if (range.value !== String(Math.round(n))) range.value = String(Math.round(n));
+  };
+  setSplit(range.value);
+
+  let auto = false;
+  range.addEventListener('input', () => {
+    auto = false;
+    viewport.style.setProperty('--split', `${range.value}%`);
+  });
+  // Clicking anywhere on the picture moves the split there.
+  viewport.addEventListener('pointerdown', (e) => {
+    if (e.target === range) return;
+    const r = viewport.getBoundingClientRect();
+    setSplit(((e.clientX - r.left) / r.width) * 100);
+  });
+
+  const apply = () => {
+    const sat = (Number(sliders.find((s) => s.dataset.ctl === 'sat')?.value) || DEFAULTS.sat) / 100;
+    const con = (Number(sliders.find((s) => s.dataset.ctl === 'con')?.value) || DEFAULTS.con) / 100;
+    const temp = Number(sliders.find((s) => s.dataset.ctl === 'temp')?.value) || 0;
+    const g = LOOKS[look] || LOOKS.natural;
+    const hue = g.hue + (wheels.gamma.x - 50) * 0.16 + (wheels.lift.x - 50) * 0.08 + (wheels.gain.x - 50) * 0.1;
+    const bright = 1 + (wheels.gain.y - 50) * 0.0022 + (wheels.lift.y - 50) * 0.0012;
+    const colourSat = sat * g.sat * (1 + (wheels.gain.x - 50) * 0.0012);
+    const level = (wheels.gamma.y - 50) * 0.0014;
+    img.style.filter = `saturate(${Math.max(0, colourSat).toFixed(3)}) contrast(${(con * g.con + level).toFixed(3)}) sepia(${g.sepia}) hue-rotate(${hue.toFixed(2)}deg) brightness(${bright.toFixed(3)})`;
+    if (warmth) {
+      const teal = look === 'teal' && !temp;
+      let tint = temp > 0 ? 'rgb(255, 142, 58)' : temp < 0 ? 'rgb(47, 140, 255)' : 'rgb(255, 142, 58)';
+      let amount = Math.min(0.34, Math.abs(temp) / 40 * 0.34);
+      if (teal) { tint = 'rgb(8, 128, 150)'; amount = 0.5; }
+      else if (!temp && look === 'warm') { tint = 'rgb(255, 142, 58)'; amount = 0.16; }
+      warmth.style.background = tint;
+      warmth.style.mixBlendMode = teal ? 'color' : 'soft-light';
+      warmth.style.opacity = String(amount);
+    }
+    for (const s of sliders) {
+      const out = stage.querySelector(`[data-out="${s.dataset.ctl}"]`);
+      if (out) out.textContent = s.dataset.ctl === 'temp' ? (Number(s.value) > 0 ? `+${s.value}` : s.value) : s.value;
+    }
+  };
+
+  for (const s of sliders) s.addEventListener('input', apply);
+
+  for (const chip of chips) {
+    chip.addEventListener('click', () => {
+      look = chip.dataset.look || 'natural';
+      for (const c of chips) c.classList.toggle('is-on', c === chip);
+      apply();
+    });
+  }
+
+  // Wheels: drag a puck, or use the arrow keys.
+  const paintPuck = (wheel) => {
+    const puck = wheel.el.querySelector('.wheel-puck');
+    if (!puck) return;
+    puck.style.setProperty('--px', `${wheel.x}%`);
+    puck.style.setProperty('--py', `${wheel.y}%`);
+    const hue = (Math.atan2(wheel.y - 50, wheel.x - 50) * 180 / Math.PI + 90 + 360) % 360;
+    const dist = Math.min(100, Math.hypot(wheel.x - 50, wheel.y - 50) * 2);
+    puck.style.setProperty('--puck', `hsl(${hue.toFixed(0)} 85% ${Math.max(30, 62 - dist * 0.16).toFixed(0)}%)`);
+    wheel.el.setAttribute('aria-valuetext', `${Math.round(dist)}% toward ${hue.toFixed(0)} degrees`);
+    wheel.el.setAttribute('aria-valuenow', String(Math.round(dist)));
+  };
+  for (const d of dials) {
+    const key = d.dataset.wheel;
+    const w = { el: d, get x() { return wheels[key].x; }, set x(v) { wheels[key].x = v; }, get y() { return wheels[key].y; }, set y(v) { wheels[key].y = v; } };
+    paintPuck(w);
+    const move = (e) => {
+      const r = d.querySelector('.wheel-disc')?.getBoundingClientRect();
+      if (!r) return;
+      wheels[key].x = Math.max(4, Math.min(96, ((e.clientX - r.left) / r.width) * 100));
+      wheels[key].y = Math.max(4, Math.min(96, ((e.clientY - r.top) / r.height) * 100));
+      paintPuck(w);
+      apply();
+    };
+    d.addEventListener('pointerdown', (e) => {
+      d.setPointerCapture?.(e.pointerId);
+      move(e);
+      const up = () => { d.removeEventListener('pointermove', move); d.removeEventListener('pointerup', up); d.removeEventListener('pointercancel', up); };
+      d.addEventListener('pointermove', move);
+      d.addEventListener('pointerup', up);
+      d.addEventListener('pointercancel', up);
+    });
+    d.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 1 : 5;
+      let used = true;
+      if (e.key === 'ArrowLeft') wheels[key].x -= step;
+      else if (e.key === 'ArrowRight') wheels[key].x += step;
+      else if (e.key === 'ArrowUp') wheels[key].y -= step;
+      else if (e.key === 'ArrowDown') wheels[key].y += step;
+      else if (e.key === 'Home') { wheels[key].x = 50; wheels[key].y = 50; }
+      else used = false;
+      if (!used) return;
+      e.preventDefault();
+      wheels[key].x = Math.max(4, Math.min(96, wheels[key].x));
+      wheels[key].y = Math.max(4, Math.min(96, wheels[key].y));
+      paintPuck(w);
+      apply();
+    });
+  }
+
+  reset?.addEventListener('click', () => {
+    for (const s of sliders) s.value = String(DEFAULTS[s.dataset.ctl]);
+    for (const key of Object.keys(wheels)) { wheels[key].x = start[key]?.x ?? 50; wheels[key].y = start[key]?.y ?? 50; const el = stage.querySelector(`[data-wheel="${key}"]`); if (el) paintPuck({ el, x: wheels[key].x, y: wheels[key].y }); }
+    look = 'natural';
+    for (const c of chips) c.classList.toggle('is-on', c.dataset.look === 'natural');
+    setSplit(46);
+    apply();
+  });
+
+  apply();
+
+  // On the first look, open the split a little so the change is obvious.
+  if (!reduceMotion && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      const from = 10, to = 46, t0 = performance.now();
+      auto = true;
+      const tick = (now) => {
+        if (!auto) return;
+        const p = Math.min(1, (now - t0) / 1100);
+        const eased = 1 - Math.pow(1 - p, 3);
+        setSplit(from + (to - from) * eased);
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      setSplit(from);
+      requestAnimationFrame(tick);
+    }, { threshold: 0.35 });
+    io.observe(stage);
+  }
+}
+
+initGrade();

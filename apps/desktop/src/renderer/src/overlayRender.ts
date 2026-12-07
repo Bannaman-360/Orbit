@@ -777,7 +777,7 @@ function drawMap(ctx: Ctx2D, o: Overlay, tl: Timeline, T: number, W: number, H: 
 
 /** The small print the map services ask for, on the map's bottom edge (round gauges: above it). */
 function mapCredit(ctx: Ctx2D, o: Overlay, kind: 'satellite' | 'streets', x0: number, y0: number, s: number, round: boolean) {
-  const size = Math.max(6, s * 0.026);
+  const size = Math.max(6, s * 0.03);
   ctx.save();
   ctx.font = font(o, size, 500);
   ctx.textAlign = round ? 'center' : 'right';

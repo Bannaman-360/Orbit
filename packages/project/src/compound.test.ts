@@ -84,3 +84,9 @@ describe('compound clips', () => {
     expect(pic(flattenTimeline(r2.tl), 25 * S)).toBe('c.mp4@5000');
   });
 });
+
+it('resolves seven nested compounds to the original footage', () => {
+  let tl = three();
+  for (let i = 0; i < 7; i++) tl = makeCompound(tl, 0, tl.clips.length - 1)!.tl;
+  expect(flattenTimeline(tl).clips.map(c => c.mediaPath)).toEqual(['a.mp4', 'b.mp4', 'c.mp4']);
+});

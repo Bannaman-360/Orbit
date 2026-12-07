@@ -103,3 +103,13 @@ it('inserts and overwrites at frame one on a 30 fps timeline', () => {
     expect(timelineDuration(tl)).toBe(edit === insertClipAt ? 9e6 : 8e6);
   }
 });
+
+it('preserves duration when a backward roll or slide enters a trimmed ramp', () => {
+  const tl = three();
+  const right = tl.clips[2]!;
+  right.speedKeys = [{ id: 'low', t: 0, speed: 0.1, ease: 'linear' }, { id: 'high', t: right.inUs, speed: 4 }];
+  for (const result of [rollCut(tl, tl.clips[1]!.id, -400000, dur).tl, slideClip(tl, tl.clips[1]!.id, -400000, dur)]) {
+    expect(result.clips[2]!.inUs).toBeLessThan(right.inUs);
+    expect(Math.abs(timelineDuration(result) - timelineDuration(tl))).toBeLessThan(2);
+  }
+});

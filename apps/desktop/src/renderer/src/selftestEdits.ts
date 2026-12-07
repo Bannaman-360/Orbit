@@ -25,7 +25,7 @@ async function press(key: string, shift = false, keepFocus = false) {
 export async function editsCheck(api: EditorApi) {
   const out: Record<string, unknown> = {};
   const fails: string[] = [];
-  const ok = (n: string, pass: boolean, info: unknown = undefined) => { out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; if (!pass) fails.push(n); };
+  const ok = (n: string, pass: boolean, info: unknown = undefined) => { out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; console.log('AUDIT check', n, pass, JSON.stringify(info)); if (!pass) fails.push(n); };
   const path = (await ace.listFixtures()).find((f) => f.endsWith('GX010133.MP4'));
   if (!path) return { fails: ['fixture GX010133.MP4 missing'] };
   const m = await getMedia(path);

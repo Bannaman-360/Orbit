@@ -5,7 +5,7 @@
 
 import { mediaAt, playLength } from './speed';
 import {
-  clipDuration, clipStarts, emptyTimeline, newClip, newId, timelineDuration, transitionUs,
+  clipDuration, clipStarts, emptyTimeline, MAX_TRACKS, newClip, newId, timelineDuration, transitionUs,
   type AudioClip, type ConnectedClip, type Timeline, type TimelineClip, type VideoTrack,
 } from './timeline';
 import type { Overlay } from './overlays';
@@ -102,17 +102,53 @@ export function breakApart(tl: Timeline, clipId: string): Timeline {
   const c = tl.clips[i];
   if (!c || !isCompound(c)) return tl;
   const flat = flattenOne(tl, c, clipStarts(tl)[i]!, 0, true);
+  const layout = restoredLayout(tl, flat);
+  if (!layout) return tl;
   return {
     ...tl,
     clips: [...tl.clips.slice(0, i), ...flat.clips, ...tl.clips.slice(i + 1)],
-    tracks: [...tl.tracks, ...flat.tracks].slice(0, 5),
-    connected: [...tl.connected, ...flat.connected.filter((x) => [...tl.tracks, ...flat.tracks].slice(0, 5).some((t) => t.id === x.trackId))],
+    tracks: layout.tracks,
+    connected: [...tl.connected, ...flat.connected.map((x) => ({ ...x, trackId: layout.ids.get(x.trackId)! }))],
     audio: [...tl.audio, ...flat.audio],
     overlays: [...tl.overlays, ...flat.overlays],
   };
 }
 
 interface Flat { clips: TimelineClip[]; connected: ConnectedClip[]; tracks: VideoTrack[]; audio: AudioClip[]; overlays: Overlay[] }
+
+/** Fit both ordered track lists into V2–V6. An overlapping outer picture must stay above the inner one. */
+function restoredLayout(tl: Timeline, flat: Flat) {
+  const inner = flat.tracks.filter((t) => flat.connected.some((c) => c.trackId === t.id));
+  const overlaps = inner.map((t) => new Set(tl.connected.filter((outer) => flat.connected.some((c) =>
+    c.trackId === t.id && c.startUs < outer.startUs + playLength(outer) && outer.startUs < c.startUs + playLength(c),
+  )).map((c) => c.trackId)));
+  type Row = { inner?: VideoTrack; outer?: VideoTrack };
+  let best: Row[] | undefined, bestCost = Infinity;
+  function fit(i: number, j: number, rows: Row[], moved: number) {
+    const a = inner[i], b = tl.tracks[j];
+    if (!a && !b) {
+      // Prefer fewer rows, then return pieces to their original track IDs where possible.
+      const cost = rows.length * (MAX_TRACKS + 1) + moved;
+      if (cost < bestCost) { best = rows; bestCost = cost; }
+      return;
+    }
+    if (rows.length === MAX_TRACKS) return;
+    if (a) fit(i + 1, j, [...rows, { inner: a }], moved + 1);
+    if (!b || overlaps.slice(i).some((blocked) => blocked.has(b.id))) return;
+    fit(i, j + 1, [...rows, { outer: b }], moved);
+    if (a && !!a.hidden === !!b.hidden && !!a.locked === !!b.locked && !!a.muted === !!b.muted)
+      fit(i + 1, j + 1, [...rows, { inner: a, outer: b }], moved + Number(a.id !== b.id));
+  }
+  fit(0, 0, [], 0);
+  if (!best) return null;
+  const ids = new Map<string, string>();
+  const tracks = best.map(({ inner, outer }) => {
+    const track = outer ?? { ...inner!, id: newId('t') };
+    if (inner) ids.set(inner.id, track.id);
+    return track;
+  });
+  return { tracks, ids };
+}
 
 /** The pieces of compound clip `c` (starting at timeline time `S`) as ordinary clips. */
 function flattenOne(tl: Timeline, c: TimelineClip, S: number, depth: number, keepIds = false): Flat {
@@ -142,12 +178,13 @@ function flattenOne(tl: Timeline, c: TimelineClip, S: number, depth: number, kee
     clips.push(piece);
   });
   const shift = S - a;
-  const tracks = inner.tracks.map((t) => ({ ...t, id: id(t.id) }));
+  const trackId = (key: string) => keepIds ? key : id(key);
+  const tracks = inner.tracks.map((t) => ({ ...t, id: trackId(t.id) }));
   const connected: ConnectedClip[] = inner.connected.flatMap((x) => {
     const s = x.startUs, e = s + playLength(x);
     if (e <= a || s >= b) return [];
     const lo = Math.max(0, a - s), hi = Math.min(playLength(x), b - s);
-    return [{ ...x, id: id(x.id), trackId: id(x.trackId), startUs: Math.round(Math.max(s, a) + shift), inUs: Math.round(lo > 0 ? mediaAt(x, lo) : x.inUs), outUs: Math.round(hi < playLength(x) ? mediaAt(x, hi) : x.outUs), volume: x.volume * c.volume }];
+    return [{ ...x, id: id(x.id), trackId: trackId(x.trackId), startUs: Math.round(Math.max(s, a) + shift), inUs: Math.round(lo > 0 ? mediaAt(x, lo) : x.inUs), outUs: Math.round(hi < playLength(x) ? mediaAt(x, hi) : x.outUs), volume: x.volume * c.volume }];
   });
   const audio: AudioClip[] = inner.audio.flatMap((x) => {
     const len = playLength(x), s = x.startUs, e = s + len;

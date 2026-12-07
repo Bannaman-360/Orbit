@@ -648,8 +648,9 @@ export function App() {
         for (const r of first) await loadLut(r, tlRef.current.lutPath).catch(() => {});
         renderersRef.current = [...first.map((r) => (r.lost ? null : r)), ...Array.from({ length: MAX_LAYERS - 2 }, () => null)];
       } catch (e) {
-        setError(`GPU: ${e}`);
-        return;
+        // Source marks, transport and editing commands still need the timeline clock.
+        retryAt = Infinity;
+        setError(`Video preview is unavailable (${e}). Check your graphics driver and reopen Orbit.`);
       }
       // A mistake while drawing one frame must not stop the preview for good: it is noted (once
       // per kind) and the next frame is tried.

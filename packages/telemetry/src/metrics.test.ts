@@ -80,6 +80,14 @@ describe('TelemetrySeries', () => {
   });
 });
 
+it('reads long rides without exceeding the argument limit', () => {
+  const count = 200_000;
+  const gps = Array.from({ length: count }, (_, i) => ({ t: i * 100000, lat: 45, lon: 1, alt: 10, speed: 2, fix: 3 }));
+  const accl = Array.from({ length: count }, (_, i) => ({ t: i * 5000, v: [0, 0, 9.80665] as [number, number, number] }));
+  const ride = new TelemetrySeries(gps, accl);
+  expect([ride.maxSpeed, ride.maxG, ride.minAltitude, ride.maxAltitude]).toEqual([2, 1, 10, 10]);
+});
+
 it('interpolates locally across the international date line in both directions', () => {
   for (const sign of [1, -1]) {
     const fixes = [179.999, -179.999].map((lon, i) => ({ lon: sign * lon, t: i * 1e6, lat: 45, alt: 1, speed: 150, fix: 3 }));

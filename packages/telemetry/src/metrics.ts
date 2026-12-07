@@ -110,6 +110,8 @@ export class TelemetrySeries {
   readonly hasAccel: boolean;
   /** Fastest smoothed speed in the file, m/s (for dial scales). */
   readonly maxSpeed: number;
+  readonly minAltitude: number;
+  readonly maxAltitude: number;
   readonly maxG: number;
   /** GPS track projected flat: x right (east), y down (south), fitted to 0–1 keeping the aspect. */
   readonly track: { x: number; y: number }[] = [];
@@ -142,6 +144,8 @@ export class TelemetrySeries {
       const r1 = Math.max(1, Math.round(rate * 0.5));
       this.speedV = smooth(Float64Array.from(fixes, (s) => s.speed), r1);
       this.altV = smooth(Float64Array.from(fixes, (s) => s.alt), Math.max(1, Math.round(rate * 1.5)));
+      this.minAltitude = this.altV.reduce((a, b) => Math.min(a, b), Infinity);
+      this.maxAltitude = this.altV.reduce((a, b) => Math.max(a, b), -Infinity);
       // Distance: sum of steps, ignoring GPS wander while standing still.
       this.distV = new Float64Array(n);
       for (let i = 1; i < n; i++) {
@@ -159,7 +163,7 @@ export class TelemetrySeries {
       }
       const px = Array.from(this.lonV, lon => lon * Math.cos(lat0));
       const py = fixes.map((s) => -s.lat);
-      const x0 = Math.min(...px), x1 = Math.max(...px), y0 = Math.min(...py), y1 = Math.max(...py);
+      const x0 = px.reduce((a, b) => Math.min(a, b), Infinity), x1 = px.reduce((a, b) => Math.max(a, b), -Infinity), y0 = py.reduce((a, b) => Math.min(a, b), Infinity), y1 = py.reduce((a, b) => Math.max(a, b), -Infinity);
       const span = Math.max(x1 - x0, y1 - y0) || 1e-9;
       const ox = (1 - (x1 - x0) / span) / 2, oy = (1 - (y1 - y0) / span) / 2;
       this.xV = Float64Array.from(px, (x) => ox + (x - x0) / span);
@@ -169,8 +173,10 @@ export class TelemetrySeries {
         this.track.push({ x: this.xV[i]!, y: this.yV[i]! });
         this.geo.push({ lat: this.latV[i]!, lon: this.lonV[i]! });
       }
-      this.maxSpeed = Math.max(...this.speedV);
+      this.maxSpeed = this.speedV.reduce((a, b) => Math.max(a, b), -Infinity);
     } else {
+      this.minAltitude = NaN;
+      this.maxAltitude = NaN;
       this.maxSpeed = 0;
     }
 
@@ -181,7 +187,7 @@ export class TelemetrySeries {
       // Total acceleration in G (1 G at rest), lightly smoothed so the number is readable.
       this.rawG = Float64Array.from(accl, (s) => Math.hypot(...s.v) / G);
       this.gV = smooth(this.rawG, Math.max(1, Math.round(rate * 0.1)));
-      this.maxG = Math.max(...this.gV);
+      this.maxG = this.gV.reduce((a, b) => Math.max(a, b), -Infinity);
     } else {
       this.maxG = 0;
     }
@@ -194,8 +200,6 @@ export class TelemetrySeries {
   get accelRange(): [number, number] | null {
     return this.hasAccel ? [this.aT[0]!, this.aT[this.aT.length - 1]!] : null;
   }
-  get minAltitude() { return this.hasGps ? Math.min(...this.altV) : NaN; }
-  get maxAltitude() { return this.hasGps ? Math.max(...this.altV) : NaN; }
   get totalDistance() { return this.hasGps ? this.distV[this.distV.length - 1]! : NaN; }
 
   /** m/s */

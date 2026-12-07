@@ -300,3 +300,42 @@ function initTimeline() {
 }
 
 initTimeline();
+
+
+// ---------- scroll effects ---------------------------------------------------------------
+// Driven from script on purpose: the pinned hero still uses sticky CSS, but the mountain zoom,
+// editor drift, photo reveal and ticker shift work in Safari and other browsers without
+// scroll-driven animation support.
+function initScrollEffects() {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const hero = document.querySelector('.hero');
+  const bg = document.querySelector('.hero-bg');
+  const app = document.querySelector('.hero-app');
+  const photos = [...document.querySelectorAll('.statement > img, .cta-bg')];
+  const ticker = document.querySelector('.ticker-track');
+  const clamp = (n) => Math.min(1, Math.max(0, n));
+  let raf = 0;
+  const draw = () => {
+    raf = 0;
+    if (reduce) return;
+    const vh = innerHeight;
+    const hr = hero?.getBoundingClientRect();
+    const hp = hr ? clamp(-hr.top / Math.max(1, hr.height - vh + 60)) : 0;
+    if (bg) bg.style.transform = `scale(${(1.03 + hp * 0.17).toFixed(4)}) translateY(${(hp * 7).toFixed(2)}%)`;
+    if (app) app.style.transform = `translateY(${(-hp * 4).toFixed(2)}%) scale(${(1 + hp * 0.025).toFixed(4)})`;
+    for (const img of photos) {
+      const r = img.parentElement.getBoundingClientRect();
+      const p = clamp((vh - r.top) / (vh + r.height));
+      const reveal = Math.max(0, 1 - p * 1.65) * 15;
+      img.style.transform = `scale(${(1.12 - p * 0.04).toFixed(4)}) translateY(${((p - 0.5) * -9).toFixed(2)}%)`;
+      img.style.clipPath = `inset(${reveal.toFixed(2)}% 0 ${reveal.toFixed(2)}% 0)`;
+    }
+    if (ticker) ticker.style.translate = `${(-scrollY * 0.06).toFixed(1)}px 0`;
+  };
+  const schedule = () => { if (!raf) raf = requestAnimationFrame(draw); };
+  addEventListener('scroll', schedule, { passive: true });
+  addEventListener('resize', schedule);
+  draw();
+}
+
+initScrollEffects();

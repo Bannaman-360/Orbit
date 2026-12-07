@@ -30,7 +30,7 @@ jobs:
           if ($LASTEXITCODE) {exit $LASTEXITCODE}
           Copy-Item fixtures/max2/GX010133.MP4 fixtures/synthetic/color/c8-709.mp4
       - run: pnpm --filter action-cam-editor build
-      - name: Run hidden desktop tests serially
+      - name: Trace edit commands and source marks serially
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force selftest-out | Out-Null

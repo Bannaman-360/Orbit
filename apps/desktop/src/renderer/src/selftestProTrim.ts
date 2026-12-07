@@ -13,7 +13,7 @@ const $$ = (q: string) => [...document.querySelectorAll<HTMLElement>(q)];
 export async function proTrimCheck(api: EditorApi) {
   const out: Record<string, unknown> = {};
   const fails: string[] = [];
-  const ok = (n: string, pass: boolean, info: unknown = undefined) => { out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; if (!pass) fails.push(n); };
+  const ok = (n: string, pass: boolean, info: unknown = undefined) => { out[n] = pass ? `ok${info === undefined ? '' : ` ${JSON.stringify(info)}`}` : { FAILED: info ?? true }; console.log('AUDIT check', n, pass, JSON.stringify(info)); if (!pass) fails.push(n); };
   const all = await ace.listFixtures();
   const a = await getMedia(all.find((f) => f.endsWith('GX010133.MP4'))!);
   const b = await getMedia(all.find((f) => f.endsWith('GX010132.MP4'))!);
@@ -84,7 +84,7 @@ export async function proTrimCheck(api: EditorApi) {
   api.player.seek(1 * S); await sleep(100); api.run!('markIn');
   api.player.seek(3.5 * S); await sleep(100); api.run!('markOut');
   await sleep(100);
-  api.run!('insertEdit');
+  console.log('AUDIT source', api.player.duration, api.player.time, document.querySelector('.source-bar')?.textContent, a.durationUs,b.durationUs); api.run!('insertEdit');
   await sleep(300);
   const after = api.getTimeline();
   ok('Insert puts the marked piece in at the playhead', after.clips.length === 4 && after.clips[1]!.mediaPath === b.path && Math.abs(after.clips[1]!.inUs - 1 * S) < 1000 && Math.abs(after.clips[1]!.outUs - 3.5 * S) < 1000 && Math.abs(timelineDuration(after) - 11.5 * S) < 2000, { clips: after.clips.length, total: timelineDuration(after) / S });

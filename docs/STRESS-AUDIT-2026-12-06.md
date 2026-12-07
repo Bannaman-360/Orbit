@@ -1,0 +1,45 @@
+# Orbit feature stress audit, December 6, 2026
+
+Test target was main at `f1e6f193` (desktop package `0.1.0-beta.32`). The Mac was an Apple M4 with 16 GB of memory running macOS 27.3. The Windows runs used disposable x64 GitHub-hosted runners. All export and edit probes used disposable media or copies of test fixtures. The tests on this branch exercise the same application source as the target commit.
+
+## Highest impact
+
+**Cancelling a replacement export deletes the existing video.** Export a short clip, start a second export to that same disposable destination, then cancel after rendering begins. In the Mac editor the first H.264 file (630,207 bytes) and the first ProRes file (13,679,621 bytes) both disappeared in separate trials. Both replacement jobs reported cancellation. This affects both the WebCodecs and bundled FFmpeg export paths. Use a fresh destination filename to preserve an earlier export.
+
+**Break apart drops pictures from the active edit.** In the running editor, a compound containing five upper clips still had all five immediately after creation. After choosing Break apart, the timeline model and the visible upper-clip count were both zero. Saving and reopening reproduced the empty upper tracks.
+
+## Editing and ride-data findings
+
+| Operation | Reproduction | Observed result |
+| --- | --- | --- |
+| Break apart a multilayer compound | Place three to five overlapping upper clips over one main-row clip. Make the main clip a compound and break it apart. | With three upper clips, two survive. With four, one survives. With five, all five disappear. With one or two, the pictures survive but extra empty tracks appear. The compound retained all its pictures before Break apart. |
+| Split after a transition | Join two 8-second clips with a 1-second crossfade. Split at 10 seconds, beyond the transition. | Both pieces of the second clip inherit the incoming crossfade. The 15-second edit becomes 14 seconds, moving every subsequent cut. The editor’s Split command reproduced the same one-second loss on a 7-second timeline. |
+| Insert or overwrite near a clip boundary | Put one 8-second clip on the timeline. Insert a 1-second source selection at 0.033333 seconds, one frame into a 30 fps edit. Repeat from the original timeline using Overwrite. | Insert puts the new shot at 8 seconds. Overwrite puts it at 1.033333 seconds and lengthens the edit to 9 seconds. At zero and at 0.1 seconds both operations work as expected. Reproduced via the timeline operations used by Source view. |
+| Roll or slide left across a speed ramp | Put a ramp on the following source, from 0.1× at media time 0 to 4× at 2 seconds, with linear easing. Trim it to source seconds 2–8. Roll the preceding cut left 0.4 seconds. Repeat with a middle clip using Slide. | The timeline grows by 152.573 ms in both cases. Roll changes 9.5 seconds to 9.652573. Slide changes 11.5 to 11.652573. Both operations specify that the edit keeps its length. |
+| Reattach audio after a split | Detach the sound from a 4-second clip, split it in half and reattach the sound on the second half. Mix the result using the export audio engine. | The original detached track still spans all four seconds. RMS amplitude in the second half doubles from 0.07080 to 0.14160 (about +6 dB). The first half stays at 0.07071. |
+| Nest a compound six times | Start with one video, then repeatedly make the main-row clip a compound. Pass the resulting timeline through the playback/export flattening function. | Depths one through five resolve to the original video. At depth six the resulting media path still points to an internal sequence ID. The UI permits creating the sixth level. |
+| Long telemetry series | Construct one evenly spaced series of 200,000 accelerometer samples at a steady 1 g, or 200,000 valid GPS fixes. Compare with 10,000 samples. | Both large series throw a maximum-call-stack error in the same constructor used when opening media. The 10,000-sample controls return valid readings. The limit is a JavaScript argument-count limit and varies by runtime. 200,000 accelerometer samples represent about 67 minutes at Orbit’s downsampled GoPro rate of 50 Hz, or about 17 minutes at 200 Hz. The trigger was synthesized at the telemetry boundary. |
+| GPS crossing 180° longitude | Feed two valid GPS fixes at 45° N, 179.999° E and 179.999° W. Ask for the position halfway between the two timestamps. | Orbit computes a distance of 157 m but returns longitude 0° at the midpoint. The GPS readout should remain at the international date line. |
+
+## Mac regression and stress coverage
+
+All 54 modes of `scripts/regress.sh` ran serially with local fixtures. **53 passed within the runner’s two attempts.** Frame stepping missed its 250 ms backward-tap target on both attempts. The first miss was 730 ms on GS010120.360 (median 31 ms), the second 266 ms on GX010149.MP4 (median 18 ms). The misses occurred on different clips. A third, isolated run on a fresh application build passed in 73 seconds. UI playback frame rate, playback after simulated GPU loss, and graded 4K playback each passed on retry. The standalone performance mode also measured 0.86–0.90× timeline speed in the default layout during a two-360-clip transition with three gauges, versus 0.996× in the preview-only layout. These measurements are specific to this Mac and workload.
+
+| Coverage | Observed result |
+| --- | --- |
+| Static checks and unit tests | Typecheck passed, third-party notices matched and all 599 unit tests passed. |
+| Import, camera formats and recovery | The suite exercised card copy and interrupted import, chapters, unusual media, missing files, project compatibility, relinking and project library operations. All nine entries in the other-camera fixture list ran, including both X3 lens files. The X3 seam-alignment check is excluded by design for the close-up rig footage. |
+| Playback, 360 and editing | Covered tracking including close passes, zoom, stabilization, reframing, seams, playback and seeking, layers, multicam, keyframes, masks, sound, grading, titles and transitions. Also exercised edit history, copy/paste, project persistence, search, smart bins and auto edit. |
+| Export and telemetry | Covered standard and 10-bit export, ProRes, queue, overlays, sound spectrum, GPS, jumps and airtime. A separate 4K60 HEVC export combined a main-row dissolve, five upper layers, a title and a gauge. It produced 90 frames in 1.5 seconds. |
+| Mixed-camera edit | Reframed and crossfaded GoPro MAX 2, Insta360 X5, DJI Osmo 360 and Ricoh Theta S footage in one 1080p30 H.264 export. All 102 expected frames decoded and every sampled frame had image contrast. |
+| Dense project and speed ramps | Saving and reopening preserved 256 clips, 256 titles and a duration of 1,296 seconds with alternating 0.1× and 8× cuts. Across 10,001 sample times on a 101-key speed ramp, round-trip time error stayed below 0.0001 microseconds. The computed slow-motion spans agreed at every tested interior time. |
+| AI | Ran subtitles, smart reframe, smooth slow motion, auto edit, shot matching, voice and wind cleanup. In the additional 4K interpolation benchmark, a 12-frame regular-video export with 11 AI-generated pictures took 59.1 seconds. The earlier AI upscaling feature was removed before this revision. |
+| Additional modes | Walkthrough, spectrum playback and AI-speed modes passed. The walkthrough exercised six feature demonstrations. The licensing suite skipped real signed-key activation because the private test fixture was absent. |
+
+## Windows coverage
+
+The packaged x64 app built and started in 739 ms. Unit testing on Windows produced 595 passes, three skips and one failure. The import-path assertion expects forward slashes while Windows returns backslashes for the same three files. This is a test portability defect. [Packaged Windows run](https://github.com/Bannaman-360/Orbit/actions/runs/47689150462) · [Windows unit-test failure](https://github.com/Bannaman-360/Orbit/actions/runs/47689485911)
+
+Six hidden desktop modes ran with generated H.264 footage. Project naming, saving, autosave, opening, duplication and compatibility checks passed. The project thumbnail check failed. The edits mode stopped while checking Undo after Paste attributes. Source insert/overwrite and shuttle playback assertions failed. The licence mode stopped with “No WebGPU adapter”. A second run requesting software graphics reproduced these outcomes, and startup took 4.216 seconds on that run. Hardware playback, rendering and encoder behavior on a Windows workstation remain unverified. These failures warrant reproduction on a GPU-equipped machine. [Windows desktop reports](https://github.com/Bannaman-360/Orbit/actions/runs/47689950995) · [Software-renderer retry](https://github.com/Bannaman-360/Orbit/actions/runs/47690242091)
+
+The audit exercised the development build on the Mac, with real and synthetic media, and the packaged startup path on Windows. Live update delivery, physical camera-card removal, and sustained multi-hour export were outside the measured coverage.

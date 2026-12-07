@@ -174,7 +174,7 @@ async function loadMedia(path: string): Promise<Media> {
   const stitched = !pair && !other?.layout && !!one && await isEquirect(files[0]!.reader).catch(() => false);
   const rig = other?.layout ?? null;
   if (!tracks.length) throw new Error(`${baseName(path)}: no video track`);
-  const support = await Promise.all(tracks.map(probeDecoder));
+  const support = await Promise.all(tracks.map(probeDecoder)); console.log("AUDIT decoder", JSON.stringify(support));
   const bad = support.find((s) => !s.supported);
   if (bad) throw new Error(`${baseName(path)}: this computer cannot decode ${bad.codec}`);
 
@@ -254,7 +254,7 @@ async function loadMedia(path: string): Promise<Media> {
   await loadPictureMotion(m);
   // (What this computer does to video is measured once, before the first clip is shown.)
   await measureBrowser();
-  m.thumbnail = await makeThumbnail(m, (f) => { m.color = mediaColor(f, t0); }).catch(() => undefined);
+  m.thumbnail = await makeThumbnail(m, (f) => { m.color = mediaColor(f, t0); }).catch(e => { console.log("AUDIT", String(e)); return undefined; });
   ready.set(path, m);
   // How the lenses' colour differs where they meet: measured in the background.
   void seamColorReady(m);

@@ -544,7 +544,7 @@ async function selftestReport(report: unknown) {
 }
 ipcMain.handle('selftest:done', async (_e, report: unknown) => {
   if (!SELFTEST) throw new Error('Only in self-tests');
-  await selftestReport(report);
+  await selftestReport({ ...(report as object), rendererLog: selftestTail, gpu: app.getGPUFeatureStatus(), info: await app.getGPUInfo('basic') });
   setTimeout(() => app.quit(), 200);
 });
 if (SELFTEST) {

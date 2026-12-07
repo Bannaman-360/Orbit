@@ -1185,3 +1185,31 @@ body { padding-top: 62px; padding-bottom: 92px; font-family: var(--display); bac
   .hero { height: auto; }
   .hero-in { position: static; height: auto; }
 }
+
+
+/* The app itself as the hero --------------------------------------------------------------- */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+}
+.hero-app-only {
+  margin: -62px 0 0; height: 100svh; min-height: 0; overflow: hidden;
+  background: #000; display: grid; place-items: center;
+}
+.hero-screen { position: relative; margin: 0; width: 100%; height: 100%; display: grid; place-items: center; }
+.hero-screen img {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%;
+  object-fit: contain; object-position: center;
+}
+.nav, .tl { transition: transform .5s cubic-bezier(.22,.7,.2,1), opacity .35s ease; }
+html.on-hero .nav { transform: translateY(-100%); opacity: 0; visibility: hidden; pointer-events: none; }
+html.on-hero .tl { transform: translateY(100%); opacity: 0; visibility: hidden; pointer-events: none; }
+@media (max-width: 900px) {
+  .hero-app-only { margin: 0; height: auto; min-height: 0; background: var(--ink); }
+  .hero-screen { position: static; height: auto; }
+  .hero-screen img { position: static; width: 100%; height: auto; }
+  html.on-hero .nav, html.on-hero .tl { transform: none; opacity: 1; visibility: visible; pointer-events: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav, .tl { transition: none; }
+}

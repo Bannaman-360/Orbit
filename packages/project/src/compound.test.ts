@@ -56,6 +56,27 @@ describe('compound clips', () => {
     expect(apart.clips.map((c) => c.mediaPath)).toEqual(['a.mp4', 'b.mp4', 'c.mp4']);
     expect(clipStarts(apart)).toEqual(clipStarts(tl));
   });
+  it('restores all five upper layers to their tracks, including after saving', () => {
+    let tl = three();
+    for (let i = 0; i < 5; i++) tl = placeConnected(tl, newClip(`layer-${i}.mp4`, S, false), S)!.tl;
+    const made = makeCompound(tl, 0, 0)!;
+    const apart = loadTimeline(JSON.parse(JSON.stringify(breakApart(made.tl, made.id))));
+    expect(apart.tracks).toEqual(tl.tracks);
+    expect(apart.connected.map(c => [c.trackId, c.mediaPath, c.startUs])).toEqual(tl.connected.map(c => [c.trackId, c.mediaPath, c.startUs]));
+    // An additional overlapping picture now needs six upper tracks. Keep the compound intact.
+    const crowded = placeConnected(made.tl, newClip('new.mp4', S, false), S)!.tl;
+    expect(breakApart(crowded, made.id)).toBe(crowded);
+  });
+  it('keeps a muted inner layer below a new overlapping outer picture', () => {
+    const layered = placeConnected(three(), newClip('in.mp4', S, false), S)!.tl;
+    const tl = { ...layered, tracks: layered.tracks.map(t => ({ ...t, muted: true })) };
+    const made = makeCompound(tl, 0, 0)!;
+    const outer = placeConnected(made.tl, newClip('out.mp4', S, false), S)!.tl;
+    const apart = breakApart(outer, made.id);
+    expect(stackAt(apart, 1.5 * S)!.layers.map(l => l.clip.mediaPath)).toEqual(['a.mp4', 'in.mp4', 'out.mp4']);
+    expect(apart.tracks.map(t => t.muted)).toEqual([true, true]);
+    expect(apart.connected.find(c => c.mediaPath === 'out.mp4')!.trackId).toBe(outer.tracks[0]!.id);
+  });
   it('nests a compound inside a compound', () => {
     const r1 = makeCompound(three(), 0, 1)!;
     const r2 = makeCompound(r1.tl, 0, 1)!;

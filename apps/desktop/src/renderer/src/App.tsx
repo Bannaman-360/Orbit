@@ -3087,7 +3087,12 @@ export function App() {
                   ...(isCompound(ctxClip)
                     ? [
                         { label: 'Open compound clip', onClick: () => openCompound(ctxClip.id) },
-                        { label: 'Break apart', onClick: () => { commit(breakApart(tlRef.current, ctxClip.id)); setSel(null); } },
+                        { label: 'Break apart', onClick: () => {
+                          const edit = tlRef.current, next = breakApart(edit, ctxClip.id);
+                          if (next === edit) { setNotice('The layers need more room. Free a video track or move an overlapping clip, then try again.'); return; }
+                          commit(next);
+                          setSel(null);
+                        } },
                       ]
                     : []),
                   ...(ctxClip.multicam ? (groupOf(tl, ctxClip)?.angles ?? []).map((a, k) => ({ label: `Switch angle to ${k + 1}: ${baseName(a.path)}`, checked: ctxClip.multicam!.angle === k, onClick: () => { const n = switchAngle(tlRef.current, ctxClip.id, k); if (n === tlRef.current && ctxClip.multicam!.angle !== k) setNotice(`Angle ${k + 1} isn’t recording for all of this clip.`); else commit(n); } })) : []),

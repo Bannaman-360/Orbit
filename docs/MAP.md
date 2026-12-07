@@ -21,7 +21,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 - Playback: `timelinePlayer.ts`, `frameRender.ts` (one render step shared by preview, export and frame grabs), `media.ts` (per-file cache), `proxy.ts`, `reverseCache.ts`, `filmstrip.ts`.
 - Export: `exporter.ts` (610), `exportQueue.ts`, `exportPresets.ts`, `exportReframe.ts`, `exportAi.ts`, `deepExport.ts` (10-bit), `loudness.ts`. Dialog: `ExportDialog.tsx`, `QueuePanel.tsx`.
 - Overlays and gauges: `overlayRender.ts` (1100, also transitions), `gaugeDesigns.ts`, `gaugeMath.ts`, `gaugeTextures.ts`, `motionTitles.ts` (660), `textStyle.ts`, `alignGuides.ts`.
-- Map gauge: `mapLayout.ts` (the projection, the zoom that fits a route, the tiles it covers; unit-tested), `mapTiles.ts` (decoded tiles, kept for the next frame), `mapPrepare.ts` (gets an export’s maps before its first frame).
+- Map gauge: `mapLayout.ts` (the projection, the zoom that fits a route, the tiles it covers; unit-tested), `mapTiles.ts` (satellite tiles, decoded and kept), `mapTrails.ts` (the OpenStreetMap trail map: MapLibre + OpenFreeMap drawn into one picture per clip, kept on disk), `mapPrepare.ts` (gets an export’s maps before its first frame).
 - Sound: `audioEngine.ts`, `soundWorklet.ts`, `stretch.ts`/`wsola.ts`, `soundLevels.ts`, `soundSpectrum.ts`/`spectrum.ts` (levels and spectrum worked out ahead in one pass, kept on disk in the data folder's `sound/`), `musicBeats.ts`.
 - Colour and lens: `color.ts`, `Grading.tsx`, `Scopes.tsx`, `gradeView.ts`, `lensMatching.ts`, `lensSeam.ts`, `masksRender.ts`.
 - Tracking and stabilizing: `tracker.ts` (1050), `subjectFit.ts` (fits the path to the selection from the outline of what moves), `flowStab.ts`, `background.ts`, `interest.ts`, `smartReframe.ts`.

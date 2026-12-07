@@ -97,6 +97,8 @@ contextBridge.exposeInMainWorld('ace', {
   orientation: inv('telemetry:orientation'),
   mapTile: inv('map:tile'),
   mapTiles: inv('map:tiles'),
+  mapImageRead: inv('map:image-read'),
+  mapImageWrite: inv('map:image-write'),
   autosaveLoad: inv('autosave:load'),
   autosaveSave: inv('autosave:save'),
   autosaveAside: inv('autosave:aside'),

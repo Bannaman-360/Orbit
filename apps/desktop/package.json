@@ -29,7 +29,8 @@
     "vite": "^8.3.8"
   },
   "dependencies": {
-    "gopro-telemetry": "^1.2.11"
+    "gopro-telemetry": "^1.2.11",
+    "maplibre-gl": "^6.21.0"
   },
   "productName": "Action Cam Editor",
   "description": "Editor for GoPro and action-camera footage",

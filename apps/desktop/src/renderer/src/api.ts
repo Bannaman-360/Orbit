@@ -139,10 +139,14 @@ export interface AceApi {
   proxyDiscard(file: string): Promise<void>;
   listFixtures(): Promise<string[]>;
   orientation(path: string, req: unknown): Promise<OrientationData>;
-  /** One map tile's image bytes (JPEG), or null when it can't be fetched (offline) or the tile is bad. */
-  mapTile(kind: 'satellite' | 'streets', z: number, x: number, y: number): Promise<Uint8Array | null>;
-  /** Several map tiles at once; null in a place means that tile couldn't be fetched. */
-  mapTiles(kind: 'satellite' | 'streets', tiles: [number, number, number][]): Promise<(Uint8Array | null)[]>;
+  /** One satellite map tile's image bytes (JPEG), or null when it can't be fetched (offline) or the tile is bad. */
+  mapTile(kind: 'satellite', z: number, x: number, y: number): Promise<Uint8Array | null>;
+  /** Several satellite map tiles at once; null in a place means that tile couldn't be fetched. */
+  mapTiles(kind: 'satellite', tiles: [number, number, number][]): Promise<(Uint8Array | null)[]>;
+  /** A rendered trail map kept from last time, or null. */
+  mapImageRead(key: string): Promise<Uint8Array | null>;
+  /** Keeps a rendered trail map (PNG) for next time; false when it can't be written. */
+  mapImageWrite(key: string, data: Uint8Array): Promise<boolean>;
   autosaveLoad(): Promise<string | null>;
   autosaveSave(text: string): Promise<void>;
   /** Keeps the last session under another name; the app starts fresh next time. */

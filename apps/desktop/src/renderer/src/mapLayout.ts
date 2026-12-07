@@ -76,6 +76,24 @@ export function visibleTiles(view: MapView): MapTile[] {
   return out;
 }
 
+/**
+ * The same map at another size: `view` was worked out for an image of its own size (a cached
+ * picture), and the gauge draws it smaller or larger, keeping exactly the same ground.
+ */
+export function scaleView(view: MapView, sizePx: number): MapView {
+  const k = sizePx / view.size;
+  const cx = view.left + view.size / 2, cy = view.top + view.size / 2;
+  return { ...view, scale: view.scale * k, size: sizePx, left: cx * k - sizePx / 2, top: cy * k - sizePx / 2 };
+}
+
+/** Where the middle of the view is, in degrees (for a map camera). */
+export function viewCentre(view: MapView): { lat: number; lon: number } {
+  const x = (view.left + view.size / 2) / view.scale;
+  const y = (view.top + view.size / 2) / view.scale;
+  const lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI;
+  return { lat, lon: ((((x * 360 - 180) % 360) + 540) % 360) - 180 };
+}
+
 /** A position in the gauge, in pixels from its top-left. */
 export function project(view: MapView, p: LatLon): { x: number; y: number } {
   const m = mercator(p.lat, shortLon(view.lon0, p.lon));
@@ -90,5 +108,5 @@ function shortLon(lon0: number, lon: number): number {
 /** What the imagery is credited to, drawn small on the map (full credits are in LICENSING.md). */
 export const BASEMAP_CREDIT = {
   satellite: '© Esri, Maxar, Earthstar Geographics',
-  streets: '© Esri, HERE, Garmin, OSM contributors',
+  trails: '© OpenMapTiles, © OpenStreetMap contributors',
 } as const;

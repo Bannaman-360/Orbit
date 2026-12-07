@@ -52,21 +52,32 @@ Free users get a 7-day Pro trial, once per computer. The free starter sets and l
 
 ## Map pictures in the GPS gauge
 
-The map gauge can draw a real map under the route: satellite imagery from Esri’s public **World
-Imagery** service, or streets from its **World Street Map** service (`mapTiles.ts` in the main
-process). Each tile is fetched once, only when a gauge that uses it is shown, and kept in the app’s
-data folder (`map/`) so the same edit plays and exports offline afterwards. Nothing is uploaded: the
-request is for the tile at a place, and the place is where the clip was ridden.
+The map gauge can draw a real map under the route:
 
-The services are used without a map key, under the Esri Master License Agreement, and the credit
-their terms ask for is drawn on every map (with the full lines here):
+- **Trails** (the default for new gauges): OpenStreetMap data served as vector tiles by
+  [OpenFreeMap](https://openfreemap.org/), drawn on this computer by MapLibre into one picture per
+  clip, then kept in the app’s data folder (`map-pictures/`). No account, key or map server. The map
+  data is © OpenStreetMap contributors under the ODbL, the tiles and schema are © OpenMapTiles, and
+  the credit is drawn on the map. OpenFreeMap’s terms allow commercial use and offline downloads up
+  to 3,000 tiles / 50 MB per area, with a clear User-Agent — a route picture needs a few tiles. The
+  public instance is run on donations and has no SLA; `mapTrails.ts` can point at a self-hosted
+  instance or a proxy without changing the gauge.
+- **Satellite**: imagery from Esri’s public **World Imagery** service (`mapTiles.ts` in the main
+  process). Each tile is fetched once, only when a gauge that uses it is shown, and kept in the app’s
+  data folder (`map/`) so the same edit plays and exports offline afterwards.
 
+Nothing is uploaded: the requests are for the map at a place, and the place is where the clip was
+ridden. A gauge set to **None** draws no map and needs no internet.
+
+The credit each source asks for is drawn on every map (the full lines):
+
+- Trails: *© OpenMapTiles, © OpenStreetMap contributors* (OpenFreeMap data from OpenStreetMap).
 - Satellite: *Esri, Maxar, Earthstar Geographics, and the GIS User Community.*
-- Streets: *Esri, HERE, Garmin, OpenStreetMap contributors, and the GIS User Community.*
 
-If usage ever grows past what the public services allow, the tile source moves behind an ArcGIS
-Location Platform key; the app’s tile fetcher is one file, so only that changes. A gauge set to
-**None** draws no map and needs no internet.
+Satellite is used without a map key, under the Esri Master License Agreement. If its usage grows past
+what the public service allows, it moves behind an ArcGIS Location Platform key and a small proxy;
+the app’s tile fetcher is one file, so only that changes. Trails needs no key; if the public
+OpenFreeMap instance is not enough, it can be self-hosted or put behind the same proxy.
 
 ## Photos inside the app
 

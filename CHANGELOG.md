@@ -3,8 +3,8 @@
 ## Unreleased
 
 **Real map under the GPS gauge** (Pro)
-- The GPS map gauge now has a real map under the route: satellite pictures or street pictures of where the clip was ridden, with the route drawn on top (the part already ridden in the accent colour, a dot where you are now) and the map service’s credit in the corner. In the gauge’s Look section, Map chooses Satellite, Streets or None — None keeps just the route, for working without the internet.
-- The pictures are downloaded the first time a map is shown and kept on this computer, so playing back, exporting and grabbing a frame show the same map without going online again. Squares and rounds both crop to the shape, and the map is drawn at the size it is shown at (preview, 4K export or a saved frame).
+- The GPS map gauge now has a real map under the route: a **trail and street map** from OpenStreetMap (Trails, the default for new gauges: trails, ski runs, roads and water on a dark map, with no account or key), or **satellite pictures** of the ground. The route is drawn on top (the part already ridden in the accent colour, a dot where you are now) with the map’s credit in the corner. In the gauge’s Look section, Map chooses Trails, Satellite or None — None keeps just the route, for working without the internet.
+- The map is drawn once per clip and kept on this computer, so playing back, exporting and grabbing a frame show the same map without going online again. Squares and rounds both crop to the shape, and a picture is made at the size the gauge is drawn (a small preview or a 4K export keep their line weights).
 
 **Text edit** (Pro)
 - Cut an edit by deleting words. In AI tools ▸ Text edit, the talking in your clips is written out as a transcript: click a word to find it (Shift-click picks a run), press Delete, and the video those words were said over is cut out and the gap closes by itself — deleting words in a note, not trimming clips. It cuts across a cut too, when a sentence runs from one clip into the next. ⌘Z puts a cut back.

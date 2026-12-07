@@ -14,7 +14,8 @@ import { soundLevelAt, SOUND_SCALE } from './soundLevels';
 import { spectrumColumns, spectrumSource } from './soundSpectrum';
 import { barsAt, BANDS, sampleBars } from './spectrum';
 import { carbonPanel, designBox, drawDesigned, setFontStack } from './gaugeDesigns';
-import { BASEMAP_CREDIT, mapView, project, TILE_PX, visibleTiles } from './mapLayout';
+import { BASEMAP_CREDIT, mapView, project, TILE_PX, visibleTiles, type MapView } from './mapLayout';
+import { trailImage, trailViewFor } from './mapTrails';
 import { getTile, warmTiles } from './mapTiles';
 import { FONT_STACK, font, rgba } from './textStyle';
 import { drawTextOnPath, drawTitle, pathBox, titleBox } from './motionTitles';
@@ -677,7 +678,6 @@ function drawMap(ctx: Ctx2D, o: Overlay, tl: Timeline, T: number, W: number, H: 
   const x0 = o.x * W - s / 2, y0 = o.y * H - s / 2;
   const round = o.style === 'round';
   const basemap = o.basemap ?? 'satellite';
-  const kind = basemap === 'streets' ? 'streets' : 'satellite';
   ctx.save();
   ctx.beginPath();
   if (round) ctx.arc(o.x * W, o.y * H, s / 2, 0, Math.PI * 2);
@@ -699,24 +699,32 @@ function drawMap(ctx: Ctx2D, o: Overlay, tl: Timeline, T: number, W: number, H: 
     return;
   }
   const pos = tm.latLonAt(src!.mediaUs);
-  // A real map under the track when the gauge has one: the route fitted into the square, with the
-  // tiles that cover it. Anything not here yet is asked for and drawn from the next frame.
-  const view = basemap !== 'none' && tm.geo.length >= 2 ? mapView(tm.geo, s, round ? 0.18 : 0.08) : null;
+  let view: MapView | null = null;
   let drewMap = false;
-  if (view) {
-    const tiles = visibleTiles(view);
-    void warmTiles(kind, tiles);
-    for (const t of tiles) {
-      const bmp = getTile(kind, t);
-      if (bmp) { ctx.drawImage(bmp, x0 + t.dx, y0 + t.dy, TILE_PX, TILE_PX); drewMap = true; }
+  if (basemap === 'trails' && tm.geo.length >= 2) {
+    // A picture of the trails (mapTrails.ts), with its own camera; the route is drawn on it below.
+    view = trailViewFor(tm.geo, s);
+    const picture = trailImage(tm.geo, s);
+    if (view && picture) { ctx.drawImage(picture, x0, y0, s, s); drewMap = true; }
+  } else if (basemap === 'satellite' && tm.geo.length >= 2) {
+    view = mapView(tm.geo, s, round ? 0.18 : 0.08);
+    if (view) {
+      const tiles = visibleTiles(view);
+      void warmTiles('satellite', tiles);
+      for (const t of tiles) {
+        const bmp = getTile('satellite', t);
+        if (bmp) { ctx.drawImage(bmp, x0 + t.dx, y0 + t.dy, TILE_PX, TILE_PX); drewMap = true; }
+      }
     }
   }
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   if (view && drewMap) {
-    // Just enough shade for the track and the credit to read on any picture.
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    ctx.fillRect(x0, y0, s, s);
+    // Just enough shade for the track and the credit to read on pictures (the trail map is pale already).
+    if (basemap === 'satellite') {
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.fillRect(x0, y0, s, s);
+    }
     // (`project` gives a place in the gauge; the gauge itself starts at x0, y0 on the frame.)
     const at = (p: { lat: number; lon: number }) => { const q = project(view, p); return { x: x0 + q.x, y: y0 + q.y }; };
     const pts = tm.geo.map(at);
@@ -745,7 +753,7 @@ function drawMap(ctx: Ctx2D, o: Overlay, tl: Timeline, T: number, W: number, H: 
       ctx.fill();
       ctx.stroke();
     }
-    mapCredit(ctx, o, kind, x0, y0, s, round);
+    mapCredit(ctx, o, basemap === 'trails' ? 'trails' : 'satellite', x0, y0, s, round);
   } else {
     const pad = s * (round ? 0.2 : 0.1), inner = s - pad * 2;
     const P = (p: { x: number; y: number }) => [x0 + pad + p.x * inner, y0 + pad + p.y * inner] as const;
@@ -776,7 +784,7 @@ function drawMap(ctx: Ctx2D, o: Overlay, tl: Timeline, T: number, W: number, H: 
 }
 
 /** The small print the map services ask for, on the map's bottom edge (round gauges: above it). */
-function mapCredit(ctx: Ctx2D, o: Overlay, kind: 'satellite' | 'streets', x0: number, y0: number, s: number, round: boolean) {
+function mapCredit(ctx: Ctx2D, o: Overlay, kind: 'satellite' | 'trails', x0: number, y0: number, s: number, round: boolean) {
   const size = Math.max(6, s * 0.03);
   ctx.save();
   ctx.font = font(o, size, 500);

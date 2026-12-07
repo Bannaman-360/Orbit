@@ -30,6 +30,8 @@ async function openNotices() {
 const APP_NAME = 'Action Cam Editor';
 // (Not app.setName: that would move the data folder of existing installs.)
 app.setAboutPanelOptions({ applicationName: APP_NAME });
+// Says who is asking for map tiles (OpenFreeMap's terms ask for a clear User-Agent).
+app.userAgentFallback = `ActionCamEditor/${app.getVersion()} (+https://github.com/Bannaman-360/Orbit)`;
 const SELFTEST_MODE = process.argv.find((a) => a.startsWith('--selftest-mode='))?.split('=')[1] ?? 'full';
 // For a reported clip: `--selftest-file=<path> --selftest-at=<seconds>` and other `--selftest-<key>=` values
 // reach the renderer as `selftestArgs` (diagnostic modes such as `clipshake`).

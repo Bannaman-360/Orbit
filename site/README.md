@@ -6,11 +6,14 @@ along the bottom (chapter clips, a red playhead, a timecode and a Play button th
 page). The content lives in dark Orbit-style panels between the two. The hero is a real
 Beginner-mode screenshot over a black-and-white Matterhorn background.
 
-The timeline follows the chapter you are in: the playhead moves across the lit clip as that
-section scrolls, so the red head and the highlighted clip always agree. The colour section's
-split frame opens from flat to graded as it comes into view, until someone drags it. The hero
-mountain and the two full-bleed photos drift slightly with the scroll, and the hero editor
-window rises as you leave. Everything respects `prefers-reduced-motion`.
+The sections are full-bleed, with no divider lines; the app toolbar and the timeline are the only
+chrome. The hero is pinned for a short stretch (a 120svh section with a sticky inner) while the
+Matterhorn scales and the editor window drifts. The statement and download photos reveal from a
+clip and drift more strongly; section headings rise further as they come in. The timeline has an
+Intro clip for the pinned hero, then the eight chapters; the playhead moves across the lit clip
+as that section scrolls, so the red head and the highlighted clip always agree. The colour
+section's split frame opens from flat to graded as it comes into view, until someone drags it.
+Everything respects `prefers-reduced-motion`.
 
 The page: a hero panel (Matterhorn, headline, real editor screenshot), the interactive colour
 grade, a full-bleed colour statement, the editor timeline, cameras, data and gauge looks,

@@ -20,6 +20,7 @@ import { compositeLayers, drawOverlays, transitionLook, type CompLayer } from '.
 import { gaugeAssetsReady } from './gaugeTextures';
 import { prepareSoundLevels } from './soundLevels';
 import { prepareSpectrum } from './soundSpectrum';
+import { prepareMapTiles } from './mapPrepare';
 import type { LayerFrame } from './timelinePlayer';
 import { YuvReader, type YuvLayout } from './deepExport';
 import { maxCustomMbps } from './exportPresets';
@@ -306,6 +307,11 @@ export async function exportTimeline(tlIn: Timeline, opts: ExportOptions, onProg
   const { width, height } = outputSize(tl.framing, opts.resolution);
   const total = timelineDuration(tl);
   if (!tl.clips.length || total <= 0) throw new Error('The timeline is empty');
+  // Map gauges draw tiles while the export runs, so have them all before the first frame.
+  if (tl.overlays.some((o) => o.kind === 'map' && (o.basemap ?? 'satellite') !== 'none')) {
+    onProgress({ fraction: 0, stage: 'Getting the map' });
+    await prepareMapTiles(tl, height, signal);
+  }
 
   const deepKind = opts.codec === 'hevc10' || opts.codec === 'prores' ? opts.codec : null;
   let codec: 'avc' | 'hevc' = opts.codec === 'hevc' ? 'hevc' : 'avc';
@@ -580,6 +586,7 @@ async function renderFrames(tl: Timeline, opts: ExportOptions, comp: Compositor,
 export async function grabFrame(tl: Timeline, T: number, layers: LayerFrame[], path: string, res: Resolution = 2160, watermark?: string): Promise<void> {
   await gaugeAssetsReady();
   const { width, height } = outputSize(tl.framing, res);
+  await prepareMapTiles(tl, height);
   // Keep our own hold on the frames right away: the preview may recycle them while we set up.
   const held = layers.map((l) => {
     if (l.level !== 1) return null;

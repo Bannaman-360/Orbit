@@ -135,7 +135,16 @@ function build() {
   for (const m of MODELS) parts.push('', `${m.name}`, `Source: ${m.source}`, ...(m.extra ? [m.extra] : []), '', m.licence, '', '-'.repeat(78));
   parts.push('', RULE, 'LIBRARIES', RULE);
   for (const l of libs) parts.push('', `${l.name} ${l.version} (${l.licence})`, ...(l.home ? [l.home.replace(/^git\+/, '')] : []), '', l.text, '', '-'.repeat(78));
-  parts.push('', RULE, 'OTHER PARTS', RULE, '',
+  parts.push('', RULE, 'MAP PICTURES', RULE, '',
+    'The GPS map gauge can show real map pictures, fetched when a gauge is shown and kept on this',
+    'computer. They come from Esri’s public map services and are drawn with their credit:',
+    '',
+    'Satellite pictures: Esri, Maxar, Earthstar Geographics, and the GIS User Community.',
+    'Street pictures: Esri, HERE, Garmin, OpenStreetMap contributors, and the GIS User Community.',
+    '',
+    'The pictures are used under the Esri Master License Agreement; the app asks for no map key.',
+    'The tiles are shown only inside the editor and its exports.',
+    '', RULE, 'OTHER PARTS', RULE, '',
     'FFmpeg: an LGPL 2.1 build with no GPL or non-free parts. Its licence and the source it was built',
     'from are in the ffmpeg folder next to this file.',
     '',

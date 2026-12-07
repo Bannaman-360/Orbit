@@ -9,6 +9,7 @@ import { instaPartner } from '@ace/engine/src/insta360';
 import { extractOrientation, type GpmfRequest } from '@ace/telemetry/node';
 import { setupImporter } from './importer';
 import { deepEncoders, setupEncoder } from './encoder';
+import { setupMapTiles } from './mapTiles';
 import { log, setupDiagnostics } from './diagnostics';
 import { consoleLevel } from './diagnosticsText';
 import { AUDIO_EXT, findImportable, hasExt, matchMissing, VIDEO_EXT, type Wanted } from './importPaths';
@@ -345,6 +346,9 @@ ipcMain.handle('file:release', async (_e, p: string) => {
 
 // --- 10-bit / ProRes export (bundled ffmpeg) ---------------------------------------
 setupEncoder({ canWrite });
+
+// --- Map imagery under the GPS map gauge -------------------------------------------
+setupMapTiles();
 
 // --- Memory cards -----------------------------------------------------------------
 // Self-tests never look at the computer's real drives: a folder of theirs stands in.

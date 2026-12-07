@@ -278,7 +278,7 @@ main { overflow-x: clip; }
   background: #0c0c0c;
   box-shadow: 0 50px 120px -50px rgba(0, 0, 0, .95), 0 0 0 1px rgba(0, 0, 0, .35);
 }
-.hero-shot img { display: block; width: 100%; aspect-ratio: 2 / 1; object-fit: cover; object-position: 50% 100%; }
+.hero-shot img { display: block; width: 100%; aspect-ratio: 1600 / 870; object-fit: cover; object-position: 50% 50%; }
 .hero-shot::after {
   content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 54px; pointer-events: none;
   background: linear-gradient(transparent, rgba(8, 8, 8, .92));
@@ -337,7 +337,7 @@ main { overflow-x: clip; }
   .hero-in { padding-top: clamp(80px, 10vh, 100px); padding-bottom: 14px; }
   .hero h1 { padding-top: 18px; font-size: clamp(50px, 8.3vw, 128px); }
   .hero-lower { margin-top: 14px; }
-  .hero-app { max-width: 700px; }
+  .hero-app { max-width: 650px; }
   .hero-foot { padding-top: 14px; }
 }
 
@@ -1042,7 +1042,7 @@ body { padding-top: 62px; padding-bottom: 92px; font-family: var(--display); bac
 .hero-in { min-height: calc(100svh - 156px); padding-top: 24px; padding-bottom: 12px; }
 .hero h1 { padding-top: 18px; font-size: clamp(50px, 8vw, 120px); }
 .hero-lower { margin-top: auto; }
-.hero-app { max-width: 840px; }
+.hero-app { max-width: 800px; }
 .hero-bg { object-position: 64% 32%; filter: grayscale(1) contrast(1.04) brightness(.72); opacity: .68; }
 .hero .btn-ghost { color: var(--bone); border-color: rgba(255, 255, 255, .22); }
 .hero .btn-ghost:hover { background: var(--bone); color: var(--ink); }

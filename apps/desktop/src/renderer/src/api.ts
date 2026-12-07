@@ -137,6 +137,10 @@ export interface AceApi {
   proxyDiscard(file: string): Promise<void>;
   listFixtures(): Promise<string[]>;
   orientation(path: string, req: unknown): Promise<OrientationData>;
+  /** One map tile's image bytes (JPEG), or null when it can't be fetched (offline) or the tile is bad. */
+  mapTile(kind: 'satellite' | 'streets', z: number, x: number, y: number): Promise<Uint8Array | null>;
+  /** Several map tiles at once; null in a place means that tile couldn't be fetched. */
+  mapTiles(kind: 'satellite' | 'streets', tiles: [number, number, number][]): Promise<(Uint8Array | null)[]>;
   autosaveLoad(): Promise<string | null>;
   autosaveSave(text: string): Promise<void>;
   /** Keeps the last session under another name; the app starts fresh next time. */

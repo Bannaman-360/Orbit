@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+**Real map under the GPS gauge** (Pro)
+- The GPS map gauge now has a real map under the route: satellite pictures or street pictures of where the clip was ridden, with the route drawn on top (the part already ridden in the accent colour, a dot where you are now) and the map service’s credit in the corner. In the gauge’s Look section, Map chooses Satellite, Streets or None — None keeps just the route, for working without the internet.
+- The pictures are downloaded the first time a map is shown and kept on this computer, so playing back, exporting and grabbing a frame show the same map without going online again. Squares and rounds both crop to the shape, and the map is drawn at the size it is shown at (preview, 4K export or a saved frame).
+
 **Text edit** (Pro)
 - Cut an edit by deleting words. In AI tools ▸ Text edit, the talking in your clips is written out as a transcript: click a word to find it (Shift-click picks a run), press Delete, and the video those words were said over is cut out and the gap closes by itself — deleting words in a note, not trimming clips. It cuts across a cut too, when a sentence runs from one clip into the next. ⌘Z puts a cut back.
 - The words are made once from the clips' own sound (not the music), with the same speech model Auto subtitles uses, and stay on the timeline as ordinary captions: change the wording, timing or look there, save them as an .srt file, or make them with Auto subtitles instead — Text edit reads whatever captions the edit has.

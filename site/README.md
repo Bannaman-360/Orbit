@@ -2,7 +2,8 @@
 
 The app's marketing site: one long page in the shape of a design studio's, not a software
 landing page. It opens as black-and-white ink and bone, with a real screenshot of the editor on the hero —
-the GoPro clip in the viewer, the media bin, the reframe panel and the timeline. Section 01 —
+the GoPro clip in the viewer, one media item, the colour panel and the timeline, all in the
+Beginner setup so the first screen stays quiet. Section 01 —
 **Add colour** — is the deep dive: a real reframed frame split flat against graded, with the
 colour wheels and sliders live beside it. Every splash of colour after that is a frame from
 action-camera footage. Plain HTML, CSS and a little JavaScript; no packages.
@@ -25,9 +26,11 @@ looks, export frames, pricing (free and Pro), questions and a colour download ca
     launch, and keep the frame's own colour as the accent.
   - `app-editor.webp` is a screenshot from the app (the latest
     `selftest-out/editor-clip1-start.png`, resized and saved as WebP).
-  - The hero editor window is a real screenshot of the app: `app-editor-hero.webp` is a 2.2:1
-    crop of `app-editor.webp`, keeping the viewer, the media bin and the reframe panel. It is a
-    bitmap, not a mockup; the crop and the fade at its foot are CSS.
+  - The hero editor window is a real screenshot of the app in its Beginner setup: `app-editor-hero.webp`
+    is a 2.2:1 crop of a hidden self-test run with one clip at 2:00 (`selftest-out/hero-beginner.jpg`),
+    so the media bin has one item and the right panel shows the simple colour sliders. It is a bitmap,
+    not a mockup; the crop and the fade at its foot are CSS. The full-screen editor screenshot in
+    the edit section is `app-editor.webp`.
   - `main.js`: download links, the nav, and the colour section — the before/after slider,
     the three wheels, the sliders, the look chips and Reset. The wheels and sliders change
     the graded frame live with CSS filters and a blend layer, so the section demonstrates

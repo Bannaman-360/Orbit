@@ -20,3 +20,6 @@ site/dist-preview/
 
 # The bundled ffmpeg (built by scripts/build-ffmpeg-mac.sh or the Installers workflow), never committed.
 apps/desktop/resources/ffmpeg/
+
+# Dedicated website worktree (sparse site/ checkout) and other local worktrees
+.worktrees/

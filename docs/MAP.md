@@ -2,6 +2,7 @@
 
 Where things live, so a task can go straight to the right file. Line counts are rough (2026-12).
 **Big files (300+ lines): grep for the function you need and read only that range, never the whole file.**
+**The marketing website is `site/` — not the app. Website work: `site/AGENTS.md`; only `site/`.**
 
 ## Main process: `apps/desktop/src/main/`
 - `index.ts` (650): window, IPC handlers (`ipcMain.handle('…')`), self-test flags (`--selftest-mode`), fixtures path.
@@ -86,7 +87,7 @@ Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of i
 | before a release | `scripts/regress.sh --quick` (the user runs the full one) |
 
 ## Other
-- Website: `site/` (`site.config.json` for name and prices; `site/README.md`). Workflows: `.github/workflows/installers.yml` (checks every push; releases), `site.yml`.
+- Website: `site/` (`site.config.json` for name and prices; `site/README.md`; website-only agent guide: `site/AGENTS.md`). Static HTML/CSS/JS, not part of the app and not covered by the app self-tests. Workflows: `.github/workflows/installers.yml` (checks every push; releases), `site.yml`.
 - `scripts/third-party-notices.mjs`: writes `apps/desktop/resources/THIRD-PARTY-NOTICES.txt` (libraries from node_modules, AI models listed in the script); run after adding a library or model.
 - `scripts/ride-data.ts <file>` (run with `npx -y tsx`): a file's GPS lock, speeds per minute and jumps, without the app or coordinates. Use it first when a clip's speed or jumps look wrong.
 - Docs: `docs/ROADMAP.md` (milestones, decisions; read only for milestone work), `docs/LICENSING.md`, `docs/INSTALL.md`, `docs/BETA.md`, `CHANGELOG.md` (newest first: read the top only).

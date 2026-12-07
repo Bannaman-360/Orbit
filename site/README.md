@@ -1,5 +1,7 @@
 # Website
 
+> **This is the marketing website, not the desktop app.** Website agents: read [`AGENTS.md`](AGENTS.md) first and stay in `site/`. The app lives in `apps/desktop/`; don't run its self-tests for a site change.
+
 The app's marketing site, framed as a project open in Orbit. An app toolbar runs along the top
 (segmented chapter tabs, 16:9 / Beta pills, a blue Download button); a project timeline runs
 along the bottom (chapter clips, a red playhead, a timecode and a Play button that runs the

@@ -2,11 +2,20 @@
 
 Electron editor for GoPro and action-camera footage (Mac and Windows), meant to be sold. "Action Cam Editor" is a placeholder name. The user tests; Claude writes the code.
 
+## Two products: the app and the website
+
+This repository contains two independent products:
+
+- **The desktop app** — `apps/desktop/`, `packages/`, `scripts/`, `fixtures/`. This is the Electron editor. The commands, rules and self-tests below apply to it.
+- **The marketing website** — `site/`. It is a static HTML/CSS/JS site, not bundled into the app and not covered by the app self-tests. If a task says website, site, landing page, hero, marketing page or a page section, it means `site/`: read `site/AGENTS.md` first, work only in `site/`, and use the dedicated website worktree (a sparse `site/` checkout; for example `/Applications/orbit-website`) when one exists.
+
+If a task says app, editor, export, timeline, camera, gauge or playback (the product itself), it means the app code. Leave `site/` alone for those.
+
 **Where things are: `docs/MAP.md`** (every source file in one line, big files to grep rather than read, which self-test modes cover which change). Read it instead of exploring the tree.
 - `apps/desktop/` Electron app (electron-vite): `src/main/`, `src/preload/` (the `ace` bridge), `src/renderer/src/` (React UI, player, exporter, `selftest*.ts`).
 - `packages/`: `engine` (MP4), `media360` (WebGPU), `telemetry` (GPMF, stabilizer, airtime), `project` (edit model, overlays).
 - `fixtures/`: local footage, never committed (`max2/` real rides incl. `GS010004.360`, 6.7 GB with GPS; `synthetic/`, `synthetic/odd/`).
-- `site/` marketing site (`site/README.md`), `docs/` (LICENSING, INSTALL, BETA, ROADMAP), `CHANGELOG.md`.
+- `site/` marketing website (`site/README.md`, `site/AGENTS.md`); a static site, never bundled with the app. `docs/` (LICENSING, INSTALL, BETA, ROADMAP), `CHANGELOG.md`.
 - `docs/ROADMAP.md`: pro-features plan and the user's decisions. Read it only for milestone work.
 
 ## Commands

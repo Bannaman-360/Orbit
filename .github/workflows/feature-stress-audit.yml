@@ -40,7 +40,7 @@ jobs:
           foreach ($mode in @('edits','protrim')) {
             $r = Join-Path $out 'report.json'
             if (Test-Path $r) { Remove-Item $r }
-            $p = Start-Process $exe -WorkingDirectory apps/desktop -ArgumentList ".", "--selftest", "--selftest-mode=$mode", "--selftest-timeout=220", "--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--use-webgpu-adapter=swiftshader", "--ignore-gpu-blocklist" -PassThru
+            $p = Start-Process $exe -WorkingDirectory apps/desktop -ArgumentList ".", "--selftest", "--selftest-show", "--selftest-mode=$mode", "--selftest-timeout=220", "--enable-unsafe-webgpu", "--enable-unsafe-swiftshader", "--use-angle=swiftshader", "--use-webgpu-adapter=swiftshader", "--ignore-gpu-blocklist" -PassThru
             if (!$p.WaitForExit(250000)) { taskkill /PID $p.Id /T /F }
             if (Test-Path $r) {
               Copy-Item $r "$out/report-$mode.json"

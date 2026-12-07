@@ -1350,6 +1350,13 @@ function OverlayPanel(p: InspectorProps & { overlay: Overlay }) {
             <Section title="Look" defaultOpen>
               {p.gaugeNote && <p className="hint gauge-note">{p.gaugeNote}</p>}
               <GaugeLookPicker o={o} onPick={(design, style) => p.onOverlay(lookPatch(design, style), 'ov-look')} />
+              {o.kind === 'map' && <>
+                <label className="field" title="What is drawn under the route: real satellite pictures, street pictures, or none. It needs the internet the first time; the map is kept on this computer afterwards.">
+                  Map
+                  <Seg value={o.basemap ?? 'satellite'} options={[['satellite', 'Satellite'], ['streets', 'Streets'], ['none', 'None']]} onChange={(v) => p.onOverlay({ basemap: v === 'satellite' ? undefined : v }, 'ov-basemap')} />
+                </label>
+                <p className="hint">Satellite or street pictures of where the clip was ridden, under the route. Downloaded once and kept on this computer; the map service’s credit is drawn on the map. None keeps just the route, to work without the internet.</p>
+              </>}
               <div className="row-buttons"><button title="Gives every gauge this design (each in the closest type it comes in)" onClick={() => p.onGaugeDesignAll(o.design ?? 'classic')}>Use this design for all gauges</button></div>
               {o.kind !== 'timer' && (p.gaugeSources.length > 0 || o.sourceClipId) && (
                 <label className="field" title="Which clip’s ride data (speed, G-force, GPS…) the gauge shows">
@@ -1397,6 +1404,7 @@ function OverlayPanel(p: InspectorProps & { overlay: Overlay }) {
                   : o.kind === 'sound' ? 'How loud the clip’s own sound is, in decibels. Camera microphones aren’t calibrated, so it’s an estimate: a quiet room reads about 40 dB, loud wind or an engine about 90–100 dB.'
                   : o.kind === 'jumpdist' ? 'How far each jump went: ground speed from the GPS × time in the air. Counts up during the jump and holds it for 3 s after landing; between jumps it shows the longest (or last, or total) so far. How jumps are found is set per clip, under Airtime.'
                   : o.kind === 'airtime' ? 'Counts up while in the air and holds each jump for 3 s after landing; between jumps it shows the best (or last, or total) so far; Running total shows only the total, adding up as you jump. How jumps are found is set per clip, under Airtime.'
+                  : o.kind === 'map' ? 'The clip’s route on a real map, with where you are now as the dot and the part already ridden in the accent colour. Square or round.'
                   : 'Shows data from the camera’s GPS / motion sensors for whichever clip is playing. Clips without the data show “--”.'}
               </p>
             </Section>

@@ -113,6 +113,8 @@ export class TelemetrySeries {
   readonly maxG: number;
   /** GPS track projected flat: x right (east), y down (south), fitted to 0–1 keeping the aspect. */
   readonly track: { x: number; y: number }[] = [];
+  /** The same samples as `track`, in degrees, for drawing them on a real map. */
+  readonly geo: { lat: number; lon: number }[] = [];
 
   private gT: Float64Array<ArrayBuffer> = new Float64Array(0);
   private speedV: Float64Array<ArrayBuffer> = new Float64Array(0);
@@ -163,8 +165,16 @@ export class TelemetrySeries {
       this.xV = Float64Array.from(px, (x) => ox + (x - x0) / span);
       this.yV = Float64Array.from(py, (y) => oy + (y - y0) / span);
       const step = Math.max(1, Math.floor(n / 600));
+<<<<<<< HEAD
       for (let i = 0; i < n; i += step) this.track.push({ x: this.xV[i]!, y: this.yV[i]! });
       this.maxSpeed = this.speedV.reduce((a, b) => Math.max(a, b), -Infinity);
+=======
+      for (let i = 0; i < n; i += step) {
+        this.track.push({ x: this.xV[i]!, y: this.yV[i]! });
+        this.geo.push({ lat: this.latV[i]!, lon: this.lonV[i]! });
+      }
+      this.maxSpeed = Math.max(...this.speedV);
+>>>>>>> codex/decoder-fallback
     } else {
       this.maxSpeed = 0;
     }

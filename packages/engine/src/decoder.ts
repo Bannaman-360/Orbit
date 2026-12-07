@@ -10,7 +10,9 @@ export interface DecoderSupport {
   detail?: string;
 }
 
-export function decoderConfig(track: VideoTrackInfo, hw: HardwareAcceleration = 'prefer-hardware'): VideoDecoderConfig {
+// Keep the configuration accepted for this recording, including across seeks and thumbnail reads.
+const softwareFallback = new WeakSet<VideoTrackInfo>();
+export function decoderConfig(track: VideoTrackInfo, hw: HardwareAcceleration = softwareFallback.has(track) ? 'no-preference' : 'prefer-hardware'): VideoDecoderConfig {
   return {
     codec: track.codec,
     codedWidth: track.width,
@@ -26,8 +28,12 @@ export async function probeDecoder(track: VideoTrackInfo): Promise<DecoderSuppor
   if (typeof VideoDecoder === 'undefined') return { supported: false, hardware: false, codec: track.codec, detail: 'WebCodecs unavailable' };
   try {
     const hwOnly = await VideoDecoder.isConfigSupported(decoderConfig(track, 'prefer-hardware'));
-    if (hwOnly.supported) return { supported: true, hardware: true, codec: track.codec };
+    if (hwOnly.supported) {
+      softwareFallback.delete(track);
+      return { supported: true, hardware: true, codec: track.codec };
+    }
     const any = await VideoDecoder.isConfigSupported(decoderConfig(track, 'no-preference'));
+    if (any.supported) softwareFallback.add(track);
     return { supported: !!any.supported, hardware: false, codec: track.codec };
   } catch (e) {
     return { supported: false, hardware: 'unknown', codec: track.codec, detail: String(e) };

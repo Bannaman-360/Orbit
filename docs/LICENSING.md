@@ -50,6 +50,24 @@ Free users get a 7-day Pro trial, once per computer. The free starter sets and l
 - **Buying**: `BUY_URL` in `apps/desktop/src/main/licence.ts`. Empty until the shop is open, so
   the Get Pro button stays hidden and only the trial and key entry show.
 
+## Map pictures in the GPS gauge
+
+The map gauge can draw a real map under the route: satellite imagery from Esri’s public **World
+Imagery** service, or streets from its **World Street Map** service (`mapTiles.ts` in the main
+process). Each tile is fetched once, only when a gauge that uses it is shown, and kept in the app’s
+data folder (`map/`) so the same edit plays and exports offline afterwards. Nothing is uploaded: the
+request is for the tile at a place, and the place is where the clip was ridden.
+
+The services are used without a map key, under the Esri Master License Agreement, and the credit
+their terms ask for is drawn on every map (with the full lines here):
+
+- Satellite: *Esri, Maxar, Earthstar Geographics, and the GIS User Community.*
+- Streets: *Esri, HERE, Garmin, OpenStreetMap contributors, and the GIS User Community.*
+
+If usage ever grows past what the public services allow, the tile source moves behind an ArcGIS
+Location Platform key; the app’s tile fetcher is one file, so only that changes. A gauge set to
+**None** draws no map and needs no internet.
+
 ## Photos inside the app
 
 The Carbon and Cockpit gauges draw two photos from Unsplash (carbon fibre weave, brushed steel),

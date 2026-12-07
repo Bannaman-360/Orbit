@@ -93,6 +93,8 @@ contextBridge.exposeInMainWorld('ace', {
   relink: inv('media:relink'),
   listFixtures: inv('media:list-fixtures'),
   orientation: inv('telemetry:orientation'),
+  mapTile: inv('map:tile'),
+  mapTiles: inv('map:tiles'),
   autosaveLoad: inv('autosave:load'),
   autosaveSave: inv('autosave:save'),
   autosaveAside: inv('autosave:aside'),

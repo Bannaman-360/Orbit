@@ -33,6 +33,8 @@
       <a href="#pricing"><span>05</span> Pricing</a>
       <a href="#faq"><span>06</span> FAQ</a>
     </nav>
+    <span class="nav-pill nav-ratio" aria-hidden="true">16:9</span>
+    <span class="nav-pill nav-beta">Beta</span>
     <a class="btn btn-primary btn-sm nav-dl" href="#download">Download free <span aria-hidden="true">&#8594;</span></a>
     <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="nav-links">Menu</button>
   </div>
@@ -40,34 +42,32 @@
 
 <main id="main">
 
-<!-- Hero: strictly monochrome. The ride is there, the colour is not — yet. -->
+<!-- Hero: ink and bone, with the editor window as the first colour. -->
 <section class="hero" id="top">
   <div class="hero-media" aria-hidden="true">
-    <img class="hero-bg" src="img/ride-colour.webp" width="1280" height="720" alt="">
+    <img class="hero-bg" src="img/matterhorn.webp" width="1600" height="1069" alt="">
   </div>
   <div class="hero-scrim" aria-hidden="true"></div>
   <div class="hero-grid" aria-hidden="true"></div>
   <div class="wrap hero-in">
-    <div class="hero-top">
-      <p class="kicker">Action cam editor &middot; Mac + Windows</p>
-      <p class="kicker hero-top-r">Beta &middot; free to use</p>
-    </div>
-
     <h1>Footage in.<br><em>Film</em> out.</h1>
 
-    <div class="hero-copy">
-      <p class="lede">Reframe 360 after the ride, grade it until it feels like it did, and put the camera's own speed, G-force and airtime on the picture. One editor for GoPro, Insta360, DJI and anything else that writes a clip.</p>
-      <div class="cta-row">
-        <a class="btn btn-primary" href="#download">Download free <span aria-hidden="true">&#8594;</span></a>
-        <a class="btn btn-ghost" href="#colour">See it in colour</a>
+    <div class="hero-lower">
+      <div class="hero-copy">
+        <p class="lede">Reframe 360 after the ride, grade it until it feels like it did, and put the camera's own speed, G-force and airtime on the picture. One editor for GoPro, Insta360, DJI and anything else that writes a clip.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#download">Download free <span aria-hidden="true">&#8594;</span></a>
+          <a class="btn btn-ghost" href="#colour">See it in colour</a>
+        </div>
       </div>
+
+      <figure class="hero-app">
+        <div class="hero-shot">
+          <img src="img/app-editor-hero.webp" width="1600" height="870" alt="The Orbit editor in Beginner mode: one GoPro 360 clip in the preview, the colour panel on the right and the timeline below." fetchpriority="high" decoding="async">
+        </div>
+      </figure>
     </div>
 
-    <div class="hero-foot">
-      <p class="micro">GoPro &middot; Insta360 &middot; DJI &middot; any action camera</p>
-      <a class="scroll-cue" href="#colour"><span>Scroll to add colour</span><i aria-hidden="true"></i></a>
-      <p class="micro">Free forever &middot; Pro once</p>
-    </div>
   </div>
 </section>
 
@@ -505,7 +505,7 @@
   <div class="wrap">
     <div class="foot-grid">
       <div class="foot-brand">
-        <a class="brand" href="#top"><img src="img/logo.svg" alt="" width="30" height="30"><span>{{name}}</span></a>
+        <a class="brand" href="#top" aria-label="{{name}} home"><img src="img/logo.svg" alt="" width="30" height="30"><span>{{name}}</span></a>
         <p>{{tagline}}. Mac and Windows, local-first, one payment.</p>
         <p class="foot-note">Not made by or connected with GoPro, Insta360, DJI, Ricoh or Garmin; their names are trademarks of their owners.</p>
       </div>
@@ -539,6 +539,30 @@
     </div>
   </div>
 </footer>
+
+<nav class="tl" id="project-timeline" aria-label="Page timeline">
+  <div class="tl-side">
+    <button class="tl-play" type="button" data-tl-play aria-label="Play the page" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6L13 8z"/></svg></button>
+    <p class="tl-time"><b data-tl-tc>00:00</b><span>/ 09:00</span></p>
+    <p class="tl-now" data-tl-now>Colour</p>
+  </div>
+  <div class="tl-area">
+    <div class="tl-ruler" aria-hidden="true"><span>00:00</span><span>01:00</span><span>02:00</span><span>03:00</span><span>04:00</span><span>05:00</span><span>06:00</span><span>07:00</span><span>08:00</span><span>09:00</span></div>
+    <div class="tl-track">
+      <a class="tl-clip" href="#top" data-tl-for="top"><span>00</span><b>Intro</b></a>
+      <a class="tl-clip" href="#colour" data-tl-for="colour"><span>01</span><b>Colour</b></a>
+      <a class="tl-clip" href="#edit" data-tl-for="edit"><span>02</span><b>Edit</b></a>
+      <a class="tl-clip" href="#cameras" data-tl-for="cameras"><span>03</span><b>Cameras</b></a>
+      <a class="tl-clip" href="#data" data-tl-for="data"><span>04</span><b>Data</b></a>
+      <a class="tl-clip" href="#export" data-tl-for="export"><span>05</span><b>Export</b></a>
+      <a class="tl-clip" href="#pricing" data-tl-for="pricing"><span>06</span><b>Pricing</b></a>
+      <a class="tl-clip" href="#faq" data-tl-for="faq"><span>07</span><b>FAQ</b></a>
+      <a class="tl-clip" href="#download" data-tl-for="download"><span>08</span><b>Download</b></a>
+      <i class="tl-head" data-tl-head aria-hidden="true"></i>
+    </div>
+  </div>
+  <div class="tl-side tl-side-r"><span>1 project</span><span>9 chapters</span></div>
+</nav>
 
 <script type="module" src="main.js"></script>
 </body>

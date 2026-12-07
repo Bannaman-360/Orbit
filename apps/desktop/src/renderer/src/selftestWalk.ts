@@ -7,7 +7,7 @@
 // version there, so the walkthrough only shows what's new. `--selftest-all=1` shows every feature.
 // A new feature adds its walkthrough here, with release 'next', in the same change.
 
-import { addClip, emptyTimeline, lookAt, lookDistance, newAudioClip, newClip, pathKeyframes, reframeBefore, timelineDuration, type Timeline, type TimelineClip } from '@ace/project';
+import { addClip, emptyTimeline, lookAt, lookDistance, newAudioClip, newClip, newGaugeOverlay, pathKeyframes, reframeBefore, timelineDuration, type Timeline, type TimelineClip } from '@ace/project';
 import { ace } from './api';
 import { getMedia, type Media } from './media';
 import type { EditorApi } from './selftest';
@@ -16,6 +16,8 @@ import { noisyClip, speech48, voiceGain } from './selftestMatch';
 import { clipPixels } from './shotMatchRun';
 import { sleep } from './sleep';
 import { voiceState } from './voiceClean';
+import { getTile } from './mapTiles';
+import { mapView, visibleTiles } from './mapLayout';
 
 const S = 1e6;
 const $ = (q: string, root: ParentNode = document) => root.querySelector<HTMLElement>(q);
@@ -79,6 +81,23 @@ class Walk {
     this.pointer.style.top = `${r.top + r.height / 2}px`;
     await this.wait(750);
     return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+  }
+  /** Clicks a point of the preview, as a fraction across and down it (to pick an overlay). */
+  async clickAt(fx: number, fy: number) {
+    const c = document.querySelector<HTMLCanvasElement>('canvas.overlay-layer');
+    if (!c) return false;
+    const r = c.getBoundingClientRect();
+    const p = { x: Math.round(r.left + r.width * fx), y: Math.round(r.top + r.height * fy) };
+    this.pointer.style.left = `${p.x}px`;
+    this.pointer.style.top = `${p.y}px`;
+    await this.wait(350);
+    this.pointer.classList.add('down');
+    await ace.selftestInput({ type: 'mouseDown', ...p, button: 'left', clickCount: 1 });
+    await ace.selftestInput({ type: 'mouseUp', ...p, button: 'left', clickCount: 1 });
+    await sleep(120);
+    this.pointer.classList.remove('down');
+    await this.wait(500);
+    return true;
   }
   /** Clicks it, with the real mouse. */
   async click(el: Element | null | undefined) {
@@ -155,6 +174,42 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 // --- The features ----------------------------------------------------------------------------------------
 
 const FEATURES: Feature[] = [
+  {
+    name: 'Real map under the GPS gauge',
+    release: 'next',
+    async run(w) {
+      const ride = await w.media('GS010004.360');
+      if (!w.check('the GPS ride is there (fixtures/max2/GS010004.360)', !!ride?.telemetry.hasGps)) return;
+      await w.api.importPaths([ride!.path]);
+      const len = Math.min(ride!.durationUs, 300 * S);
+      const clip: TimelineClip = { ...newClip(ride!.path, ride!.durationUs, true), outUs: len };
+      const o = { ...newGaugeOverlay('map', 0, len), x: 0.78, y: 0.72, size: 0.36 };
+      w.api.setTimeline({ ...addClip(emptyTimeline(), clip), overlays: [o] });
+      w.api.player.seek(150 * S);
+      await w.say('A real map', 'The GPS gauge now shows real satellite pictures of where you rode, with the route on top and the part already ridden in colour.', 3200);
+      const tiles = () => { const v = mapView(ride!.telemetry.geo, o.size * 720); return v ? visibleTiles(v) : []; };
+      const arrived = await w.until(() => tiles().some((t) => getTile('satellite', t)), 45_000);
+      w.check('satellite pictures of the ride arrive', arrived, { tiles: tiles().length, ready: tiles().filter((t) => getTile('satellite', t)).length });
+      await w.wait(900);
+      await w.clickAt(o.x, o.y);
+      const look = () => document.querySelector<HTMLElement>('[data-section="Look"]');
+      if (!w.check('the map gauge opens its Look section', !!(await w.section('Look')))) return;
+      const pick = (label: string) => [...(look()?.querySelectorAll<HTMLButtonElement>('.seg button') ?? [])].find((b) => b.textContent?.trim() === label);
+      await w.say('Satellite or streets', 'The map can be satellite pictures, street pictures, or none.', 1800);
+      await w.click(pick('Streets'));
+      w.check('Streets draws streets', w.api.getTimeline().overlays[0]?.basemap === 'streets', w.api.getTimeline().overlays[0]?.basemap);
+      await w.wait(1600);
+      await w.click(pick('None'));
+      w.check('None keeps just the route, for working offline', w.api.getTimeline().overlays[0]?.basemap === 'none', w.api.getTimeline().overlays[0]?.basemap);
+      await w.wait(1200);
+      await w.click(pick('Satellite'));
+      w.check('Satellite brings the pictures back', (w.api.getTimeline().overlays[0]?.basemap ?? 'satellite') === 'satellite', w.api.getTimeline().overlays[0]?.basemap);
+      await w.wait(1200);
+      await w.say('The credit', 'The small print on the map credits the pictures, as the map service asks.', 1800);
+      await w.play(150 * S, 4);
+      await ace.capture('walk-map');
+    },
+  },
   {
     name: 'Shot match',
     release: 'next',

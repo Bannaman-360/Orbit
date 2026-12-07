@@ -106,6 +106,8 @@ export interface AceApi {
   read(path: string, offset: number, length: number): Promise<Uint8Array>;
   readAll(path: string): Promise<Uint8Array>;
   writeFile(path: string, data: Uint8Array | string): Promise<string>;
+  beginExport(destination: string): Promise<string>;
+  endExport(temp: string, publish: boolean): Promise<void>;
   createFile(path: string): Promise<void>;
   writeAt(path: string, position: number, data: Uint8Array): Promise<void>;
   closeFile(path: string): Promise<void>;

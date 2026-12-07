@@ -328,7 +328,18 @@ export async function exportTimeline(tlIn: Timeline, opts: ExportOptions, onProg
   if (opts.watermark) comp.watermark = opts.watermark;
   // (Let go of on every way out, including a cancel while clips are still being prepared.)
   try {
-    return await exportWith(tl, opts, comp, { width, height, total, deepKind, codec, layout }, onProgress, signal);
+    const temp = await ace.beginExport(opts.path);
+    let publish = false;
+    let result: ExportResult;
+    try {
+      result = await exportWith(tl, { ...opts, path: temp }, comp, { width, height, total, deepKind, codec, layout }, onProgress, signal);
+      signal.throwIfAborted();
+      publish = true;
+    } finally {
+      await ace.endExport(temp, publish);
+    }
+    onProgress({ fraction: 1, stage: 'Done' });
+    return result;
   } finally {
     comp.destroy();
   }
@@ -400,7 +411,6 @@ async function exportWith(tl: Timeline, opts: ExportOptions, comp: Compositor, o
     onProgress({ fraction: 0.995, stage: 'Finishing file' });
     await output.finalize();
     await ace.closeFile(opts.path);
-    onProgress({ fraction: 1, stage: 'Done' });
     return { sound };
   } catch (e) {
     await output.cancel().catch(() => {});
@@ -425,7 +435,6 @@ async function exportDeep(tl: Timeline, opts: ExportOptions, kind: 'hevc10' | 'p
     signal.throwIfAborted();
     onProgress({ fraction: 0.995, stage: 'Finishing file' });
     await ace.encoderFinish(id);
-    onProgress({ fraction: 1, stage: 'Done' });
   } catch (e) {
     await ace.encoderCancel(id).catch(() => {});
     throw e;

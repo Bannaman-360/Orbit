@@ -1,6 +1,6 @@
 // Exports: what is stored in the file (values and their colour label).
 
-import { BufferTarget, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from 'mediabunny';
+import { ALL_FORMATS, BufferSource, Input, BufferTarget, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from 'mediabunny';
 import { addClip, DEFAULT_LOOK, emptyTimeline, newClip, newGaugeOverlay, newTextOverlay, type Look } from '@ace/project';
 import { ReframeRenderer } from '@ace/media360';
 import { ace } from './api';
@@ -89,5 +89,30 @@ export async function exportCheck() {
   out.export4kRealtimeFactor = +((3 * 1000) / (performance.now() - t1)).toFixed(2);
   out.cost4k = { readMsPerFrame: +(exportCost.readMs / exportCost.frames).toFixed(1), encodeMsPerFrame: +(exportCost.encodeMs / exportCost.frames).toFixed(1), totalMsPerFrame: +((performance.now() - t1) / exportCost.frames).toFixed(1) };
   r.destroy();
+  // Replacing a completed movie must preserve every byte until its replacement is ready.
+  const encoders = await ace.encoderAvailable();
+  for (const codec of ['avc', 'prores'] as const) {
+    if (codec === 'prores' && !encoders.prores) continue;
+    const path = await ace.selftestOut(`replace-${codec}.${codec === 'prores' ? 'mov' : 'mp4'}`);
+    const opts = { path, codec, resolution: 720, fps: 30, quality: 'high' } as const;
+    const original = addClip(emptyTimeline(), newClip(ramp.path, S, false));
+    const replacement = addClip(emptyTimeline(), newClip(ramp.path, S / 2, false));
+    await exportTimeline(original, opts, () => {}, new AbortController().signal);
+    const before = await ace.readAll(path);
+    const controller = new AbortController();
+    let cancelled = false;
+    try {
+      await exportTimeline(replacement, opts, (p) => {
+        if (p.stage.startsWith('Rendering') && p.fraction > 0) controller.abort();
+      }, controller.signal);
+    } catch (e) { cancelled = e instanceof DOMException && e.name === 'AbortError'; }
+    const after = await ace.readAll(path);
+    ok(`${codec}: cancelling replacement preserves the original`, cancelled && before.length === after.length && before.every((v, i) => v === after[i]));
+    await exportTimeline(replacement, opts, () => {}, new AbortController().signal);
+    const movie = new Input({ formats: ALL_FORMATS, source: new BufferSource(await ace.readAll(path)) });
+    try {
+      ok(`${codec}: completed replacement contains the shorter edit`, Math.abs(await movie.computeDuration() - 0.5) < 0.04);
+    } finally { movie.dispose(); }
+  }
   return { fails, ...out };
 }

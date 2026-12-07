@@ -93,3 +93,13 @@ describe('three-point editing', () => {
     expect(out.clips[2]!.inUs).toBe(5 * S);
   });
 });
+
+it('inserts and overwrites at frame one on a 30 fps timeline', () => {
+  const base = addClip(emptyTimeline(), newClip('a.mp4', 8e6, false));
+  const piece = newClip('b.mp4', 1e6, false);
+  for (const edit of [insertClipAt, overwriteClipAt]) {
+    const tl = edit(base, piece, 33_333);
+    expect(clipStarts(tl)[tl.clips.indexOf(piece)]).toBe(33_333);
+    expect(timelineDuration(tl)).toBe(edit === insertClipAt ? 9e6 : 8e6);
+  }
+});

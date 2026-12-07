@@ -526,11 +526,11 @@ export function addClip(tl: Timeline, clip: TimelineClip, index = tl.clips.lengt
 }
 
 /** Splits the clip under timeline time T in two. */
-export function splitAt(tl: Timeline, T: number): Timeline {
+export function splitAt(tl: Timeline, T: number, minimumUs = MIN_CLIP_US): Timeline {
   const at = locate(tl, T);
   if (!at) return tl;
   const { clip, mediaUs } = at;
-  if (mediaUs - clip.inUs < MIN_CLIP_US || clip.outUs - mediaUs < MIN_CLIP_US) return tl;
+  if (mediaUs - clip.inUs < minimumUs || clip.outUs - mediaUs < minimumUs) return tl;
   const rightId = newId('c');
   const split = replaceClip(tl, clip.id, (c) => [{ ...c, outUs: mediaUs }, { ...c, id: rightId, inUs: mediaUs, transitionIn: undefined }]);
   if (!clip.audioDetached) return split;
@@ -789,7 +789,7 @@ export function slideClip(tl: Timeline, id: string, d: number, dur: (path: strin
 function cutAt(tl: Timeline, T: number): { tl: Timeline; index: number } {
   const total = timelineDuration(tl);
   if (T >= total - 1) return { tl, index: tl.clips.length };
-  const cut = splitAt(tl, T);
+  const cut = splitAt(tl, T, 1);
   const starts = clipStarts(cut);
   let index = starts.findIndex((s) => s >= T - 1000);
   if (index < 0) index = cut.clips.length;

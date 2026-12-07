@@ -63,14 +63,14 @@ export function mapView(points: readonly LatLon[], sizePx: number, margin = 0.08
 /** The tiles a view shows, with where each goes. Missing ones (past the edge of the world) are left out. */
 export function visibleTiles(view: MapView): MapTile[] {
   const n = 2 ** view.zoom;
-  const minX = Math.max(0, Math.floor(view.left / TILE_PX));
-  const maxX = Math.min(n - 1, Math.floor((view.left + view.size - 1) / TILE_PX));
+  const minX = Math.floor(view.left / TILE_PX);
+  const maxX = Math.floor((view.left + view.size - 1) / TILE_PX);
   const minY = Math.max(0, Math.floor(view.top / TILE_PX));
   const maxY = Math.min(n - 1, Math.floor((view.top + view.size - 1) / TILE_PX));
   const out: MapTile[] = [];
   for (let y = minY; y <= maxY; y++) {
     for (let x = minX; x <= maxX; x++) {
-      out.push({ z: view.zoom, x, y, dx: x * TILE_PX - view.left, dy: y * TILE_PX - view.top });
+      out.push({ z: view.zoom, x: ((x % n) + n) % n, y, dx: x * TILE_PX - view.left, dy: y * TILE_PX - view.top });
     }
   }
   return out;

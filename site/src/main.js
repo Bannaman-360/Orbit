@@ -339,19 +339,3 @@ function initScrollEffects() {
 }
 
 initScrollEffects();
-
-
-// ---------- the app as the hero -----------------------------------------------------------
-// While the full app screenshot is in view, the site toolbar and timeline stay out of the way;
-// as soon as the app leaves, the site chrome slides back in.
-function initHeroChrome() {
-  const hero = document.getElementById('top');
-  if (!hero) return;
-  const root = document.documentElement;
-  const update = () => root.classList.toggle('on-hero', hero.getBoundingClientRect().bottom > 0);
-  addEventListener('scroll', update, { passive: true });
-  addEventListener('resize', update);
-  update();
-}
-
-initHeroChrome();

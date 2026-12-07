@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-repo="{{repo}}" class="on-hero">
+<html lang="en" data-repo="{{repo}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -42,12 +42,33 @@
 
 <main id="main">
 
-<!-- Hero: the app itself. The site chrome gets out of the way while it is in view. -->
-<section class="hero hero-app-only" id="top">
-  <h1 class="sr-only">Orbit, the editor made for action cameras</h1>
-  <figure class="hero-screen">
-    <img src="img/app-hero.webp" width="2354" height="1478" alt="The Orbit editor with a 360 mountain-bike clip: media, preview, colour controls and the clip timeline." fetchpriority="high" decoding="async">
-  </figure>
+<!-- Hero: ink and bone, with the editor window as the first colour. -->
+<section class="hero" id="top">
+  <div class="hero-media" aria-hidden="true">
+    <img class="hero-bg" src="img/matterhorn.webp" width="1600" height="1069" alt="">
+  </div>
+  <div class="hero-scrim" aria-hidden="true"></div>
+  <div class="hero-grid" aria-hidden="true"></div>
+  <div class="wrap hero-in">
+    <h1>Footage in.<br><em>Film</em> out.</h1>
+
+    <div class="hero-lower">
+      <div class="hero-copy">
+        <p class="lede">Reframe 360 after the ride, grade it until it feels like it did, and put the camera's own speed, G-force and airtime on the picture. One editor for GoPro, Insta360, DJI and anything else that writes a clip.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="#download">Download free <span aria-hidden="true">&#8594;</span></a>
+          <a class="btn btn-ghost" href="#colour">See it in colour</a>
+        </div>
+      </div>
+
+      <figure class="hero-app">
+        <div class="hero-shot">
+          <img src="img/app-hero.webp" width="2354" height="1478" alt="The Orbit editor with a 360 mountain-bike clip: media, preview, colour controls and the clip timeline." fetchpriority="high" decoding="async">
+        </div>
+      </figure>
+    </div>
+
+  </div>
 </section>
 
 <!-- The same words in outline, the way a studio site announces itself. -->

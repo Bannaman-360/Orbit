@@ -1,19 +1,24 @@
 # Website
 
-The app's marketing site, framed as a project open in Orbit. The first screen is **only the app**:
-the supplied editor screenshot (`app-hero.webp`), cropped to the app window and shown at its native
-resolution, edge to edge. While it is in view the site's toolbar and chapter timeline stay hidden;
-when the app scrolls away they slide back in for the rest of the page.
+The app's marketing site, framed as a project open in Orbit. An app toolbar runs along the top
+(segmented chapter tabs, 16:9 / Beta pills, a blue Download button); a project timeline runs
+along the bottom (chapter clips, a red playhead, a timecode and a Play button that runs the
+page). The content lives in dark Orbit-style panels between the two. The hero pairs the
+black-and-white Matterhorn with the supplied app screenshot, complete in its window.
 
-The sections are full-bleed, with no divider lines. The statement and download photos reveal from a
-clip and drift, the ticker shifts with the scroll, and the colour section's split opens from flat
-to graded as it comes into view until someone drags it. The timeline has an Intro clip for the
-hero and eight chapters; the playhead moves across the lit clip as that section scrolls. Everything
-respects `prefers-reduced-motion`.
+The sections are full-bleed, with no divider lines; the app toolbar and the timeline are the only
+chrome. The hero is pinned for a short stretch (a 120svh section with a sticky inner) while the
+Matterhorn scales and the editor window drifts. The statement and download photos reveal from a
+clip and drift more strongly; section headings rise further as they come in. The timeline has an
+Intro clip for the pinned hero, then the eight chapters; the playhead moves across the lit clip
+as that section scrolls, so the red head and the highlighted clip always agree. The colour
+section's split frame opens from flat to graded as it comes into view, until someone drags it.
+Everything respects `prefers-reduced-motion`.
 
-The page: the app itself, the interactive colour grade, a full-bleed colour statement, the editor
-timeline, cameras, data and gauge looks, export frames, pricing (free and Pro), questions and a
-colour download panel. Plain HTML, CSS and a little JavaScript; no packages.
+The page: a hero panel (Matterhorn, headline, real editor screenshot), the interactive colour
+grade, a full-bleed colour statement, the editor timeline, cameras, data and gauge looks,
+export frames, pricing (free and Pro), questions and a colour download panel. Plain HTML, CSS
+and a little JavaScript; no packages.
 
 - `site.config.json`: the app's name, tagline, prices, launch month, shop link and repo.
   **To rename the app or change a price, edit this file only.** Every `{{key}}` in
@@ -27,9 +32,13 @@ colour download panel. Plain HTML, CSS and a little JavaScript; no packages.
     for 9:16. The other photos
     (surf, moto, forest rider) are still Unsplash placeholders — swap in real footage before
     launch, and keep the frame's own colour as the accent.
-  - `app-hero.webp` is the supplied app screenshot, cropped to the app window at its native
-    2354 × 1478. It is used full-screen as the hero; no upscaling. `app-editor.webp` is the
-    separate full-screen editor image used in the edit section.
+  - `app-editor.webp` is the full editor screenshot used in the edit section.
+  - `matterhorn.webp` is the black-and-white mountain from
+    `/Users/luca/Documents/matterhornblackandwhite`, converted to WebP and used behind the hero.
+    Swap it for a licensed frame before launch if that reference is not ours.
+  - `app-hero.webp` is the supplied app screenshot, cropped only to the app window at its native
+    2354 × 1478. It is shown complete in the hero, toolbar and timeline included, with no crop or
+    fade. `app-editor.webp` is the separate full-screen editor screenshot in the edit section.
   - `main.js`: download links, the mobile menu, the chapter timeline (active clip, playhead,
     timecode and Play), and the colour section — the before/after slider, the three wheels,
     the sliders, the look chips and Reset. The wheels and sliders change the graded frame

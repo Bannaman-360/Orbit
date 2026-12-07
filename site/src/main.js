@@ -103,14 +103,15 @@ function initGrade() {
   };
   setSplit(range.value);
 
-  let auto = false;
+  let touched = false;
   range.addEventListener('input', () => {
-    auto = false;
+    touched = true;
     viewport.style.setProperty('--split', `${range.value}%`);
   });
   // Clicking anywhere on the picture moves the split there.
   viewport.addEventListener('pointerdown', (e) => {
     if (e.target === range) return;
+    touched = true;
     const r = viewport.getBoundingClientRect();
     setSplit(((e.clientX - r.left) / r.width) * 100);
   });
@@ -206,31 +207,96 @@ function initGrade() {
     for (const key of Object.keys(wheels)) { wheels[key].x = start[key]?.x ?? 50; wheels[key].y = start[key]?.y ?? 50; const el = stage.querySelector(`[data-wheel="${key}"]`); if (el) paintPuck({ el, x: wheels[key].x, y: wheels[key].y }); }
     look = 'natural';
     for (const c of chips) c.classList.toggle('is-on', c.dataset.look === 'natural');
+    touched = true;
     setSplit(46);
     apply();
   });
 
   apply();
 
-  // On the first look, open the split a little so the change is obvious.
-  if (!reduceMotion && 'IntersectionObserver' in window) {
-    const io = new IntersectionObserver((entries) => {
-      if (!entries.some((e) => e.isIntersecting)) return;
-      io.disconnect();
-      const from = 10, to = 46, t0 = performance.now();
-      auto = true;
-      const tick = (now) => {
-        if (!auto) return;
-        const p = Math.min(1, (now - t0) / 1100);
-        const eased = 1 - Math.pow(1 - p, 3);
-        setSplit(from + (to - from) * eased);
-        if (p < 1) requestAnimationFrame(tick);
-      };
-      setSplit(from);
-      requestAnimationFrame(tick);
-    }, { threshold: 0.35 });
-    io.observe(stage);
+  // Scroll-driven reveal: the graded side opens as the section comes in, until someone
+  // touches the split. It is the one scroll moment that belongs to the colour tools.
+  if (!reduceMotion) {
+    const section = stage.closest('.colour') ?? stage;
+    const onScroll = () => {
+      if (touched) return;
+      const r = section.getBoundingClientRect();
+      const p = Math.min(1, Math.max(0, (innerHeight * .85 - r.top) / (innerHeight * .9 + r.height * .55)));
+      // Start mostly flat and let the graded side take over as the section comes in.
+      setSplit(72 - p * 52);
+    };
+    addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
   }
+
 }
 
 initGrade();
+
+
+// ---------- the project timeline -----------------------------------------------------------
+// The page is framed as a project: the bottom timeline tracks the scroll position, the clips
+// jump to a chapter, and Play runs the page like a sequence.
+function initTimeline() {
+  const tl = document.getElementById('project-timeline');
+  if (!tl) return;
+  const head = tl.querySelector('[data-tl-head]');
+  const tc = tl.querySelector('[data-tl-tc]');
+  const now = tl.querySelector('[data-tl-now]');
+  const play = tl.querySelector('[data-tl-play]');
+  const clips = [...tl.querySelectorAll('.tl-clip')];
+  const sections = clips.map((a) => document.getElementById(a.getAttribute('href')?.slice(1) ?? '')).filter(Boolean);
+  if (!head || !tc || !clips.length) return;
+
+  const fmt = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+  const update = () => {
+    // Each chapter is one minute of the project timeline. The playhead moves across the
+    // active clip as that section scrolls, so the red head and the lit clip always agree.
+    const mid = scrollY + innerHeight * 0.38;
+    const tops = sections.map((s) => s.getBoundingClientRect().top + scrollY);
+    let idx = 0;
+    for (let i = 0; i < tops.length; i++) if (tops[i] <= mid) idx = i;
+    const start = tops[idx] ?? 0;
+    const end = idx < tops.length - 1 ? tops[idx + 1] : document.documentElement.scrollHeight - innerHeight * 0.62;
+    const frac = Math.min(1, Math.max(0, (mid - start) / Math.max(1, end - start)));
+    const pos = (idx + frac) / Math.max(1, sections.length);
+    head.style.left = `${pos * 100}%`;
+    tc.textContent = fmt((idx + frac) * 60);
+    const activeClip = clips[idx];
+    for (const a of clips) a.classList.toggle('is-on', a === activeClip);
+    if (now) now.textContent = activeClip?.querySelector('b')?.textContent ?? '';
+    for (const a of document.querySelectorAll('.nav-links a')) a.classList.toggle('is-on', a.getAttribute('href') === `#${sections[idx]?.id}`);
+  };
+  addEventListener('scroll', update, { passive: true });
+  addEventListener('resize', update);
+  update();
+
+  const ICON_PLAY = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6L13 8z"/></svg>';
+  const ICON_PAUSE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3h2v10H5zM9 3h2v10H9z"/></svg>';
+  let playing = false, raf = 0, last = 0;
+  const stop = () => {
+    if (!playing) return;
+    playing = false; cancelAnimationFrame(raf);
+    play?.setAttribute('aria-pressed', 'false');
+    if (play) { play.innerHTML = ICON_PLAY; play.setAttribute('aria-label', 'Play the page'); }
+  };
+  const tick = (t) => {
+    if (!playing) return;
+    const dt = Math.min(64, t - last); last = t;
+    scrollBy(0, dt * 0.45);
+    if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2) stop();
+    else raf = requestAnimationFrame(tick);
+  };
+  const start = () => {
+    if (scrollY + innerHeight >= document.documentElement.scrollHeight - 4) scrollTo(0, 0);
+    playing = true; last = performance.now();
+    play?.setAttribute('aria-pressed', 'true');
+    if (play) { play.innerHTML = ICON_PAUSE; play.setAttribute('aria-label', 'Pause the page'); }
+    raf = requestAnimationFrame(tick);
+  };
+  play?.addEventListener('click', () => { if (playing) stop(); else start(); });
+  addEventListener('wheel', stop, { passive: true });
+  addEventListener('touchstart', (e) => { if (!(e.target instanceof Element && e.target.closest('.tl-play'))) stop(); }, { passive: true });
+}
+
+initTimeline();

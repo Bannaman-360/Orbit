@@ -1,16 +1,21 @@
 # Website
 
-The app's marketing site: one long page in the shape of a design studio's, not a software
-landing page. It opens as black-and-white ink and bone, with a real screenshot of the editor on the hero —
-the GoPro clip in the viewer, one media item, the colour panel and the timeline, all in the
-Beginner setup so the first screen stays quiet. Section 01 —
-**Add colour** — is the deep dive: a real reframed frame split flat against graded, with the
-colour wheels and sliders live beside it. Every splash of colour after that is a frame from
-action-camera footage. Plain HTML, CSS and a little JavaScript; no packages.
+The app's marketing site, framed as a project open in Orbit. An app toolbar runs along the top
+(segmented chapter tabs, 16:9 / Beta pills, a blue Download button); a project timeline runs
+along the bottom (chapter clips, a red playhead, a timecode and a Play button that runs the
+page). The content lives in dark Orbit-style panels between the two. The hero is a real
+Beginner-mode screenshot over a black-and-white Matterhorn background.
 
-The page: a monochrome hero with a real editor screenshot and outline ticker, the interactive
-grade, a full-bleed colour statement, the editor on one timeline, cameras, the data and gauge
-looks, export frames, pricing (free and Pro), questions and a colour download card.
+The timeline follows the chapter you are in: the playhead moves across the lit clip as that
+section scrolls, so the red head and the highlighted clip always agree. The colour section's
+split frame opens from flat to graded as it comes into view, until someone drags it. The hero
+mountain and the two full-bleed photos drift slightly with the scroll, and the hero editor
+window rises as you leave. Everything respects `prefers-reduced-motion`.
+
+The page: a hero panel (Matterhorn, headline, real editor screenshot), the interactive colour
+grade, a full-bleed colour statement, the editor timeline, cameras, data and gauge looks,
+export frames, pricing (free and Pro), questions and a colour download panel. Plain HTML, CSS
+and a little JavaScript; no packages.
 
 - `site.config.json`: the app's name, tagline, prices, launch month, shop link and repo.
   **To rename the app or change a price, edit this file only.** Every `{{key}}` in
@@ -24,17 +29,20 @@ looks, export frames, pricing (free and Pro), questions and a colour download ca
     for 9:16. The other photos
     (surf, moto, forest rider) are still Unsplash placeholders — swap in real footage before
     launch, and keep the frame's own colour as the accent.
-  - `app-editor.webp` is a screenshot from the app (the latest
-    `selftest-out/editor-clip1-start.png`, resized and saved as WebP).
+  - `app-editor.webp` is the full editor screenshot used in the edit section.
+  - `matterhorn.webp` is the black-and-white mountain from
+    `/Users/luca/Documents/matterhornblackandwhite`, converted to WebP and used behind the hero.
+    Swap it for a licensed frame before launch if that reference is not ours.
   - The hero editor window is a real screenshot of the app in its Beginner setup: `app-editor-hero.webp`
     is a 2.2:1 crop of a hidden self-test run with one clip at 2:00 (`selftest-out/hero-beginner.jpg`),
     so the media bin has one item and the right panel shows the simple colour sliders. It is a bitmap,
     not a mockup; the crop and the fade at its foot are CSS. The full-screen editor screenshot in
     the edit section is `app-editor.webp`.
-  - `main.js`: download links, the nav, and the colour section — the before/after slider,
-    the three wheels, the sliders, the look chips and Reset. The wheels and sliders change
-    the graded frame live with CSS filters and a blend layer, so the section demonstrates
-    the app instead of only describing it. It respects `prefers-reduced-motion`.
+  - `main.js`: download links, the mobile menu, the chapter timeline (active clip, playhead,
+    timecode and Play), and the colour section — the before/after slider, the three wheels,
+    the sliders, the look chips and Reset. The wheels and sliders change the graded frame
+    live with CSS filters and a blend layer; the split also opens with scroll until it is
+    touched. It respects `prefers-reduced-motion`.
 - Download buttons link straight to the newest installers on GitHub Releases. The build bakes the
   links in, and the page checks for a newer release when it loads. A platform whose file hasn't
   been uploaded yet keeps the previous release's link.

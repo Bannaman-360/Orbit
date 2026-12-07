@@ -7,12 +7,15 @@ page). The content lives in dark Orbit-style panels between the two. The hero pa
 black-and-white Matterhorn with the supplied app screenshot, complete in its window.
 
 The sections are full-bleed, with no divider lines; the app toolbar and the timeline are the only
-chrome. The hero is pinned for a short stretch (a 120svh section with a sticky inner) while the
-Matterhorn scales and the editor window drifts. The statement and download photos reveal from a
-clip and drift more strongly; section headings rise further as they come in. The timeline has an
-Intro clip for the pinned hero, then the eight chapters; the playhead moves across the lit clip
-as that section scrolls, so the red head and the highlighted clip always agree. The colour
-section's split frame opens from flat to graded as it comes into view, until someone drags it.
+chrome. The hero starts as the app window in its frame: as you scroll, the app grows out of the
+frame until it covers the whole viewport, holds for a beat, then the full app slides up and the
+next section takes over. The site toolbar and timeline sit out that takeover and come back with
+the next section; the Matterhorn and headline fade behind the app. The statement and download
+photos reveal from a clip and drift more strongly; section headings rise further as they come in.
+The timeline has an Intro clip for the hero takeover, then the eight chapters; the playhead moves
+across the lit clip as that section scrolls, so the red head and the highlighted clip always agree.
+The colour section's split frame opens from flat to graded as it comes into view, until someone
+drags it.
 Everything respects `prefers-reduced-motion`.
 
 The page: a hero panel (Matterhorn, headline, real editor screenshot), the interactive colour
@@ -40,7 +43,7 @@ and a little JavaScript; no packages.
     2354 × 1478. It is shown complete in the hero, toolbar and timeline included, with no crop or
     fade. `app-editor.webp` is the separate full-screen editor screenshot in the edit section.
   - `main.js`: download links, the mobile menu, the chapter timeline (active clip, playhead,
-    timecode and Play), and the colour section — the before/after slider, the three wheels,
+    timecode and Play), the hero's app takeover, and the colour section — the before/after slider, the three wheels,
     the sliders, the look chips and Reset. The wheels and sliders change the graded frame
     live with CSS filters and a blend layer; the split also opens with scroll until it is
     touched. It respects `prefers-reduced-motion`.

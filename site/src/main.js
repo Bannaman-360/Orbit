@@ -339,3 +339,60 @@ function initScrollEffects() {
 }
 
 initScrollEffects();
+
+
+// ---------- let the app screenshot take over the viewport --------------------------------
+// As the hero scrolls, the app window grows out of its frame until it covers the page; then
+// the same layer slides up with the scroll and the next section takes over.
+function initAppFill() {
+  const layer = document.querySelector('.app-fill');
+  const hero = document.getElementById('top');
+  const app = document.querySelector('.hero-shot');
+  if (!layer || !hero || !app) return;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const heroText = [...hero.querySelectorAll('h1, .hero-copy')];
+  let start = null;
+  let raf = 0;
+  const measure = () => {
+    const r = app.getBoundingClientRect();
+    start = { x: r.left, y: r.top, w: r.width, h: r.height };
+  };
+  const off = () => {
+    layer.classList.remove('is-on');
+    document.documentElement.classList.remove('app-filling');
+    heroText.forEach((el) => { el.style.opacity = ''; });
+  };
+  const draw = () => {
+    raf = 0;
+    if (reduce || innerWidth <= 900) { off(); return; }
+    const y = scrollY;
+    const end = hero.offsetTop + hero.offsetHeight;
+    if (y <= 0 || y >= end) { off(); return; }
+    const fillAt = innerHeight * 0.62;
+    const slideStart = fillAt + innerHeight * 0.08;
+    if (!start || y < 8) measure();
+    const p = Math.min(1, Math.max(0, y / fillAt));
+    const W = innerWidth;
+    const H = innerHeight;
+    const w = start.w + (W - start.w) * p;
+    const h = start.h + (H - start.h) * p;
+    const x = start.x * (1 - p);
+    const top = start.y * (1 - p);
+    const slide = Math.max(0, y - slideStart);
+    layer.style.left = x + 'px';
+    layer.style.top = top + 'px';
+    layer.style.width = w + 'px';
+    layer.style.height = h + 'px';
+    layer.style.transform = 'translateY(' + (-slide) + 'px)';
+    heroText.forEach((el) => { el.style.opacity = String(Math.max(0, 1 - p * 1.7)); });
+    layer.classList.add('is-on');
+    document.documentElement.classList.add('app-filling');
+  };
+  const schedule = () => { if (!raf) raf = requestAnimationFrame(draw); };
+  addEventListener('scroll', schedule, { passive: true });
+  addEventListener('resize', () => { start = null; schedule(); });
+  measure();
+  schedule();
+}
+
+initAppFill();

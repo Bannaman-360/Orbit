@@ -3,13 +3,14 @@
 The app's marketing site, framed as a project open in Orbit. An app toolbar runs along the top
 (segmented chapter tabs, 16:9 / Beta pills, a blue Download button); a project timeline runs
 along the bottom (chapter clips, a red playhead, a timecode and a Play button that runs the
-page). The content lives in dark Orbit-style panels between the two. The hero pairs the
-black-and-white Matterhorn with the supplied app screenshot, complete in its window.
+page). The content lives in dark Orbit-style panels between the two. The hero puts the supplied
+app screenshot in the centre at 1.5× its earlier size, complete in its window, with the headline
+and copy over its left and the Matterhorn behind.
 
 The sections are full-bleed, with no divider lines; the app toolbar and the timeline are the only
-chrome. The hero starts as the app window in its frame: as you scroll, the app grows out of the
-frame until it covers the whole viewport, holds for a beat, then the full app slides up and the
-next section takes over. The site toolbar and timeline sit out that takeover and come back with
+chrome. The hero starts with the app centred at 1.5× its earlier size, behind the headline. As
+you scroll, the app grows from its centre until it covers the whole viewport, holds for a beat,
+then the full app slides up and the next section takes over. The site toolbar and timeline sit out that takeover and come back with
 the next section; the Matterhorn and headline fade behind the app. The statement and download
 photos reveal from a clip and drift more strongly; section headings rise further as they come in.
 The timeline has an Intro clip for the hero takeover, then the eight chapters; the playhead moves

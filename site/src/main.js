@@ -322,7 +322,7 @@ function initScrollEffects() {
     const hr = hero?.getBoundingClientRect();
     const hp = hr ? clamp(-hr.top / Math.max(1, hr.height - vh + 60)) : 0;
     if (bg) bg.style.transform = `scale(${(1.03 + hp * 0.17).toFixed(4)}) translateY(${(hp * 7).toFixed(2)}%)`;
-    if (app) app.style.transform = `translateY(${(-hp * 4).toFixed(2)}%) scale(${(1 + hp * 0.025).toFixed(4)})`;
+    if (app) app.style.transform = `translate(-50%, -50%) translateY(${(-hp * 4).toFixed(2)}%) scale(${(1 + hp * 0.025).toFixed(4)})`;
     for (const img of photos) {
       const r = img.parentElement.getBoundingClientRect();
       const p = clamp((vh - r.top) / (vh + r.height));

@@ -1209,3 +1209,31 @@ html.app-filling .tl { transform: translateY(100%); opacity: 0; visibility: hidd
   .hero-in { position: static; height: auto; }
   .nav, .tl { transition: none; }
 }
+
+
+/* Big centred app: 1.5x its old hero size, behind the headline, growing centre-out ---------- */
+@media (min-width: 901px) {
+  .hero-app {
+    position: absolute; left: 50%; top: 50%; z-index: 0;
+    width: 1170px; max-width: 88vw;
+    transform: translate(-50%, -50%);
+    justify-self: auto;
+  }
+  .hero h1, .hero-copy { position: relative; z-index: 2; }
+  .hero-in::before {
+    content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background:
+      linear-gradient(100deg, rgba(8,8,8,.93) 0%, rgba(8,8,8,.83) 30%, rgba(8,8,8,.38) 51%, rgba(8,8,8,.06) 68%, transparent 82%),
+      linear-gradient(0deg, rgba(8,8,8,.88) 0%, rgba(8,8,8,.4) 20%, transparent 42%),
+      linear-gradient(180deg, rgba(8,8,8,.56) 0%, rgba(8,8,8,.16) 22%, transparent 38%);
+  }
+}
+@media (min-width: 901px) and (max-height: 850px) {
+  .hero-app { width: 900px; }
+}
+
+
+@media (min-width: 901px) {
+  .hero h1 { text-shadow: 0 2px 32px rgba(0, 0, 0, .6); }
+  .hero .lede { text-shadow: 0 1px 16px rgba(0, 0, 0, .8); }
+}

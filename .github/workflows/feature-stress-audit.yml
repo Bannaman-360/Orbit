@@ -15,7 +15,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: pnpm }
       - run: pnpm install --frozen-lockfile
-      - name: Check Windows media support
+      - name: Check Windows media and validate decoder fallback
         run: Get-WindowsFeature Server-Media-Foundation
       - run: pnpm test
       - name: Generate synthetic test media on the runner

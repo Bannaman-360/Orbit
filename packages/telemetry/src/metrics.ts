@@ -165,16 +165,11 @@ export class TelemetrySeries {
       this.xV = Float64Array.from(px, (x) => ox + (x - x0) / span);
       this.yV = Float64Array.from(py, (y) => oy + (y - y0) / span);
       const step = Math.max(1, Math.floor(n / 600));
-<<<<<<< HEAD
-      for (let i = 0; i < n; i += step) this.track.push({ x: this.xV[i]!, y: this.yV[i]! });
-      this.maxSpeed = this.speedV.reduce((a, b) => Math.max(a, b), -Infinity);
-=======
       for (let i = 0; i < n; i += step) {
         this.track.push({ x: this.xV[i]!, y: this.yV[i]! });
         this.geo.push({ lat: this.latV[i]!, lon: this.lonV[i]! });
       }
-      this.maxSpeed = Math.max(...this.speedV);
->>>>>>> codex/decoder-fallback
+      this.maxSpeed = this.speedV.reduce((a, b) => Math.max(a, b), -Infinity);
     } else {
       this.maxSpeed = 0;
     }

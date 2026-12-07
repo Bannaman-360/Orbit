@@ -321,7 +321,11 @@ export function App() {
     sv.savedTime += outUs - inUs;
     setNotice(`${how === 'insert' ? 'Inserted' : 'Placed'} ${baseName(source.path)} (${fmtTime(outUs - inUs)}) at the timeline playhead.`);
   };
-  const markSource = (which: 'inUs' | 'outUs') => { if (sourceRef.current) setSource((sv) => sv && { ...sv, [which]: Math.round(player.time) }); };
+  const markSource = (which: 'inUs' | 'outUs') => {
+    if (!sourceRef.current) return;
+    const position = Math.round(player.time);
+    setSource((sv) => sv && { ...sv, [which]: position });
+  };
 
   /** A clip for a Media item, set up as it should start (lens, stabilization). */
   function clipFor(path: string) {

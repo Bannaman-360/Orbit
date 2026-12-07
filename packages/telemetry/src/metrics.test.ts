@@ -79,3 +79,11 @@ describe('TelemetrySeries', () => {
     expect(ts.jumps()).toHaveLength(2);
   });
 });
+
+it('reads long rides without exceeding the argument limit', () => {
+  const count = 200_000;
+  const gps = Array.from({ length: count }, (_, i) => ({ t: i * 100000, lat: 45, lon: 1, alt: 10, speed: 2, fix: 3 }));
+  const accl = Array.from({ length: count }, (_, i) => ({ t: i * 5000, v: [0, 0, 9.80665] as [number, number, number] }));
+  const ride = new TelemetrySeries(gps, accl);
+  expect([ride.maxSpeed, ride.maxG, ride.minAltitude, ride.maxAltitude]).toEqual([2, 1, 10, 10]);
+});

@@ -34,10 +34,11 @@ and a little JavaScript; no packages.
     `/Users/luca/Documents/matterhornblackandwhite`, converted to WebP and used behind the hero.
     Swap it for a licensed frame before launch if that reference is not ours.
   - The hero editor window is a real screenshot of the app in its Beginner setup: `app-editor-hero.webp`
-    is a 2.2:1 crop of a hidden self-test run with one clip at 2:00 (`selftest-out/hero-beginner.jpg`),
-    so the media bin has one item and the right panel shows the simple colour sliders. It is a bitmap,
-    not a mockup; the crop and the fade at its foot are CSS. The full-screen editor screenshot in
-    the edit section is `app-editor.webp`.
+    is a 2:1 crop of a hidden self-test run with one clip at 2:00 (`selftest-out/hero-beginner.jpg`),
+    anchored to the bottom so the editor's video timeline is in the hero and the app's top toolbar is
+    out of frame. The media bin has one item and the right panel shows the simple colour sliders. It is
+    a bitmap, not a mockup; the crop and the fade at its foot are CSS. The full-screen editor screenshot
+    in the edit section is `app-editor.webp`.
   - `main.js`: download links, the mobile menu, the chapter timeline (active clip, playhead,
     timecode and Play), and the colour section — the before/after slider, the three wheels,
     the sliders, the look chips and Reset. The wheels and sliders change the graded frame

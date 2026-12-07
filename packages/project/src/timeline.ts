@@ -531,7 +531,15 @@ export function splitAt(tl: Timeline, T: number): Timeline {
   if (!at) return tl;
   const { clip, mediaUs } = at;
   if (mediaUs - clip.inUs < MIN_CLIP_US || clip.outUs - mediaUs < MIN_CLIP_US) return tl;
-  return replaceClip(tl, clip.id, (c) => [{ ...c, outUs: mediaUs }, { ...c, id: newId('c'), inUs: mediaUs, transitionIn: undefined }]);
+  const rightId = newId('c');
+  const split = replaceClip(tl, clip.id, (c) => [{ ...c, outUs: mediaUs }, { ...c, id: rightId, inUs: mediaUs, transitionIn: undefined }]);
+  if (!clip.audioDetached) return split;
+  return { ...split, audio: tl.audio.flatMap(a => {
+    if (a.linkedClipId !== clip.id || a.startUs + playLength(a) <= T) return [a];
+    if (a.startUs >= T) return [{ ...a, linkedClipId: rightId }];
+    const cut = mediaAt(a, T - a.startUs);
+    return [{ ...a, outUs: cut, fadeOutUs: 0 }, { ...a, id: newId('a'), linkedClipId: rightId, startUs: T, inUs: cut, fadeInUs: 0 }];
+  }) };
 }
 
 export const removeClip = (tl: Timeline, id: string): Timeline => ({ ...tl, clips: tl.clips.filter((c) => c.id !== id), connected: tl.connected.filter((c) => c.id !== id) });

@@ -81,8 +81,10 @@ export async function proTrimCheck(api: EditorApi) {
   await sleep(600);
   ok('View opens a Media clip in the Source view', !!document.querySelector('.source-bar') && /GX010132/.test(document.querySelector('.source-bar')?.textContent ?? ''));
   ok('the timeline keeps its playhead meanwhile', /0:03/.test(document.querySelector('.playhead')?.getAttribute('data-time') ?? ''), document.querySelector('.playhead')?.getAttribute('data-time'));
-  api.player.seek(1 * S); await sleep(100); api.run!('markIn');
-  api.player.seek(3.5 * S); await sleep(100); api.run!('markOut');
+  // Both commands can arrive before the next render. Each mark keeps the time it was set.
+  api.player.seek(1 * S); api.run!('markIn');
+  api.player.seek(3.5 * S); api.run!('markOut');
+  api.player.seek(4 * S);
   await sleep(100);
   api.run!('insertEdit');
   await sleep(300);

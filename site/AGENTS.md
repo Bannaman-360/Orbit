@@ -17,22 +17,21 @@ Electron self-test for a website change. Those cover the app, not this site.
 
 ## Use the clean website worktree
 
-Use the dedicated website worktree when one exists (a **sparse checkout of `site/` only**, for
-example `/Applications/orbit-website` or `.worktrees/website`). It is on the `website` branch,
-based on `origin/main`, and contains no app code to confuse the task.
+Use the dedicated website worktree at `.worktrees/website` (a **sparse checkout of `site/`
+only**, with the repo docs but no `apps/`, `packages/` or `scripts/`). It is on the `website`
+branch, based on `origin/main`, and contains no app code to confuse the task.
 
 If it is missing, create one from the repo root:
 
 ```sh
 git fetch origin
-git worktree add --no-checkout /Applications/orbit-website -b website origin/main
-git -C /Applications/orbit-website sparse-checkout init --cone
-git -C /Applications/orbit-website sparse-checkout set site
-git -C /Applications/orbit-website checkout
+git worktree add --no-checkout .worktrees/website -b website origin/main
+git -C .worktrees/website sparse-checkout init --cone
+git -C .worktrees/website sparse-checkout set site
+git -C .worktrees/website checkout
 ```
 
-Or use `.worktrees/website` instead of `/Applications/orbit-website` if that path is not
-available. Commit only `site/`. Push the `website` branch and open a PR to `main`, or merge when
+Commit only `site/`. Push the `website` branch and open a PR to `main`, or merge when
 the user asks; never sweep unrelated app changes into a website commit.
 
 ## Build and preview

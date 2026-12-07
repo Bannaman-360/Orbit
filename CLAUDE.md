@@ -7,7 +7,7 @@ Electron editor for GoPro and action-camera footage (Mac and Windows), meant to 
 This repository contains two independent products:
 
 - **The desktop app** — `apps/desktop/`, `packages/`, `scripts/`, `fixtures/`. This is the Electron editor. The commands, rules and self-tests below apply to it.
-- **The marketing website** — `site/`. It is a static HTML/CSS/JS site, not bundled into the app and not covered by the app self-tests. If a task says website, site, landing page, hero, marketing page or a page section, it means `site/`: read `site/AGENTS.md` first, work only in `site/`, and use the dedicated website worktree (a sparse `site/` checkout; for example `/Applications/orbit-website`) when one exists.
+- **The marketing website** — `site/`. It is a static HTML/CSS/JS site, not bundled into the app and not covered by the app self-tests. If a task says website, site, landing page, hero, marketing page or a page section, it means `site/`: read `site/AGENTS.md` first, work only in `site/`, and use the dedicated website worktree at `.worktrees/website` (a sparse `site/` checkout; see `site/AGENTS.md`).
 
 If a task says app, editor, export, timeline, camera, gauge or playback (the product itself), it means the app code. Leave `site/` alone for those.
 

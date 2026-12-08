@@ -1,4 +1,4 @@
-# Action Cam Editor (working name)
+# Pluto
 
 Cross-platform (macOS + Windows) desktop editor for action-camera footage, starting with GoPro Max / Max 2 360 video.
 

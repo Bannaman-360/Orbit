@@ -7,9 +7,8 @@
 // sound mixed with the sound as recorded by the clip's amount (SoundFx.clean), block by block,
 // as the original is decoded: changing the amount is instant.
 //
-// Wind cleanup (SoundFx.windClean) uses the same cleaned file another way: only what the AI took
-// out of the low band, where wind lives, is taken out of each channel (`windFromCleaned`, in a
-// worker), so tyres, gravel and the stereo picture stay.
+// Wind cleanup (SoundFx.windClean) uses the same cleaned file another way: each channel subtracts the rumbling part
+// of the residual between its recording and the AI result (`windFromCleaned`).
 
 import { useEffect, useState } from 'react';
 import { ace } from './api';

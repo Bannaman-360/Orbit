@@ -7,6 +7,7 @@ import { TelemetrySeries } from '@ace/telemetry';
 import { drawOverlays, gaugeReading, rideDataNote } from './overlayRender';
 import { getTile, warmTiles } from './mapTiles';
 import { prepareMapTiles } from './mapPrepare';
+import { trailImage, warmTrailImage } from './mapTrails';
 import { mapView, visibleTiles } from './mapLayout';
 import { gaugeAssetsReady, TEX } from './gaugeTextures';
 import { prepareSoundLevels, soundLevelsInfo } from './soundLevels';
@@ -140,39 +141,56 @@ export async function gaugesCheck(api: EditorApi) {
   return { fails, ...out };
 }
 
-/** The map gauge on real satellite pictures: the tiles arrive, they are drawn under the route, and
- *  the gauge looks different from the same gauge without a basemap. Saves a picture to look at. */
+/** The map gauge on real pictures: satellite tiles and the trail map each arrive, are drawn under
+ *  the route, and look different from the same gauge with no basemap. Saves pictures to look at. */
 async function mapCheck(ok: (n: string, pass: boolean, info?: unknown) => void, m: Awaited<ReturnType<typeof getMedia>>) {
   const geo = m.telemetry.geo;
   if (geo.length < 2) return;
-  const o = { ...newGaugeOverlay('map', 0, m.durationUs), x: 0.5, y: 0.5, size: 0.6, animation: 'none' as const };
-  const W = 1280, H = 720, T = Math.round(m.telemetry.gpsRange ? (m.telemetry.gpsRange[0] + m.telemetry.gpsRange[1]) / 2 : 0);
-  const view = mapView(geo, o.size * H, 0.08)!;
+  const base = { ...newGaugeOverlay('map', 0, m.durationUs), x: 0.5, y: 0.5, size: 0.6, animation: 'none' as const };
+  const W = 1280, H = 720, s = base.size * H, T = Math.round(m.telemetry.gpsRange ? (m.telemetry.gpsRange[0] + m.telemetry.gpsRange[1]) / 2 : 0);
+  const c = new OffscreenCanvas(W, H), x = c.getContext('2d')!;
+  /** Draws the gauge with `o` on the green backdrop and returns its pixels. */
+  const draw = (o: typeof base & { basemap: 'satellite' | 'trails' | 'none' }) => {
+    const tl: Timeline = { ...addClip(emptyTimeline(), newClip(m.path, m.durationUs, true)), overlays: [o] };
+    x.fillStyle = '#5a6b3a'; x.fillRect(0, 0, W, H);
+    drawOverlays(x, W, H, tl, T);
+    return { tl, px: x.getImageData(0, 0, W, H) };
+  };
+  /** How many sampled pixels differ between two pictures (the map, not just the route). */
+  const differs = (a: ImageData, b: ImageData) => {
+    let n = 0;
+    for (let i = 0; i < a.data.length; i += 64) if (Math.abs(a.data[i]! - b.data[i]!) + Math.abs(a.data[i + 1]! - b.data[i + 1]!) > 24) n++;
+    return n;
+  };
+  const save = async (name: string) => {
+    const blob = await c.convertToBlob({ type: 'image/png' });
+    await ace.writeFile(await ace.selftestOut(name), new Uint8Array(await blob.arrayBuffer()));
+  };
+
+  // Satellite: 256 px tiles, fetched and kept by the main process.
+  const sat = { ...base, basemap: 'satellite' as const };
+  const view = mapView(geo, s, 0.08)!;
   const tiles = visibleTiles(view);
   await warmTiles('satellite', tiles);
   const ready = tiles.filter((t) => getTile('satellite', t)).length;
-  ok('the map pictures arrive (satellite tiles for the ride)', ready > 0, { tiles: tiles.length, ready });
-  const tl: Timeline = { ...addClip(emptyTimeline(), newClip(m.path, m.durationUs, true)), overlays: [o] };
-  const c = new OffscreenCanvas(W, H), x = c.getContext('2d')!;
-  x.fillStyle = '#5a6b3a'; x.fillRect(0, 0, W, H);
-  drawOverlays(x, W, H, tl, T);
-  const withMap = x.getImageData(0, 0, W, H);
-  // The same gauge with no basemap: the picture must differ wherever the imagery is.
-  x.fillStyle = '#5a6b3a'; x.fillRect(0, 0, W, H);
-  drawOverlays(x, W, H, { ...tl, overlays: [{ ...o, basemap: 'none' as const }] }, T);
-  const plain = x.getImageData(0, 0, W, H);
-  let changed = 0;
-  for (let i = 0; i < withMap.data.length; i += 64) if (Math.abs(withMap.data[i]! - plain.data[i]!) + Math.abs(withMap.data[i + 1]! - plain.data[i + 1]!) > 24) changed++;
-  ok('the map is drawn under the track', ready === 0 || changed > 1500, { changed });
-  // The export's way in: it asks for the same map before its first frame, and gets it.
-  const before = visibleTiles(view).filter((t) => getTile('satellite', t)).length;
-  await prepareMapTiles(tl, H);
-  const after = visibleTiles(view).filter((t) => getTile('satellite', t)).length;
-  ok('an export gets its map before the first frame', after >= before && after > 0, { before, after });
-  x.fillStyle = '#5a6b3a'; x.fillRect(0, 0, W, H);
-  drawOverlays(x, W, H, tl, T);
-  const blob = await c.convertToBlob({ type: 'image/png' });
-  await ace.writeFile(await ace.selftestOut('gauges-map.png'), new Uint8Array(await blob.arrayBuffer()));
+  ok('the satellite pictures arrive', ready > 0, { tiles: tiles.length, ready });
+  const satDraw = draw(sat);
+  const plain = draw({ ...base, basemap: 'none' });
+  ok('satellite is drawn under the track', ready === 0 || differs(satDraw.px, plain.px) > 1500, { changed: differs(satDraw.px, plain.px) });
+  await prepareMapTiles(satDraw.tl, H);
+  ok('an export gets its satellite map before the first frame', visibleTiles(view).filter((t) => getTile('satellite', t)).length > 0);
+  draw(sat); await save('gauges-map.png');
+
+  // Trails: one picture from MapLibre + OpenFreeMap's vector tiles.
+  const trail = await warmTrailImage(geo, s);
+  ok('the trail map is drawn (OpenFreeMap)', !!trail);
+  if (!trail) return;
+  const trailO = { ...base, basemap: 'trails' as const };
+  const trailDraw = draw(trailO);
+  ok('the trail map is drawn under the track', differs(trailDraw.px, plain.px) > 1500, { changed: differs(trailDraw.px, plain.px) });
+  await prepareMapTiles(trailDraw.tl, H);
+  ok('an export gets its trail map before the first frame', !!trailImage(geo, s));
+  draw(trailO); await save('gauges-map-trails.png');
 }
 
 /** Every look of every gauge, drawn on a backdrop: a contact sheet, a check each one draws, and its cost. */
@@ -201,7 +219,7 @@ async function designSheet(ok: (n: string, pass: boolean, info?: unknown) => voi
     x.fillStyle = g; x.fillRect(0, 0, W, H);
     for (let i = 0; i < looks.length; i++) {
       const L = looks[i]!, cx = (i % cols) * cellW, cy = Math.floor(i / cols) * cellH;
-      const base = { ...newGaugeOverlay(kind, 0, m.durationUs), animation: 'none' as const, ...lookPatch(L.design, L.style) };
+      const base = { ...newGaugeOverlay(kind, 0, m.durationUs), animation: 'none' as const, ...(kind === 'map' ? { basemap: 'none' as const } : {}), ...lookPatch(L.design, L.style) };
       const o0 = { ...base, x: 0.5, y: 0.5, size: 1 };
       const box = (await import('./overlayRender')).overlayBox(o0, 1, 1);
       const size = Math.min((cellH - 46) / box.h, (cellW - 30) / box.w) / H;

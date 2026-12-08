@@ -214,6 +214,8 @@ export function spectrumColumns(path: string, music: boolean, nearUs = 0): Colum
 
 /** A clip's loudness values, when (some of) its sound is read. */
 export const keptLevels = (path: string): Float32Array | null => levels.get(path) ?? null;
+/** The stable level samples, once the whole source has been analyzed. */
+export const completeSoundLevels = (path: string) => complete.has(keyOf(path, false)) ? keptLevels(path) : null;
 /** For checks: how much of a clip's loudness is known. */
 export function levelsInfo(path: string): { values: number; known: number; done: boolean } | null {
   const l = levels.get(path);

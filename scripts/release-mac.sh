@@ -48,25 +48,25 @@ rm -rf apps/desktop/release
 pnpm install --frozen-lockfile
 pnpm --filter action-cam-editor dist:mac
 R="apps/desktop/release"
-APP_ARM="$R/mac-arm64/Action Cam Editor.app"
-APP_X64="$R/mac/Action Cam Editor.app"
+APP_ARM="$R/mac-arm64/Pluto.app"
+APP_X64="$R/mac/Pluto.app"
 [ -d "$APP_ARM" ] && [ -d "$APP_X64" ] || fail "The build didn't make both apps (Apple Silicon and Intel)."
 
 say "Checking the app starts (hidden)"
 HOST_APP="$APP_ARM"; [ "$(uname -m)" = arm64 ] || HOST_APP="$APP_X64"
 rm -f selftest-out/report.json
-ACE_REPO_ROOT="$ROOT" perl -e 'alarm 180; exec @ARGV' "$HOST_APP/Contents/MacOS/Action Cam Editor" --selftest --selftest-mode=startup || true
+ACE_REPO_ROOT="$ROOT" perl -e 'alarm 180; exec @ARGV' "$HOST_APP/Contents/MacOS/Pluto" --selftest --selftest-mode=startup || true
 [ -f selftest-out/report.json ] || fail "The app didn't finish its start-up check (no selftest-out/report.json)."
 node -e "const r=require('./selftest-out/report.json'); if ((r.fails||[]).length) { console.error(r.fails); process.exit(1) }" || fail "The app's start-up check failed: see selftest-out/report.json. Nothing was uploaded."
 
-say "Zipping the apps (what installed copies update from)"
+say "Zipping the apps (keep the update filenames for existing copies)"
 ditto -c -k --sequesterRsrc --keepParent "$APP_ARM" "$R/Action-Cam-Editor-$V-mac-arm64.zip"
 ditto -c -k --sequesterRsrc --keepParent "$APP_X64" "$R/Action-Cam-Editor-$V-mac-x64.zip"
-DMG_ARM="$R/Action-Cam-Editor-$V-mac-arm64.dmg"
-DMG_X64="$R/Action-Cam-Editor-$V-mac-x64.dmg"
+DMG_ARM="$R/Pluto-$V-mac-arm64.dmg"
+DMG_X64="$R/Pluto-$V-mac-x64.dmg"
 [ -f "$DMG_ARM" ] && [ -f "$DMG_X64" ] || fail "The .dmg files are missing."
 (cd "$R" && shasum -a 512 "Action-Cam-Editor-$V-mac-arm64.zip" "Action-Cam-Editor-$V-mac-x64.zip" \
-  "Action-Cam-Editor-$V-mac-arm64.dmg" "Action-Cam-Editor-$V-mac-x64.dmg" > checksums-mac.txt)
+  "Pluto-$V-mac-arm64.dmg" "Pluto-$V-mac-x64.dmg" > checksums-mac.txt)
 
 say "Adding them to the release"
 # (Checksums last: Mac apps start updating once checksums-mac.txt is there.)

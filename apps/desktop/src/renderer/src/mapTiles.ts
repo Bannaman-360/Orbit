@@ -4,11 +4,11 @@
 //
 // Drawing never waits: the gauge draws whatever is ready and asks for the rest for the next frame.
 
-import type { Basemap } from '@ace/project';
 import { ace } from './api';
 import type { MapTile } from './mapLayout';
 
-export type BasemapKind = Exclude<Basemap, 'none'>;
+/** The pictures fetched a tile at a time (the trail map is drawn by mapTrails.ts instead). */
+export type BasemapKind = 'satellite';
 
 /** About 15 maps at once; enough for the preview, and old ones give way rather than grow forever. */
 const MAX_BITMAPS = 240;

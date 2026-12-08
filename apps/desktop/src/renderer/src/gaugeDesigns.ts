@@ -213,11 +213,24 @@ function sportBar({ ctx, o, r, W, H }: DesignInput) {
   // Slanted segments, lit up to the reading.
   const n = 16, bx = x0 + k + s * 0.1, bw = w - 2 * k - s * 0.2, sw = bw / n, by = y0 + h * 0.52, bh = h * 0.3;
   const lit = Math.round(clamp01(r.fraction) * n);
-  for (let i = 0; i < n; i++) {
-    ctx.fillStyle = i < lit ? (i > n * 0.8 ? '#ff3b30' : o.accent) : 'rgba(255,255,255,0.14)';
-    const x = bx + i * sw;
-    ctx.beginPath(); ctx.moveTo(x + sw * 0.35, by); ctx.lineTo(x + sw * 0.9, by); ctx.lineTo(x + sw * 0.55, by + bh); ctx.lineTo(x, by + bh); ctx.closePath(); ctx.fill();
-  }
+  const red = Math.floor(n * 0.8) + 1;
+  const segments = (from: number, to: number, color: string) => {
+    if (from >= to) return;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = from; i < to; i++) {
+      const x = bx + i * sw;
+      ctx.moveTo(x + sw * 0.35, by);
+      ctx.lineTo(x + sw * 0.9, by);
+      ctx.lineTo(x + sw * 0.55, by + bh);
+      ctx.lineTo(x, by + bh);
+      ctx.closePath();
+    }
+    ctx.fill();
+  };
+  segments(0, Math.min(lit, red), o.accent);
+  segments(red, lit, '#ff3b30');
+  segments(lit, n, 'rgba(255,255,255,0.14)');
 }
 
 /** A ruler scrolling past a fixed pointer, like an aircraft's speed tape (horizontal). */
@@ -240,12 +253,18 @@ function tape({ ctx, o, r, W, H, around }: DesignInput) {
     ctx.strokeStyle = rgba(o.color, 0.8); ctx.fillStyle = rgba(o.color, 0.85);
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
     ctx.font = font(o, s * 0.16, 600, false);
+    const major = new Path2D(), minor = new Path2D();
     for (let i = first; i * step <= v + span / 2; i++) {
       const x = cx + (i * step - v) * pxPer, big = i % 5 === 0;
-      ctx.lineWidth = Math.max(1, s * (big ? 0.022 : 0.012));
-      ctx.beginPath(); ctx.moveTo(x, y0 + h); ctx.lineTo(x, y0 + h - s * (big ? 0.22 : 0.12)); ctx.stroke();
+      const ticks = big ? major : minor;
+      ticks.moveTo(x, y0 + h);
+      ticks.lineTo(x, y0 + h - s * (big ? 0.22 : 0.12));
       if (big) ctx.fillText(String(+(i * step).toFixed(1)), x, y0 + h - s * 0.3);
     }
+    ctx.lineWidth = Math.max(1, s * 0.012);
+    ctx.stroke(minor);
+    ctx.lineWidth = Math.max(1, s * 0.022);
+    ctx.stroke(major);
     // Where it is heading: a short trend arrow from the reading 1 s from now.
     const ahead = around?.(1e6);
     if (ahead !== undefined && Number.isFinite(ahead)) {

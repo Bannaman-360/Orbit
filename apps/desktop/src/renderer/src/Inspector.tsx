@@ -1351,11 +1351,11 @@ function OverlayPanel(p: InspectorProps & { overlay: Overlay }) {
               {p.gaugeNote && <p className="hint gauge-note">{p.gaugeNote}</p>}
               <GaugeLookPicker o={o} onPick={(design, style) => p.onOverlay(lookPatch(design, style), 'ov-look')} />
               {o.kind === 'map' && <>
-                <label className="field" title="What is drawn under the route: real satellite pictures, street pictures, or none. It needs the internet the first time; the map is kept on this computer afterwards.">
+                <label className="field" title="What is drawn under the route: a trail and street map from OpenStreetMap (no account), satellite pictures, or none. Either map is kept on this computer once it has been seen.">
                   Map
-                  <Seg value={o.basemap ?? 'satellite'} options={[['satellite', 'Satellite'], ['streets', 'Streets'], ['none', 'None']]} onChange={(v) => p.onOverlay({ basemap: v === 'satellite' ? undefined : v }, 'ov-basemap')} />
+                  <Seg value={o.basemap ?? 'satellite'} options={[['satellite', 'Satellite'], ['trails', 'Trails'], ['none', 'None']]} onChange={(v) => p.onOverlay({ basemap: v === 'satellite' ? undefined : v }, 'ov-basemap')} />
                 </label>
-                <p className="hint">Satellite or street pictures of where the clip was ridden, under the route. Downloaded once and kept on this computer; the map service’s credit is drawn on the map. None keeps just the route, to work without the internet.</p>
+                <p className="hint">Trails draws a street and trail map of where the clip was ridden, from OpenStreetMap — no account. Satellite shows pictures of the ground instead. Either is drawn once and kept on this computer, with the map’s credit in its corner; None keeps just the route, to work without the internet.</p>
               </>}
               <div className="row-buttons"><button title="Gives every gauge this design (each in the closest type it comes in)" onClick={() => p.onGaugeDesignAll(o.design ?? 'classic')}>Use this design for all gauges</button></div>
               {o.kind !== 'timer' && (p.gaugeSources.length > 0 || o.sourceClipId) && (

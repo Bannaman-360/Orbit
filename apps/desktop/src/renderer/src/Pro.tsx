@@ -5,10 +5,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { FREE_HD_PER_MONTH, groupProUses, TRIAL_DAYS, type ProUse } from '@ace/project';
+import { APP_NAME } from '../../brand';
 import { ace, type LicenceState } from './api';
 import { overlayRoot } from './ui/drag';
 
-const FREE: LicenceState = { plan: 'free', trialUsed: false, hdUsed: 0, hdLimit: FREE_HD_PER_MONTH, resetsAt: 0, canBuy: false, appName: 'Action Cam Editor' };
+const FREE: LicenceState = { plan: 'free', trialUsed: false, hdUsed: 0, hdLimit: FREE_HD_PER_MONTH, resetsAt: 0, canBuy: false, appName: APP_NAME };
 let current: LicenceState | null = null;
 const listeners = new Set<() => void>();
 const set = (s: LicenceState) => { current = s; for (const l of listeners) l(); };

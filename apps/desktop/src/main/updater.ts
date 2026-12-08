@@ -89,7 +89,7 @@ export function setupUpdater(o: { enabled: boolean; send: (s: UpdateState) => vo
   const limit = { request: o.test?.limits?.request ?? REQUEST_MS, stall: o.test?.limits?.stall ?? STALL_MS, check: o.test?.limits?.check ?? CHECK_MS };
   const fetchOk = async (url: string, accept?: string, signal: AbortSignal = AbortSignal.timeout(limit.request)) => {
     try {
-      const r = await net.fetch(url, { signal, headers: { 'User-Agent': 'ActionCamEditor-Updater', ...(accept ? { Accept: accept } : {}) } });
+      const r = await net.fetch(url, { signal, headers: { 'User-Agent': 'Pluto-Updater', ...(accept ? { Accept: accept } : {}) } });
       if (!r.ok) throw new Error(`${url.replace(/^https:\/\/[^/]+/, '')} answered ${r.status}`);
       return r;
     } catch (e) {
@@ -126,6 +126,7 @@ export function setupUpdater(o: { enabled: boolean; send: (s: UpdateState) => vo
     return null;
   };
   const macBundle = () => path.resolve(app.getPath('exe'), '..', '..', '..');
+  // Stable asset names let older versions update to Pluto from the same feed.
   const assetName = (v: string) => (mac ? `Action-Cam-Editor-${v}-mac-${arch === 'arm64' ? 'arm64' : 'x64'}.zip` : `Action-Cam-Editor-${v}-setup.exe`);
 
   /** Downloads to `to`, reporting progress; returns the file's sha512 (hex). */

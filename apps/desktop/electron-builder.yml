@@ -8,7 +8,7 @@
 #   Windows: set CSC_LINK (the .pfx file) and CSC_KEY_PASSWORD in the environment, and remove
 #        `signAndEditExecutable: false`.
 appId: app.actioncameditor.desktop
-productName: Action Cam Editor
+productName: Pluto
 copyright: Copyright © 2026
 directories:
   output: release
@@ -27,8 +27,8 @@ extraResources:
     to: THIRD-PARTY-NOTICES.txt
 fileAssociations:
   - ext: acproj
-    name: Action Cam Editor Project
-    description: Action Cam Editor project
+    name: Pluto Project
+    description: Pluto project
     role: Editor
     rank: Owner
   - ext: ["360", "mp4", "mov", "lrv"]
@@ -50,13 +50,13 @@ mac:
     NSHighResolutionCapable: true
     LSMinimumSystemVersion: "12.0"
 dmg:
-  title: Action Cam Editor
+  title: Pluto
   icon: build/icon.icns
   window: { width: 560, height: 360 }
   contents:
     - { x: 150, y: 180 }
     - { x: 410, y: 180, type: link, path: /Applications }
-  artifactName: Action-Cam-Editor-${version}-mac-${arch}.${ext}
+  artifactName: Pluto-${version}-mac-${arch}.${ext}
 
 win:
   icon: build/icon.png
@@ -73,7 +73,8 @@ nsis:
   runAfterFinish: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: Action Cam Editor
+  shortcutName: Pluto
+  # Keep the installer’s update filename for copies that predate the rename.
   artifactName: Action-Cam-Editor-${version}-setup.${ext}
 portable:
-  artifactName: Action-Cam-Editor-${version}-portable.${ext}
+  artifactName: Pluto-${version}-portable.${ext}

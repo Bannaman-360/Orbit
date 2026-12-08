@@ -138,8 +138,8 @@ export function Welcome({ name, onImport, onCard, onTour, onOpen, onClose }: { n
   return (
     <div className="modal-backdrop welcome-backdrop">
       <div className="modal welcome" role="dialog" aria-label={`Welcome to ${name}`}>
-        <div className="welcome-mark"><Icon name="gauge" size={34} /></div>
-        <h1>Welcome to {name}</h1>
+        <div className="welcome-mark" aria-hidden="true" />
+        <h1 aria-label={`Welcome to ${name}`}><span className="welcome-wordmark" aria-hidden="true" /></h1>
         <p className="welcome-sub">Edit your GoPro and action-camera rides: aim 360 shots after the fact, smooth out the bumps, add speed and airtime, and share.</p>
         <div className="welcome-level" role="group" aria-label="How much editing have you done?">
           <span>How much editing have you done?</span>

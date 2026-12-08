@@ -7,6 +7,7 @@ import { mapView, visibleTiles } from './mapLayout';
 import { getMedia, mediaNow } from './media';
 import { gaugeSource } from './overlayRender';
 import { warmTiles } from './mapTiles';
+import { warmTrailImage } from './mapTrails';
 
 /** Fetches what every map gauge in the timeline shows; returns how many tiles became ready. */
 export async function prepareMapTiles(tl: Timeline, H: number, signal?: AbortSignal): Promise<number> {
@@ -15,7 +16,6 @@ export async function prepareMapTiles(tl: Timeline, H: number, signal?: AbortSig
     if (o.kind !== 'map') continue;
     const basemap = o.basemap ?? 'satellite';
     if (basemap === 'none' || o.size <= 0) continue;
-    const kind = basemap === 'streets' ? 'streets' : 'satellite';
     // The ride data under a gauge can change at a cut; each clip under it has its own route.
     // Sampling is enough to catch every clip the gauge goes over, without knowing where the cuts are.
     const span = o.endUs - o.startUs;
@@ -32,9 +32,13 @@ export async function prepareMapTiles(tl: Timeline, H: number, signal?: AbortSig
       // (An export may start before the clip has been opened for the preview.)
       const m = mediaNow(at.clip.mediaPath) ?? await getMedia(at.clip.mediaPath).catch(() => null);
       if (!m?.telemetry.hasGps) continue;
+      if (basemap === 'trails') {
+        if (await warmTrailImage(m.telemetry.geo, o.size * H)) loaded++;
+        continue;
+      }
       const view = mapView(m.telemetry.geo, o.size * H, o.style === 'round' ? 0.18 : 0.08);
       if (!view) continue;
-      loaded += await warmTiles(kind, visibleTiles(view));
+      loaded += await warmTiles('satellite', visibleTiles(view));
     }
   }
   return loaded;

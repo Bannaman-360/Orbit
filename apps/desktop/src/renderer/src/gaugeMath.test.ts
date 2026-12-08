@@ -31,6 +31,20 @@ describe('steady gauges', () => {
       expect(shared).toBeGreaterThan(n - 3);
     }
   });
+  it('reuses the scrolling grid without changing the graph after a seek', () => {
+    const bins = new Map<number, number>();
+    let reads = 0;
+    const measure = (t: number) => { reads++; return f(t); };
+    scrollingGraph(measure, 20 * S, 10 * S, 120, 0, bins);
+    reads = 0;
+    const next = 20 * S + 16_667;
+    expect(scrollingGraph(measure, next, 10 * S, 120, 0, bins)).toEqual(scrollingGraph(f, next, 10 * S, 120, 0));
+    expect(reads).toBeLessThan(30);
+    for (const now of [55 * S, 3 * S, 20 * S]) {
+      expect(scrollingGraph(measure, now, 10 * S, 120, 0, bins)).toEqual(scrollingGraph(f, now, 10 * S, 120, 0));
+      expect(bins.size).toBeLessThanOrEqual(360);
+    }
+  });
   it('ends exactly at now and keeps peaks', () => {
     const g = scrollingGraph(f, 30 * S, 10 * S, 120);
     expect(g[g.length - 1]!.x).toBe(1);

@@ -18,7 +18,7 @@ const OUT = path.join(APP, 'resources/THIRD-PARTY-NOTICES.txt');
 
 /** Libraries the app's code imports at run time (bundled by electron-vite), from apps/desktop and packages/*. */
 const ROOTS = [
-  ['react', APP], ['react-dom', APP], ['mediabunny', APP], ['onnxruntime-web', APP],
+  ['react', APP], ['react-dom', APP], ['maplibre-gl', APP], ['mediabunny', APP], ['onnxruntime-web', APP],
   ['mp4box', path.join(ROOT, 'packages/engine')], ['gopro-telemetry', path.join(ROOT, 'packages/telemetry')],
 ];
 
@@ -87,6 +87,8 @@ const NO_FILE = {
   'onnxruntime-web': () => MIT('Copyright (c) Microsoft Corporation'),
   'onnxruntime-common': () => MIT('Copyright (c) Microsoft Corporation'),
   'guid-typescript': () => ISC('Copyright (c) Nicolas Gentile (NicolasDeveloper)'),
+  // (Ships no licence file; its package.json says MIT, author Gary Court.)
+  'murmurhash-js': () => MIT('Copyright (c) Gary Court'),
 };
 
 const LICENCE_FILE = /^(licen[cs]e|copying|notice)(\.|-|$)/i;
@@ -109,7 +111,7 @@ function libraries() {
     const key = `${pkg.name}@${pkg.version}`;
     if (seen.has(key)) return;
     const files = readdirSync(dir).filter((f) => LICENCE_FILE.test(f)).sort();
-    const text = files.map((f) => readFileSync(path.join(dir, f), 'utf8').trim()).join('\n\n') || NO_FILE[pkg.name]?.() || '';
+    const text = files.map((f) => readFileSync(path.join(dir, f), 'utf8').replace(/\r\n/g, '\n').trim()).join('\n\n') || NO_FILE[pkg.name]?.() || '';
     const licence = typeof pkg.license === 'string' ? pkg.license : pkg.license?.type ?? 'see below';
     seen.set(key, { name: pkg.name, version: pkg.version, licence, home: pkg.homepage ?? (typeof pkg.repository === 'string' ? pkg.repository : pkg.repository?.url) ?? '', text });
     // (Type definitions are only read while building: none of them ships.)
@@ -125,9 +127,9 @@ function build() {
   const missing = libs.filter((l) => !l.text);
   if (missing.length) throw new Error(`No licence file in: ${missing.map((l) => l.name).join(', ')}`);
   const parts = [
-    'Action Cam Editor: third-party notices',
+    'Pluto: third-party notices',
     '',
-    'Action Cam Editor uses the software and AI models listed here. Each is the work of its authors',
+    'Pluto uses the software and AI models listed here. Each is the work of its authors',
     'and is used under the licence shown with it. Made by scripts/third-party-notices.mjs.',
     '',
     RULE, 'AI MODELS (downloaded the first time a tool needs them)', RULE,
@@ -136,14 +138,16 @@ function build() {
   parts.push('', RULE, 'LIBRARIES', RULE);
   for (const l of libs) parts.push('', `${l.name} ${l.version} (${l.licence})`, ...(l.home ? [l.home.replace(/^git\+/, '')] : []), '', l.text, '', '-'.repeat(78));
   parts.push('', RULE, 'MAP PICTURES', RULE, '',
-    'The GPS map gauge can show real map pictures, fetched when a gauge is shown and kept on this',
-    'computer. They come from Esri’s public map services and are drawn with their credit:',
+    'The GPS map gauge can show real map pictures, drawn when a gauge is shown and kept on this',
+    'computer, with their credit on the map:',
     '',
-    'Satellite pictures: Esri, Maxar, Earthstar Geographics, and the GIS User Community.',
-    'Street pictures: Esri, HERE, Garmin, OpenStreetMap contributors, and the GIS User Community.',
+    'Trail maps: map data © OpenStreetMap contributors (ODbL), tiles from OpenFreeMap, map style and',
+    'schema © OpenMapTiles. The map is drawn by MapLibre GL JS (listed below).',
     '',
-    'The pictures are used under the Esri Master License Agreement; the app asks for no map key.',
-    'The tiles are shown only inside the editor and its exports.',
+    'Satellite pictures: Esri, Maxar, Earthstar Geographics, and the GIS User Community, under the',
+    'Esri Master License Agreement; the app asks for no map key.',
+    '',
+    'The pictures are shown only inside the editor and its exports.',
     '', RULE, 'OTHER PARTS', RULE, '',
     'FFmpeg: an LGPL 2.1 build with no GPL or non-free parts. Its licence and the source it was built',
     'from are in the ffmpeg folder next to this file.',

@@ -117,12 +117,13 @@ describe('updates', () => {
     const s = await setup('0.1.0-beta.3', 'win32', async () => 'The portable version can’t update itself.').u.check();
     expect(s).toEqual({ state: 'manual', version: '0.1.0-beta.4', url: 'https://github.com/x/y/releases/tag/v0.1.0-beta.4', why: 'The portable version can’t update itself.' });
   });
-  it.skipIf(process.platform !== 'darwin')('unpacks the Mac app from its zip, ready to swap in', async () => {
+  it.skipIf(process.platform !== 'darwin')('unpacks Pluto from the existing Mac update asset name', async () => {
     const work = path.join(root, 'macbuild');
-    await mkdir(path.join(work, 'Action Cam Editor.app', 'Contents'), { recursive: true });
-    await writeFile(path.join(work, 'Action Cam Editor.app', 'Contents', 'Info.plist'), 'beta 4');
+    const bundle = path.join(work, 'Pluto.app');
+    await mkdir(path.join(bundle, 'Contents'), { recursive: true });
+    await writeFile(path.join(bundle, 'Contents', 'Info.plist'), 'beta 4');
     const zip = path.join(root, 'app.zip');
-    await sh('/usr/bin/ditto', ['-c', '-k', '--keepParent', path.join(work, 'Action Cam Editor.app'), zip]);
+    await sh('/usr/bin/ditto', ['-c', '-k', '--keepParent', bundle, zip]);
     const bytes = await readFile(zip);
     await publish([await release('v0.1.0-beta.4', { 'Action-Cam-Editor-0.1.0-beta.4-mac-arm64.zip': bytes, 'checksums-mac.txt': `${sha512(bytes)}  Action-Cam-Editor-0.1.0-beta.4-mac-arm64.zip\n` })]);
     const { u } = setup('0.1.0-beta.3', 'darwin');
@@ -141,11 +142,11 @@ describe.skipIf(process.platform !== 'darwin')('the Mac swap', () => {
     await sh('/bin/sh', [f, '999999', newApp, dest]);
   };
   const appDir = async (where: string, text: string) => { await mkdir(path.join(where, 'Contents'), { recursive: true }); await writeFile(path.join(where, 'Contents', 'Info.plist'), text); };
-  it('replaces the app with the new one', async () => {
+  it('installs the renamed bundle at the existing app path', async () => {
     const d = path.join(root, 'swap1');
     await appDir(path.join(d, 'Applications', 'Action Cam Editor.app'), 'old');
-    await appDir(path.join(d, 'new', 'Action Cam Editor.app'), 'new');
-    await run(path.join(d, 'new', 'Action Cam Editor.app'), path.join(d, 'Applications', 'Action Cam Editor.app'));
+    await appDir(path.join(d, 'new', 'Pluto.app'), 'new');
+    await run(path.join(d, 'new', 'Pluto.app'), path.join(d, 'Applications', 'Action Cam Editor.app'));
     expect(await readFile(path.join(d, 'Applications', 'Action Cam Editor.app', 'Contents', 'Info.plist'), 'utf8')).toBe('new');
     expect(existsSync(path.join(d, 'Applications', 'Action Cam Editor.app.updating-old'))).toBe(false);
   });

@@ -90,7 +90,7 @@ async function fetchFile(url: string, to: string, f: ModelFile, signal: AbortSig
   const alive = () => { clearTimeout(stall); stall = setTimeout(stop, stallMs); };
   alive();
   try {
-    const r = await net.fetch(url, { signal: abort.signal, headers: { 'User-Agent': 'ActionCamEditor-Models' } });
+    const r = await net.fetch(url, { signal: abort.signal, headers: { 'User-Agent': 'Pluto-Models' } });
     if (!r.ok || !r.body) throw new Error(`the server answered ${r.status}`);
     const hash = createHash('sha256');
     const fh = await open(to, 'w');

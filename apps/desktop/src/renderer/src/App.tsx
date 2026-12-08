@@ -1,3 +1,4 @@
+import { APP_NAME } from '../../brand';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { gpuLosses, MIN_FISHEYE, onDeviceLost, parseCube, ReframeRenderer } from '@ace/media360';
 import {
@@ -2119,7 +2120,7 @@ export function App() {
   // --- First launch: welcome screen and tour -----------------------------------------------------
   const [welcome, setWelcome] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
-  const [appName, setAppName] = useState('Action Cam Editor');
+  const [appName, setAppName] = useState(APP_NAME);
   useEffect(() => {
     void ace.info().then((info) => {
       if (info.name) setAppName(info.name);
@@ -3054,7 +3055,7 @@ export function App() {
     <div className="app">
       {top && mainBar}
       {/* Without a toolbar at the top, the window still needs somewhere to be dragged from. */}
-      {platformMac && (!mainBar || !top) && <div className="titlebar">Action Cam Editor</div>}
+      {platformMac && (!mainBar || !top) && <div className="titlebar"><span className="titlebar-mark" aria-hidden="true" />{appName}</div>}
       <Dock panels={panels} front={sel && sel.kind !== 'layer' && frontOff !== selKey ? 'selection' : null} onFront={(p) => setFrontOff(p === 'selection' ? '' : selKey)} />
       {!top && mainBar}
 

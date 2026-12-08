@@ -12,7 +12,6 @@ import path from 'node:path';
 
 const SOURCES = {
   satellite: (z: number, x: number, y: number) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
-  streets: (z: number, x: number, y: number) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`,
 } as const;
 type Kind = keyof typeof SOURCES;
 
@@ -32,6 +31,10 @@ const isTile = (z: unknown, x: unknown, y: unknown) => {
 
 const cacheDir = () => path.join(app.getPath('userData'), 'map');
 const fileFor = (kind: Kind, z: number, x: number, y: number) => path.join(cacheDir(), kind, String(z), String(x), `${y}.img`);
+/** Rendered trail maps, kept by the renderer (one picture per clip). */
+const trailsDir = () => path.join(app.getPath('userData'), 'map-pictures');
+const imageFile = (key: string) => path.join(trailsDir(), `${key}.png`);
+const isKey = (k: unknown): k is string => typeof k === 'string' && /^[a-z0-9-]{8,80}$/.test(k);
 
 /** A tile kept from last time, or null. */
 async function fromDisk(file: string): Promise<Uint8Array | null> {
@@ -50,7 +53,7 @@ async function download(kind: Kind, z: number, x: number, y: number): Promise<Ui
   try {
     const r = await net.fetch(SOURCES[kind](z, x, y), {
       signal: stop.signal,
-      headers: { 'User-Agent': `ActionCamEditor/${app.getVersion()} (map gauge)` },
+      headers: { 'User-Agent': `Pluto/${app.getVersion()} (map gauge)` },
     });
     if (!r.ok || !/^image\//i.test(r.headers.get('content-type') ?? '')) return null;
     const bytes = new Uint8Array(await r.arrayBuffer());
@@ -99,6 +102,22 @@ async function batch(kind: Kind, list: [number, number, number][]): Promise<(Uin
 export function setupMapTiles() {
   ipcMain.handle('map:tile', (_e, kind: unknown, z: unknown, x: unknown, y: unknown) =>
     isKind(kind) && isTile(z, x, y) ? tile(kind, z as number, x as number, y as number) : null);
+  ipcMain.handle('map:image-read', async (_e, key: unknown) => {
+    if (!isKey(key)) return null;
+    try {
+      const b = await readFile(imageFile(key));
+      return b.length > 200 && b.length < 12_000_000 ? new Uint8Array(b) : null;
+    } catch { return null; }
+  });
+  ipcMain.handle('map:image-write', async (_e, key: unknown, data: unknown) => {
+    if (!isKey(key) || !(data instanceof Uint8Array) || data.length < 200 || data.length > 12_000_000) return false;
+    const file = imageFile(key);
+    await mkdir(path.dirname(file), { recursive: true });
+    // (Written beside it and renamed, so a quit halfway never leaves half a picture.)
+    await writeFile(`${file}.part`, data);
+    await rename(`${file}.part`, file);
+    return true;
+  });
   ipcMain.handle('map:tiles', async (_e, kind: unknown, list: unknown) => {
     if (!isKind(kind) || !Array.isArray(list)) return [];
     const items = list.slice(0, MAX_BATCH);

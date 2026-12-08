@@ -75,13 +75,13 @@ export interface Overlay {
   listen?: 'clip' | 'music';
   /** Text: a caption made by auto subtitles (replaced when they are made again, saved in the .srt). */
   caption?: boolean;
-  /** Map gauge: the real map under the track. Missing = satellite (the plain square only when 'none'). */
+  /** Map gauge: the map under the track. Missing = satellite (the plain square only when 'none'). */
   basemap?: Basemap;
 }
 
-/** What a map gauge is drawn on: real imagery, streets, or just the track on a plain panel. */
-export type Basemap = 'satellite' | 'streets' | 'none';
-export const BASEMAPS: [Basemap, string][] = [['satellite', 'Satellite'], ['streets', 'Streets'], ['none', 'None']];
+/** What a map gauge is drawn on: satellite pictures, a trail map, or just the track on a plain panel. */
+export type Basemap = 'satellite' | 'trails' | 'none';
+export const BASEMAPS: [Basemap, string][] = [['satellite', 'Satellite'], ['trails', 'Trails'], ['none', 'None']];
 
 /** A path for text: an arc, a wave, a full circle, or a line drawn by hand. */
 export interface TextPath {
@@ -344,12 +344,14 @@ const GAUGE_SPOT: Record<GaugeKind, Partial<Overlay>> = {
 };
 
 export function newGaugeOverlay(kind: GaugeKind, startUs: number, endUs: number): Overlay {
-  return { ...BASE, background: 'shadow', animation: 'fade', ...GAUGE_SPOT[kind], ...(kind === 'map' ? { basemap: 'satellite' as const } : {}), id: newId('o'), kind, startUs, endUs, font: 'condensed' };
+  return { ...BASE, background: 'shadow', animation: 'fade', ...GAUGE_SPOT[kind], ...(kind === 'map' ? { basemap: 'trails' as const } : {}), id: newId('o'), kind, startUs, endUs, font: 'condensed' };
 }
 
 /** Fills in anything missing from an overlay loaded from an older project. */
 export function fixOverlay(o: Partial<Overlay>): Overlay {
   const out = { ...BASE, id: newId('o'), kind: 'text', startUs: 0, endUs: 3_000_000, ...o } as Overlay;
+  // 'streets' was the short-lived name of the same idea; those projects get the trail map.
+  if ((out.basemap as string | undefined) === 'streets') out.basemap = 'trails';
   if (out.basemap !== undefined && !BASEMAPS.some(([b]) => b === out.basemap)) delete out.basemap;
   if (out.title !== undefined && !titleTemplate(out.title)) delete out.title;
   if (out.subtitle !== undefined && typeof out.subtitle !== 'string') delete out.subtitle;

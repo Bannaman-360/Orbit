@@ -87,6 +87,31 @@ describe('wind cleanup from the voice cleanup', () => {
     expect(l!.some((v, i) => Math.abs(v - r![i]!) > 1e-3)).toBe(true);
   });
 
+  it('preserves quiet broadband ambience during a sound and in the following pause', () => {
+    const detail = tone(n, 6500, 0.018);
+    detail.fill(0, n / 2);
+    const noisy = [37, 41].map((seed) => {
+      const noise = rng(seed);
+      return Float32Array.from(detail, (v) => v + 0.025 * noise());
+    });
+    const amount = aiClean(cleanSound({ windClean: 1 }))!.amount;
+    const output = windFromCleaned(noisy, detail, SR, amount);
+    for (const [c, channel] of output.entries()) {
+      for (const end of [n / 2, n]) {
+        const before = noisy[c]!.subarray(0, end), after = channel.subarray(0, end);
+        expect(Math.abs(db(band(before, 8000, 16000), band(after, 8000, 16000)))).toBeLessThan(0.05);
+      }
+      expect(Math.abs(db(band(detail.subarray(0, n / 2), 6400, 6600),
+        band(channel.subarray(0, n / 2), 6400, 6600)))).toBeLessThan(1);
+    }
+  });
+
+  it('keeps a low engine note the voice model discarded', () => {
+    const motor = tone(n, 93, 0.12);
+    const [out] = windFromCleaned([motor], new Float32Array(n), SR, 0.8);
+    expect(Math.abs(db(band(motor, 80, 110), band(out!, 80, 110)))).toBeLessThan(0.5);
+  });
+
   it('changes nothing at no amount or when the AI took nothing out', () => {
     for (const [out] of [windFromCleaned([L, R], cleaned, SR, 0), windFromCleaned([L, L], L, SR, 1)]) {
       let err = 0;

@@ -3,7 +3,7 @@
 // control and clicks it, a caption says what's happening), checks each result, and ends with a
 // list of what worked. Run hidden (scripts/selftest.sh walk) it does the same quickly, as a check.
 //
-// Each feature has `release: 'next'` until a beta has it: scripts/release-prep.sh then writes the
+// Each feature has `release: '0.1.0-beta.33'` until a beta has it: scripts/release-prep.sh then writes the
 // version there, so the walkthrough only shows what's new. `--selftest-all=1` shows every feature.
 // A new feature adds its walkthrough here, with release 'next', in the same change.
 
@@ -17,6 +17,7 @@ import { clipPixels } from './shotMatchRun';
 import { sleep } from './sleep';
 import { voiceState } from './voiceClean';
 import { getTile } from './mapTiles';
+import { trailImage, warmTrailImage } from './mapTrails';
 import { mapView, visibleTiles } from './mapLayout';
 
 const S = 1e6;
@@ -176,7 +177,7 @@ const pct = (x: number) => `${Math.round(x * 100)}%`;
 const FEATURES: Feature[] = [
   {
     name: 'Real map under the GPS gauge',
-    release: 'next',
+    release: '0.1.0-beta.33',
     async run(w) {
       const ride = await w.media('GS010004.360');
       if (!w.check('the GPS ride is there (fixtures/max2/GS010004.360)', !!ride?.telemetry.hasGps)) return;
@@ -186,33 +187,35 @@ const FEATURES: Feature[] = [
       const o = { ...newGaugeOverlay('map', 0, len), x: 0.78, y: 0.72, size: 0.36 };
       w.api.setTimeline({ ...addClip(emptyTimeline(), clip), overlays: [o] });
       w.api.player.seek(150 * S);
-      await w.say('A real map', 'The GPS gauge now shows real satellite pictures of where you rode, with the route on top and the part already ridden in colour.', 3200);
-      const tiles = () => { const v = mapView(ride!.telemetry.geo, o.size * 720); return v ? visibleTiles(v) : []; };
-      const arrived = await w.until(() => tiles().some((t) => getTile('satellite', t)), 45_000);
-      w.check('satellite pictures of the ride arrive', arrived, { tiles: tiles().length, ready: tiles().filter((t) => getTile('satellite', t)).length });
+      await w.say('A real map', 'The GPS gauge now shows a real trail and street map of where you rode, on top of the video, with the route and the part already ridden in colour.', 3200);
+      void warmTrailImage(ride!.telemetry.geo, o.size * 720);
+      const arrived = await w.until(() => !!trailImage(ride!.telemetry.geo, o.size * 720), 45_000);
+      w.check('the trail map of the ride is drawn', arrived);
       await w.wait(900);
       await w.clickAt(o.x, o.y);
       const look = () => document.querySelector<HTMLElement>('[data-section="Look"]');
       if (!w.check('the map gauge opens its Look section', !!(await w.section('Look')))) return;
       const pick = (label: string) => [...(look()?.querySelectorAll<HTMLButtonElement>('.seg button') ?? [])].find((b) => b.textContent?.trim() === label);
-      await w.say('Satellite or streets', 'The map can be satellite pictures, street pictures, or none.', 1800);
-      await w.click(pick('Streets'));
-      w.check('Streets draws streets', w.api.getTimeline().overlays[0]?.basemap === 'streets', w.api.getTimeline().overlays[0]?.basemap);
-      await w.wait(1600);
+      await w.say('Trails, satellite or none', 'Trails is a map from OpenStreetMap, with no account. Satellite shows pictures of the ground. None keeps just the route, for working offline.', 2600);
+      await w.click(pick('Satellite'));
+      w.check('Satellite is chosen', (w.api.getTimeline().overlays[0]?.basemap ?? 'satellite') === 'satellite', w.api.getTimeline().overlays[0]?.basemap);
+      const tiles = () => { const v = mapView(ride!.telemetry.geo, o.size * 720); return v ? visibleTiles(v) : []; };
+      w.check('satellite pictures arrive', await w.until(() => tiles().some((t) => getTile('satellite', t)), 30_000), { tiles: tiles().length });
+      await w.wait(1400);
       await w.click(pick('None'));
       w.check('None keeps just the route, for working offline', w.api.getTimeline().overlays[0]?.basemap === 'none', w.api.getTimeline().overlays[0]?.basemap);
       await w.wait(1200);
-      await w.click(pick('Satellite'));
-      w.check('Satellite brings the pictures back', (w.api.getTimeline().overlays[0]?.basemap ?? 'satellite') === 'satellite', w.api.getTimeline().overlays[0]?.basemap);
+      await w.click(pick('Trails'));
+      w.check('Trails brings the trail map back', w.api.getTimeline().overlays[0]?.basemap === 'trails', w.api.getTimeline().overlays[0]?.basemap);
       await w.wait(1200);
-      await w.say('The credit', 'The small print on the map credits the pictures, as the map service asks.', 1800);
+      await w.say('The credit', 'The small print on the map credits the map data, as its terms ask.', 1800);
       await w.play(150 * S, 4);
       await ace.capture('walk-map');
     },
   },
   {
     name: 'Shot match',
-    release: 'next',
+    release: '0.1.0-beta.33',
     async run(w) {
       const gx = await w.media('GX010133.MP4');
       if (!w.check('the test clip is there (fixtures/max2/GX010133.MP4)', !!gx)) return;
@@ -272,7 +275,7 @@ const FEATURES: Feature[] = [
   },
   {
     name: 'Voice cleanup',
-    release: 'next',
+    release: '0.1.0-beta.33',
     async run(w) {
       const clean = await speech48();
       if (!w.check('the speech test file is there (scripts/make-speech-fixture.sh makes it)', !!clean)) return;
@@ -307,7 +310,7 @@ const FEATURES: Feature[] = [
   },
   {
     name: 'Wind cleanup (Windy ride)',
-    release: 'next',
+    release: '0.1.0-beta.33',
     async run(w) {
       const clean = await speech48();
       if (!w.check('the speech test file is there (scripts/make-speech-fixture.sh makes it)', !!clean)) return;
@@ -332,7 +335,7 @@ const FEATURES: Feature[] = [
   },
   {
     name: 'Smart reframe',
-    release: 'next',
+    release: '0.1.0-beta.33',
     async run(w) {
       const [m1, m2] = [await w.media('GS010083.360'), await w.media('GS010120.360')];
       if (!w.check('the test rides are there (fixtures/max2/GS010083.360, GS010120.360)', !!m1 && !!m2)) return;
@@ -382,7 +385,7 @@ const FEATURES: Feature[] = [
   },
   {
     name: 'Auto edit: View',
-    release: 'next',
+    release: '0.1.0-beta.33',
     async run(w) {
       const lap = await w.media('GS010083.360');
       const song = `${(await ace.info()).fixtures}/synthetic/beats-120.wav`;
@@ -416,7 +419,7 @@ const FEATURES: Feature[] = [
   },
   {
     name: 'Smart reframe: zoom and fisheye on every keyframe',
-    release: 'next',
+    release: '0.1.0-beta.33',
     async run(w) {
       const lap = await w.media('GS010083.360');
       if (!w.check('the test ride is there (fixtures/max2/GS010083.360)', !!lap)) return;
@@ -454,7 +457,7 @@ const FEATURES: Feature[] = [
   },
   {
     name: 'Text edit',
-    release: 'next',
+    release: '0.1.0-beta.33',
     async run(w) {
       const speech = await speechClip();
       if (!w.check('the speech test file is there (scripts/make-speech-fixture.sh makes it)', !!speech)) return;

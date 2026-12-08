@@ -1,4 +1,4 @@
-# Installing and building Action Cam Editor
+# Installing and building Pluto
 
 ## For people installing it
 
@@ -8,7 +8,7 @@ drag the app onto **Applications**.
 
 The app isn't signed by Apple yet, so the first time it opens macOS says it can't check it.
 - macOS 15 and later: click **Done**, then open **System Settings → Privacy & Security**, scroll
-  down and click **Open Anyway** next to "Action Cam Editor", then **Open**.
+  down and click **Open Anyway** next to "Pluto", then **Open**.
 - macOS 12–14: right-click (or Control-click) the app in Applications, choose **Open**, then **Open**.
 
 This is needed once. After that it opens like any other app.
@@ -43,7 +43,7 @@ and checks its checksum. 10-bit HEVC on Windows uses the graphics chip's encoder
 
 **Help → Report a Problem…** shows the app version, the computer's system and graphics, and the
 recent problems the app noted, and copies them to send. The log itself is `logs/app.log` in the
-app's data folder (Mac: `~/Library/Application Support/Action Cam Editor`, Windows:
+app's data folder, which retains its original name for upgrades (Mac: `~/Library/Application Support/Action Cam Editor`, Windows:
 `%APPDATA%\Action Cam Editor`). Folder names are removed before anything is written to it.
 
 ## Licences

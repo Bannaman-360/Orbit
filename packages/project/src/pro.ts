@@ -26,8 +26,8 @@ export const FREE_TRANSITIONS: ReadonlySet<TransitionKind> = new Set<TransitionK
 export const FREE_TITLES: ReadonlySet<string> = new Set(['lt-bar', 'lt-minimal', 'tc-spread', 'tc-type', 'end-thanks', 'loc-pin', 'loc-stamp']);
 export const FREE_EFFECTS: ReadonlySet<keyof Effects> = new Set<keyof Effects>(['grain', 'glow', 'zoomBlur', 'bars']);
 export const FREE_FILM_LOOKS: ReadonlySet<string> = new Set(['Warm print', 'Teal and orange', 'Silver mono']);
-export const FREE_GAUGE_KINDS: ReadonlySet<GaugeKind> = new Set<GaugeKind>(['speed', 'altitude', 'distance', 'gforce', 'timer', 'clock']);
-export const FREE_GAUGE_DESIGNS: ReadonlySet<GaugeDesign> = new Set<GaugeDesign>(['classic', 'minimal', 'sport']);
+export const FREE_GAUGE_KINDS: ReadonlySet<GaugeKind> = new Set<GaugeKind>(['speed', 'altitude', 'distance']);
+export const FREE_GAUGE_DESIGNS: ReadonlySet<GaugeDesign> = new Set<GaugeDesign>(['classic', 'sport']);
 
 export const isProTransition = (k: TransitionKind) => !FREE_TRANSITIONS.has(k);
 export const isProTitle = (id: string) => !FREE_TITLES.has(id);

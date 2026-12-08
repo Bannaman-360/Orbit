@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FREE_TITLES, FREE_TRANSITIONS, groupProUses, proExportSettings, proUses, usesHdExport } from './pro';
 import { emptyTimeline, newAudioClip, newClip, TRANSITIONS, type Timeline } from './timeline';
-import { newGaugeOverlay, newTextOverlay, newTitleOverlay, TITLE_TEMPLATES } from './overlays';
+import { GAUGES, gaugeLooks, newGaugeOverlay, newTextOverlay, newTitleOverlay, TITLE_TEMPLATES } from './overlays';
 import { newMask } from './masks';
 import { NO_SOUND_FX } from './sound';
 
@@ -16,6 +16,17 @@ describe('pro features in an edit', () => {
     tl.overlays.push(newTextOverlay(0, S), newTitleOverlay('lt-bar', 0, S), newGaugeOverlay('speed', 0, S));
     tl.audio.push(newAudioClip('/m.mp3', 10 * S));
     expect(proUses(tl)).toEqual([]);
+  });
+
+  it('allows free gauge exports only for speed, altitude and distance in Classic or Sport', () => {
+    const tl = edit();
+    for (const [kind] of GAUGES) {
+      for (const { design, style } of gaugeLooks(kind)) {
+        tl.overlays = [{ ...newGaugeOverlay(kind, 0, S), design, style }];
+        const free = ['speed', 'altitude', 'distance'].includes(kind) && ['classic', 'sport'].includes(design);
+        expect(proUses(tl).map(use => use.feature), `${kind}/${design}/${style}`).toEqual(free ? [] : ['gauges']);
+      }
+    }
   });
 
   it('lists each Pro feature with where it is', () => {

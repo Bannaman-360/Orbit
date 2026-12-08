@@ -1,6 +1,15 @@
-# Action Cam Editor
+# Pluto
 
-Electron editor for GoPro and action-camera footage (Mac and Windows), meant to be sold. "Action Cam Editor" is a placeholder name. The user tests; Claude writes the code.
+Electron editor for GoPro and action-camera footage (Mac and Windows), meant to be sold. The user tests; Claude writes the code.
+
+## Two products: the app and the website
+
+This repository contains two independent products:
+
+- **The desktop app** — `apps/desktop/`, `packages/`, `scripts/`, `fixtures/`. This is the Electron editor. The commands, rules and self-tests below apply to it.
+- **The marketing website** — `site/`. It is a static HTML/CSS/JS site, not bundled into the app and not covered by the app self-tests. If a task says website, site, landing page, hero, marketing page or a page section, it means `site/`: read `site/AGENTS.md` first, work only in `site/`, and use the dedicated website worktree at `.worktrees/website` (a sparse `site/` checkout; see `site/AGENTS.md`).
+
+If a task says app, editor, export, timeline, camera, gauge or playback (the product itself), it means the app code. Leave `site/` alone for those.
 
 ## Two products: the app and the website
 
@@ -26,7 +35,7 @@ All scripts print a line per step and only what failed; full logs go to `selftes
 - Timing checks (`gauges`, `scrubback`) can fail once when the Mac is busy: rerun before treating it as a bug.
 - `scripts/mac-worktree.sh <branch>`: a ready worktree for a branch on the Mac (fixtures cloned, ffmpeg linked, Electron installed).
 - Node from fnm (scripts do this): `export PATH="$HOME/.local/share/fnm:$PATH"; eval "$(fnm env)"`.
-- Underlying self-test: `cd apps/desktop && npx electron . --selftest --selftest-mode=<mode>` (writes `selftest-out/report.json`). Packaged: `<App>.app/Contents/MacOS/Action Cam Editor --selftest --selftest-mode=<mode>` with `ACE_REPO_ROOT` set.
+- Underlying self-test: `cd apps/desktop && npx electron . --selftest --selftest-mode=<mode>` (writes `selftest-out/report.json`). Packaged: `<App>.app/Contents/MacOS/Pluto --selftest --selftest-mode=<mode>` with `ACE_REPO_ROOT` set.
 
 ## Releasing
 0. `scripts/regress.sh --quick` on main must end with `ALL n PASS` (not the full run: the user runs that).

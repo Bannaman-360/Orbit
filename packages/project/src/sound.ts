@@ -112,9 +112,9 @@ export function duckBlock(music: Float32Array[], key: Float32Array[], depthDb: n
 
 // ---- FFT (for wind cleanup) ---------------------------------------------------------------------
 
-/** FFT size and hop of wind cleanup (WIND_FRAME − 1 samples of delay when it gates the whole band). */
-export const WIND_FRAME = 1024;
-export const WIND_HOP = 256;
+/** FFT size and hop for estimating the wind residual. */
+export const WIND_FRAME = 2048;
+export const WIND_HOP = 512;
 
 /** In-place radix-2 FFT (re, im of length n, a power of two). */
 export function fftInPlace(re: Float32Array, im: Float32Array, inverse = false) {
@@ -145,12 +145,8 @@ export function fftInPlace(re: Float32Array, im: Float32Array, inverse = false) 
 
 // ---- Wind cleanup (AI) -------------------------------------------------------------------------
 
-/**
- * Where wind cleanup works: the AI voice cleanup's suppression is used in full below `fullHz`,
- * fading to none at `noneHz`. Wind's roar sits low; tyres, chain, gravel and air above it stay.
- * The slider's 100% is `top` of the full effect: past that, what's left sounds hollow and garbled.
- */
-export const WIND_CLEAN = { fullHz: 1200, noneHz: 3500, floor: 0.01, top: 0.8 };
+/** Remove low rumble, tapering the subtraction to zero before the speech presence range. */
+export const WIND_CLEAN = { fullHz: 200, noneHz: 650, top: 0.8 };
 
 /** Which AI cleanup a sound asks for: voice cleanup wins (it takes the wind out as well). */
 export function aiClean(s: SoundFx | undefined): { amount: number; wind: boolean } | null {
@@ -160,60 +156,46 @@ export function aiClean(s: SoundFx | undefined): { amount: number; wind: boolean
 }
 
 /**
- * Wind cleanup from the voice cleanup's result: per frequency and moment, how far the AI turned
- * the sound down (cleaned against the mono original) is applied to each channel of the original,
- * but only in the low band where wind lives (WIND_CLEAN). So the wind goes as it does with voice
- * cleanup, while the rest of the ride and the stereo picture stay as recorded.
- * `cleaned` must be lined up with `channels` and at the same rate. Returns new channels.
+ * Subtract only the rumbling part of what voice cleanup removed. Each original channel stays
+ * on the dry path. The aligned mono model output is used only to estimate the residual.
  */
 export function windFromCleaned(channels: Float32Array[], cleaned: Float32Array, sampleRate: number, amount: number): Float32Array[] {
-  const N = WIND_FRAME, H = WIND_HOP, bins = N / 2 + 1;
-  const n = channels[0]?.length ?? 0, ch = channels.length;
   if (amount <= 0) return channels.map((c) => c.slice());
-  const win = new Float32Array(N);
-  for (let i = 0; i < N; i++) win[i] = Math.sqrt(0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N));
-  const full = Math.floor((WIND_CLEAN.fullHz * N) / sampleRate), none = Math.min(bins - 1, Math.ceil((WIND_CLEAN.noneHz * N) / sampleRate));
-  const weight = new Float32Array(none + 1);
-  for (let k = 0; k <= none; k++) weight[k] = k <= full ? 1 : 0.5 + 0.5 * Math.cos((Math.PI * (k - full)) / Math.max(1, none - full));
-  const out = channels.map(() => new Float32Array(n + 2 * N));
-  const mr = new Float32Array(N), mi = new Float32Array(N), cr = new Float32Array(N), ci = new Float32Array(N);
-  const re = channels.map(() => new Float32Array(N)), im = channels.map(() => new Float32Array(N));
-  const gain = new Float32Array(none + 1), cpow = new Float32Array(none + 1), mpow = new Float32Array(none + 1);
-  const at = (x: Float32Array, j: number) => (j >= 0 && j < n ? x[j]! : 0);
-  // (Frames start a frame before the stretch and end a frame after, so every sample is covered evenly.)
-  for (let s = -N; s < n + N - H; s += H) {
-    mi.fill(0); ci.fill(0);
-    for (const q of im) q.fill(0);
-    for (let i = 0; i < N; i++) {
-      let m = 0;
-      for (let c = 0; c < ch; c++) { const v = at(channels[c]!, s + i) * win[i]!; re[c]![i] = v; m += v; }
-      mr[i] = m / ch;
-      cr[i] = at(cleaned, s + i) * win[i]!;
-    }
-    fftInPlace(mr, mi); fftInPlace(cr, ci);
-    for (let k = 0; k <= none; k++) {
-      const pm = mr[k]! ** 2 + mi[k]! ** 2, pc = cr[k]! ** 2 + ci[k]! ** 2;
-      // How far the AI turned this bin down, from the mono mix it was given.
-      gain[k] = pm > 1e-14 ? Math.max(WIND_CLEAN.floor, Math.min(1, Math.sqrt(pc / pm))) : 1;
-      cpow[k] = pc; mpow[k] = pm;
-    }
-    for (let c = 0; c < ch; c++) {
-      const r = re[c]!, q = im[c]!, o = out[c]!;
-      fftInPlace(r, q);
-      for (let k = 0; k <= none; k++) {
-        // Wind differs between the microphones and can cancel in the mono mix, so a bin can look
-        // clean there while one channel still roars. Where a channel is over twice as loud as
-        // the mix (cancelled), go by that channel against what the AI kept instead.
-        const px = r[k]! ** 2 + q[k]! ** 2;
-        const own = px > 2 * mpow[k]! && px > 1e-14 ? Math.max(WIND_CLEAN.floor, Math.min(1, Math.sqrt(cpow[k]! / px))) : 1;
-        const g = 1 - amount * weight[k]! * (1 - Math.min(gain[k]!, own));
-        r[k]! *= g; q[k]! *= g;
-        if (k > 0 && k < N / 2) { r[N - k]! *= g; q[N - k]! *= g; }
+  const N = WIND_FRAME, H = WIND_HOP;
+  const window = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N));
+  const last = Math.min(N / 2, Math.floor(WIND_CLEAN.noneHz * N / sampleRate));
+  const weight = Float32Array.from({ length: last + 1 }, (_, k) => {
+    const hz = k * sampleRate / N;
+    const fade = Math.max(0, (hz - WIND_CLEAN.fullHz) / (WIND_CLEAN.noneHz - WIND_CLEAN.fullHz));
+    return 0.5 + 0.5 * Math.cos(Math.PI * fade);
+  });
+  const re = new Float32Array(N), im = new Float32Array(N);
+  const power = new Float64Array(N / 2 + 1);
+  return channels.map((source) => {
+    const out = source.slice();
+    for (let start = H - N; start < source.length; start += H) {
+      re.fill(0); im.fill(0);
+      const first = Math.max(0, -start), end = Math.min(N, source.length - start);
+      for (let i = first; i < end; i++) {
+        const j = start + i;
+        re[i] = (source[j]! - cleaned[j]!) * window[i]!;
       }
-      fftInPlace(r, q, true);
-      // Root-Hann in and out with a hop of a quarter frame adds up to 2: halve it.
-      for (let i = 0; i < N; i++) o[s + N + i]! += r[i]! * win[i]! * 0.5;
+      fftInPlace(re, im);
+      for (let k = 0; k <= Math.min(N / 2, last + 3); k++) power[k] = re[k]! ** 2 + im[k]! ** 2;
+      for (let k = 0; k <= last; k++) {
+        // Wind spreads across adjacent frequencies. Limit the subtraction at narrow peaks
+        // (e.g. a motor's harmonics) to the surrounding rumble, even if the AI removed both.
+        const left = power[Math.abs(k - 3)]!, right = power[Math.min(N / 2, k + 3)]!;
+        const rumble = Math.min(1, Math.sqrt(9 * (left + right) / (power[k]! + 1e-20)));
+        const gain = weight[k]! * rumble;
+        re[k]! *= gain; im[k]! *= gain;
+        if (k > 0 && k < N / 2) { re[N - k] = re[k]!; im[N - k] = -im[k]!; }
+      }
+      re.fill(0, last + 1, N - last); im.fill(0, last + 1, N - last);
+      fftInPlace(re, im, true);
+      // Squared Hann windows sum to 1.5 at quarter-frame hops.
+      for (let i = first; i < end; i++) out[start + i]! -= amount * re[i]! * window[i]! / 1.5;
     }
-  }
-  return out.map((o) => o.slice(N, N + n));
+    return out;
+  });
 }

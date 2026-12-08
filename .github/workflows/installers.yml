@@ -64,14 +64,14 @@ jobs:
         continue-on-error: true
         run: |
           app="$(ls -d apps/desktop/release/mac-arm64/*.app | head -1)"
-          perl -e 'alarm 120; exec @ARGV' "$app/Contents/MacOS/Action Cam Editor" --selftest --selftest-mode=startup || true
+          perl -e 'alarm 120; exec @ARGV' "$app/Contents/MacOS/Pluto" --selftest --selftest-mode=startup || true
           cat "$TMPDIR/ace-selftest-out/report.json"
       - name: Zipped apps (what installed copies update from)
         run: |
           v="$(node -p "require('./apps/desktop/package.json').version")"
           cd apps/desktop/release
-          ditto -c -k --sequesterRsrc --keepParent "mac-arm64/Action Cam Editor.app" "Action-Cam-Editor-$v-mac-arm64.zip"
-          ditto -c -k --sequesterRsrc --keepParent "mac/Action Cam Editor.app" "Action-Cam-Editor-$v-mac-x64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "mac-arm64/Pluto.app" "Action-Cam-Editor-$v-mac-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "mac/Pluto.app" "Action-Cam-Editor-$v-mac-x64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: mac
@@ -106,7 +106,7 @@ jobs:
         continue-on-error: true
         shell: pwsh
         run: |
-          $p = Start-Process "apps/desktop/release/win-unpacked/Action Cam Editor.exe" -ArgumentList "--selftest","--selftest-mode=startup" -PassThru
+          $p = Start-Process "apps/desktop/release/win-unpacked/Pluto.exe" -ArgumentList "--selftest","--selftest-mode=startup" -PassThru
           if (-not $p.WaitForExit(120000)) { $p.Kill() }
           Get-Content "$env:TEMP/ace-selftest-out/report.json"
       - uses: actions/upload-artifact@v4
@@ -145,7 +145,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.v }}
-          name: Action Cam Editor ${{ steps.version.outputs.v }}
+          name: Pluto ${{ steps.version.outputs.v }}
           draft: false
           prerelease: ${{ contains(steps.version.outputs.v, '-') }}
           body_path: notes.md

@@ -9,13 +9,14 @@ import {
 } from '@ace/project';
 import { TelemetrySeries } from '@ace/telemetry';
 import { mediaNow } from './media';
-import { scrollingGraph, smoothAt, textTime } from './gaugeMath';
+import { scrollingGraph, smoothAt, textTime, type GraphPoint } from './gaugeMath';
 import { soundLevelAt, SOUND_SCALE } from './soundLevels';
-import { spectrumColumns, spectrumSource } from './soundSpectrum';
+import { completeSoundLevels, spectrumColumns, spectrumSource } from './soundSpectrum';
 import { barsAt, BANDS, sampleBars } from './spectrum';
 import { carbonPanel, designBox, drawDesigned, setFontStack } from './gaugeDesigns';
 import { BASEMAP_CREDIT, mapView, project, TILE_PX, visibleTiles } from './mapLayout';
 import { getTile, warmTiles } from './mapTiles';
+import { trailImage, trailViewFor } from './mapTrails';
 import { FONT_STACK, font, rgba } from './textStyle';
 import { drawTextOnPath, drawTitle, pathBox, titleBox } from './motionTitles';
 
@@ -388,6 +389,40 @@ function label(ctx: Ctx2D, o: Overlay, text: string, x: number, y: number, px: n
   ctx.globalAlpha = a;
 }
 
+// Small transparent layers reusable across frames. Draw directly during fades and glow
+// passes, when blending the individual shapes produces a different result.
+const gaugeLayers = new Map<string, OffscreenCanvas>();
+const GAUGE_LAYER_PIXELS = 4 * 1024 * 1024;
+let gaugeLayerPixels = 0;
+
+function gaugeLayer(ctx: Ctx2D, key: string, x: number, y: number, w: number, h: number, draw: (c: Ctx2D) => void) {
+  const left = Math.floor(x), top = Math.floor(y);
+  const width = Math.ceil(x + w) - left, height = Math.ceil(y + h) - top;
+  const pixels = width * height;
+  if (ctx.globalAlpha !== 1 || ctx.filter !== 'none' || width <= 0 || height <= 0 || pixels > GAUGE_LAYER_PIXELS / 4) {
+    draw(ctx);
+    return;
+  }
+  key = JSON.stringify([key, x - left, y - top, width, height]);
+  let layer = gaugeLayers.get(key);
+  if (layer) gaugeLayers.delete(key);
+  else {
+    while (gaugeLayerPixels + pixels > GAUGE_LAYER_PIXELS || gaugeLayers.size >= 64) {
+      const oldest = gaugeLayers.keys().next().value!;
+      const old = gaugeLayers.get(oldest)!;
+      gaugeLayerPixels -= old.width * old.height;
+      gaugeLayers.delete(oldest);
+    }
+    layer = new OffscreenCanvas(width, height);
+    const c = layer.getContext('2d')!;
+    c.translate(-left, -top);
+    draw(c);
+    gaugeLayerPixels += pixels;
+  }
+  gaugeLayers.set(key, layer);
+  ctx.drawImage(layer, left, top);
+}
+
 function drawDigital(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number) {
   const s = o.size * H;
   const cx = o.x * W, cy = o.y * H;
@@ -399,6 +434,22 @@ function drawDigital(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: numb
   ctx.textAlign = 'center';
   label(ctx, o, r.label, cx, cy - s * 0.28, s * 0.2);
   valueWithUnit(ctx, o, r, cx, cy + s * 0.36, s * 0.62, s * 0.26, 'center');
+}
+
+const lastDigitalReading = new WeakMap<Overlay, string>();
+
+function drawDigitalLayer(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number, owner: Overlay) {
+  const s = o.size * H;
+  const draw = (c: Ctx2D) => drawDigital(c, o, r, W, H);
+  if (s < 8 || r.label.length > 20 || r.value.length > 10) { draw(ctx); return; }
+  // Include room for glyphs beyond the panel and for the widest glow.
+  const key = JSON.stringify(['digital', s, o.background, o.bgColor, o.bgOpacity, o.color,
+    o.font, o.italic, r.label, r.value, r.unit, r.available]);
+  const previous = lastDigitalReading.get(owner);
+  lastDigitalReading.set(owner, key);
+  if (previous !== key) { draw(ctx); return; }
+  const halfWidth = s * Math.max(2, r.label.length * 0.15 + 1, r.value.length * 0.34 + r.unit.length * 0.14 + 1);
+  gaugeLayer(ctx, key, o.x * W - halfWidth, o.y * H - s * 1.6, halfWidth * 2, s * 3.2, draw);
 }
 
 function drawDial(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number) {
@@ -444,10 +495,8 @@ function drawDial(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number)
   label(ctx, o, r.label, cx, cy + s * 0.36, s * 0.085);
 }
 
-/** Classic speedometer: ticks, numbers and a needle. */
-function drawNeedle(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number) {
-  const s = o.size * H;
-  const cx = o.x * W, cy = o.y * H, R = s * 0.46;
+function drawNeedleFace(ctx: Ctx2D, o: Overlay, r: GaugeReading, s: number, cx: number, cy: number) {
+  const R = s * 0.46;
   const a0 = Math.PI * 0.75, span = Math.PI * 1.5;
   ctx.globalAlpha *= r.available ? 1 : 0.55;
   if (o.background !== 'none') {
@@ -489,6 +538,19 @@ function drawNeedle(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: numbe
   ctx.beginPath();
   ctx.arc(cx, cy, R * 0.975, a0 + span * 0.78, a0 + span);
   ctx.stroke();
+}
+
+/** Classic speedometer: ticks, numbers and a needle. */
+function drawNeedle(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number) {
+  const s = o.size * H, cx = o.x * W, cy = o.y * H, R = s * 0.46;
+  const a0 = Math.PI * 0.75, span = Math.PI * 1.5;
+  const key = JSON.stringify(['needle', s, o.background, o.bgColor, o.bgOpacity, o.color,
+    o.accent, o.font, o.italic, r.available, r.max]);
+  gaugeLayer(ctx, key, cx - s * 0.55, cy - s * 0.55, s * 1.1, s * 1.1,
+    (c) => drawNeedleFace(c, o, r, s, cx, cy));
+  ctx.globalAlpha = 1;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
   // Reading and units first, so the needle passes over them.
   noShadow(ctx);
   ctx.fillStyle = o.color;
@@ -564,8 +626,23 @@ function drawBar(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number) 
   ctx.fill();
 }
 
+// Keep recent grid samples for each graph. A different source, unit or grid spacing needs
+// new samples, and partially analyzed sound can still change behind the playhead.
+const graphCache = new WeakMap<Overlay, {
+  source: TelemetrySeries | Float32Array; count: number; units: Overlay['units'];
+  bins: Map<number, number>; profile?: GraphPoint[];
+}>();
+
+function graphData(o: Overlay, source: TelemetrySeries | Float32Array, count: number) {
+  const previous = graphCache.get(o);
+  if (previous?.source === source && previous.count === count && previous.units === o.units) return previous;
+  const data = { source, count, units: o.units, bins: new Map<number, number>(), profile: undefined as GraphPoint[] | undefined };
+  graphCache.set(o, data);
+  return data;
+}
+
 /** Line graph: the last 10 s (speed / G-force) or the whole file (altitude profile). */
-function drawGraph(ctx: Ctx2D, o: Overlay, r: GaugeReading, tl: Timeline, T: number, W: number, H: number) {
+function drawGraph(ctx: Ctx2D, o: Overlay, r: GaugeReading, tl: Timeline, T: number, W: number, H: number, owner: Overlay) {
   const s = o.size * H;
   const w = s * 3.2, h = s * 1.2;
   const x0 = o.x * W - w / 2, y0 = o.y * H - h / 2;
@@ -585,7 +662,7 @@ function drawGraph(ctx: Ctx2D, o: Overlay, r: GaugeReading, tl: Timeline, T: num
   ctx.fillText(`${r.value}${r.unit ? ` ${r.unit}` : ''}`, x0 + w - pad, y0 + pad + s * 0.2);
   noShadow(ctx);
   if (!r.available) return;
-  if (o.kind === 'sound') { if (sound) drawGraphLine(ctx, o, r, (x) => (forced ? 62 + 14 * Math.sin(x / 400_000) + 6 * Math.sin(x / 90_000) : soundLevelAt(sound.path, x)), sound.mediaUs, 0, x0, y0, w, h, s, pad); return; }
+  if (o.kind === 'sound') { if (sound) drawGraphLine(ctx, o, r, (x) => (forced ? 62 + 14 * Math.sin(x / 400_000) + 6 * Math.sin(x / 90_000) : soundLevelAt(sound.path, x)), sound.mediaUs, 0, x0, y0, w, h, s, pad, sound.path, owner); return; }
   if (!tm || !src) return;
   const range = o.kind === 'gforce' ? tm.accelRange : tm.gpsRange;
   if (!range) return;
@@ -596,9 +673,10 @@ function drawGraph(ctx: Ctx2D, o: Overlay, r: GaugeReading, tl: Timeline, T: num
   const N = Math.max(40, Math.min(240, Math.round(gw / 3)));
   const f = (x: number) => toDisplay(o, rawAt(o, tm, x));
   const SPAN = 10_000_000;
+  const data = graphData(owner, tm, N);
   const pts = profile
-    ? Array.from({ length: N + 1 }, (_, i) => ({ x: i / N, v: f(range[0] + ((range[1] - range[0]) * i) / N) })).filter((p) => Number.isFinite(p.v))
-    : scrollingGraph(f, src.mediaUs, SPAN, N, range[0]);
+    ? data.profile ??= Array.from({ length: N + 1 }, (_, i) => ({ x: i / N, v: f(range[0] + ((range[1] - range[0]) * i) / N) })).filter((p) => Number.isFinite(p.v))
+    : scrollingGraph(f, src.mediaUs, SPAN, N, range[0], data.bins);
   if (pts.length < 2) return;
   let lo = Math.min(...pts.map((p) => p.v)), hi = Math.max(...pts.map((p) => p.v));
   if (o.kind === 'speed' || o.kind === 'gforce') { lo = 0; hi = Math.max(hi, r.max); }
@@ -636,10 +714,12 @@ function drawGraph(ctx: Ctx2D, o: Overlay, r: GaugeReading, tl: Timeline, T: num
 }
 
 /** A scrolling line graph of any reading (the last 10 s up to `now`), in the graph area of a panel. */
-function drawGraphLine(ctx: Ctx2D, o: Overlay, r: GaugeReading, f: (t: number) => number, now: number, from: number, x0: number, y0: number, w: number, h: number, s: number, pad: number) {
+function drawGraphLine(ctx: Ctx2D, o: Overlay, r: GaugeReading, f: (t: number) => number, now: number, from: number, x0: number, y0: number, w: number, h: number, s: number, pad: number, path: string, owner: Overlay) {
   const gx = x0 + pad, gy = y0 + pad + s * 0.32, gw = w - pad * 2, gh = h - pad * 2 - s * 0.32;
   const N = Math.max(40, Math.min(240, Math.round(gw / 3)));
-  const pts = scrollingGraph(f, now, 10_000_000, N, from);
+  const levels = forced ? null : completeSoundLevels(path);
+  const bins = levels ? graphData(owner, levels, N).bins : undefined;
+  const pts = scrollingGraph(f, now, 10_000_000, N, from, bins);
   if (pts.length < 2) return;
   const lo = SOUND_SCALE[0], hi = r.max;
   const P = (x: number, v: number) => [gx + gw * x, gy + gh - ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * gh] as const;
@@ -672,12 +752,73 @@ function drawGraphLine(ctx: Ctx2D, o: Overlay, r: GaugeReading, f: (t: number) =
   ctx.fill();
 }
 
+type RoutePoint = { x: number; y: number };
+let nextRouteId = 0;
+
+class GaugeRoute {
+  readonly id = ++nextRouteId;
+  readonly full: Path2D;
+  private prefix = new Path2D();
+  private end = -1;
+
+  constructor(private readonly points: RoutePoint[]) {
+    this.full = new Path2D();
+    const first = points[0]!;
+    this.full.moveTo(first.x, first.y);
+    for (let i = 1; i < points.length; i++) this.full.lineTo(points[i]!.x, points[i]!.y);
+  }
+
+  progress(index: number, dot: RoutePoint | null) {
+    const end = Math.max(0, Math.min(index, this.points.length - 1));
+    if (end < this.end) {
+      this.prefix = new Path2D();
+      this.end = -1;
+    }
+    for (let i = this.end + 1; i <= end; i++) {
+      const p = this.points[i]!;
+      if (i === 0) this.prefix.moveTo(p.x, p.y);
+      else this.prefix.lineTo(p.x, p.y);
+    }
+    this.end = end;
+    if (!dot) return this.prefix;
+    const path = new Path2D(this.prefix);
+    path.lineTo(dot.x, dot.y);
+    return path;
+  }
+}
+
+const mapGeometry = new WeakMap<TelemetrySeries, Map<string, ReturnType<typeof makeMapGeometry>>>();
+
+function makeMapGeometry(tm: TelemetrySeries, s: number, round: boolean, basemap: NonNullable<Overlay['basemap']>) {
+  const pad = s * (round ? 0.2 : 0.1), inner = s - pad * 2;
+  const flatPoint = (p: RoutePoint) => ({ x: pad + p.x * inner, y: pad + p.y * inner });
+  const view = basemap === 'trails' ? trailViewFor(tm.geo, s)
+    : basemap === 'satellite' ? mapView(tm.geo, s, round ? 0.18 : 0.08) : null;
+  return {
+    flatPoint, flat: new GaugeRoute(tm.track.map(flatPoint)), view,
+    projected: view ? new GaugeRoute(tm.geo.map((p) => project(view, p))) : null,
+    tiles: view && basemap === 'satellite' ? visibleTiles(view) : [],
+  };
+}
+
+function gaugeMapGeometry(tm: TelemetrySeries, s: number, round: boolean, basemap: NonNullable<Overlay['basemap']>) {
+  let sizes = mapGeometry.get(tm);
+  if (!sizes) mapGeometry.set(tm, sizes = new Map());
+  const key = `${s}|${round}|${basemap}`;
+  let geometry = sizes.get(key);
+  if (!geometry) {
+    if (sizes.size >= 4) sizes.delete(sizes.keys().next().value!);
+    geometry = makeMapGeometry(tm, s, round, basemap);
+    sizes.set(key, geometry);
+  }
+  return geometry;
+}
+
 function drawMap(ctx: Ctx2D, o: Overlay, tl: Timeline, T: number, W: number, H: number) {
   const s = o.size * H;
   const x0 = o.x * W - s / 2, y0 = o.y * H - s / 2;
   const round = o.style === 'round';
   const basemap = o.basemap ?? 'satellite';
-  const kind = basemap === 'streets' ? 'streets' : 'satellite';
   ctx.save();
   ctx.beginPath();
   if (round) ctx.arc(o.x * W, o.y * H, s / 2, 0, Math.PI * 2);
@@ -698,85 +839,65 @@ function drawMap(ctx: Ctx2D, o: Overlay, tl: Timeline, T: number, W: number, H: 
     ctx.restore();
     return;
   }
-  const pos = tm.latLonAt(src!.mediaUs);
-  // A real map under the track when the gauge has one: the route fitted into the square, with the
-  // tiles that cover it. Anything not here yet is asked for and drawn from the next frame.
-  const view = basemap !== 'none' && tm.geo.length >= 2 ? mapView(tm.geo, s, round ? 0.18 : 0.08) : null;
+  const { flatPoint, flat, view, projected, tiles } = gaugeMapGeometry(tm, s, round, basemap);
+  ctx.translate(x0, y0);
   let drewMap = false;
-  if (view) {
-    const tiles = visibleTiles(view);
-    void warmTiles(kind, tiles);
-    for (const t of tiles) {
-      const bmp = getTile(kind, t);
-      if (bmp) { ctx.drawImage(bmp, x0 + t.dx, y0 + t.dy, TILE_PX, TILE_PX); drewMap = true; }
+  if (view && basemap === 'trails') {
+    const picture = trailImage(tm.geo, s);
+    if (picture) {
+      ctx.drawImage(picture, 0, 0, s, s);
+      drewMap = true;
+    }
+  } else if (view && basemap === 'satellite') {
+    void warmTiles('satellite', tiles);
+    for (const tile of tiles) {
+      const bmp = getTile('satellite', tile);
+      if (bmp) {
+        ctx.drawImage(bmp, tile.dx, tile.dy, TILE_PX, TILE_PX);
+        drewMap = true;
+      }
+    }
+    if (drewMap) {
+      ctx.fillStyle = 'rgba(0,0,0,0.12)';
+      ctx.fillRect(0, 0, s, s);
     }
   }
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  if (view && drewMap) {
-    // Just enough shade for the track and the credit to read on any picture.
-    ctx.fillStyle = 'rgba(0,0,0,0.12)';
-    ctx.fillRect(x0, y0, s, s);
-    // (`project` gives a place in the gauge; the gauge itself starts at x0, y0 on the frame.)
-    const at = (p: { lat: number; lon: number }) => { const q = project(view, p); return { x: x0 + q.x, y: y0 + q.y }; };
-    const pts = tm.geo.map(at);
-    const reached = Math.max(0, Math.min(pts.length - 1, tm.trackIndexAt(src!.mediaUs)));
-    const lw = Math.max(1.5, s * 0.02);
-    const line = (upTo: number, colour: string, width: number, dot: boolean) => {
-      ctx.beginPath();
-      pts.slice(0, upTo).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-      if (dot && pos) { const q = at(pos); ctx.lineTo(q.x, q.y); }
-      ctx.strokeStyle = colour;
-      ctx.lineWidth = width;
-      ctx.stroke();
-    };
-    // The whole ride in white over a dark edge, then the part already ridden in the accent colour.
-    line(pts.length, 'rgba(0,0,0,0.45)', lw * 2.4, false);
-    line(pts.length, rgba(o.color, 0.72), lw, false);
-    line(reached + 1, 'rgba(0,0,0,0.45)', lw * 2.6, true);
-    line(reached + 1, o.accent, lw * 1.35, true);
-    if (pos) {
-      const q = at(pos);
-      ctx.fillStyle = o.color;
-      ctx.strokeStyle = o.accent;
-      ctx.lineWidth = Math.max(1.5, s * 0.016);
-      ctx.beginPath();
-      ctx.arc(q.x, q.y, Math.max(3, s * 0.04), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-    mapCredit(ctx, o, kind, x0, y0, s, round);
-  } else {
-    const pad = s * (round ? 0.2 : 0.1), inner = s - pad * 2;
-    const P = (p: { x: number; y: number }) => [x0 + pad + p.x * inner, y0 + pad + p.y * inner] as const;
-    ctx.lineWidth = Math.max(1.5, s * 0.018);
-    ctx.strokeStyle = rgba(o.color, 0.35);
-    ctx.beginPath();
-    tm.track.forEach((p, i) => (i ? ctx.lineTo(...P(p)) : ctx.moveTo(...P(p))));
-    ctx.stroke();
-    const reached = tm.trackIndexAt(src!.mediaUs);
+  const onMap = view && projected && drewMap;
+  const route = onMap ? projected : flat;
+  const mediaUs = src!.mediaUs;
+  const position = onMap ? tm.latLonAt(mediaUs) : null;
+  const flatPosition = onMap ? null : tm.positionAt(mediaUs);
+  const dot = position && view ? project(view, position) : flatPosition ? flatPoint(flatPosition) : null;
+  const lw = Math.max(1.5, s * 0.02);
+  const stroke = (c: Ctx2D, path: Path2D, color: string, width: number) => {
+    c.lineJoin = 'round';
+    c.lineCap = 'round';
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.stroke(path);
+  };
+  gaugeLayer(ctx, `route|${route.id}|${o.color}|${onMap}`, 0, 0, s, s, (c) => {
+    if (onMap) stroke(c, route.full, 'rgba(0,0,0,0.45)', lw * 2.4);
+    stroke(c, route.full, rgba(o.color, onMap ? 0.72 : 0.35), onMap ? lw : Math.max(1.5, s * 0.018));
+  });
+  const progress = route.progress(tm.trackIndexAt(mediaUs), dot);
+  if (onMap) stroke(ctx, progress, 'rgba(0,0,0,0.45)', lw * 2.6);
+  stroke(ctx, progress, o.accent, onMap ? lw * 1.35 : Math.max(2, s * 0.028));
+  if (dot) {
+    ctx.fillStyle = o.color;
     ctx.strokeStyle = o.accent;
-    ctx.lineWidth = Math.max(2, s * 0.028);
+    ctx.lineWidth = Math.max(1.5, s * 0.016);
     ctx.beginPath();
-    tm.track.slice(0, reached + 1).forEach((p, i) => (i ? ctx.lineTo(...P(p)) : ctx.moveTo(...P(p))));
-    const flat = tm.positionAt(src!.mediaUs);
-    if (flat) ctx.lineTo(...P(flat));
+    ctx.arc(dot.x, dot.y, Math.max(3, s * 0.04), 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
-    if (flat) {
-      ctx.fillStyle = o.color;
-      ctx.strokeStyle = o.accent;
-      ctx.lineWidth = Math.max(1.5, s * 0.016);
-      ctx.beginPath();
-      ctx.arc(...P(flat), Math.max(3, s * 0.04), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
   }
+  if (onMap) mapCredit(ctx, o, basemap === 'trails' ? 'trails' : 'satellite', 0, 0, s, round);
   ctx.restore();
 }
 
 /** The small print the map services ask for, on the map's bottom edge (round gauges: above it). */
-function mapCredit(ctx: Ctx2D, o: Overlay, kind: 'satellite' | 'streets', x0: number, y0: number, s: number, round: boolean) {
+function mapCredit(ctx: Ctx2D, o: Overlay, kind: 'satellite' | 'trails', x0: number, y0: number, s: number, round: boolean) {
   const size = Math.max(6, s * 0.03);
   ctx.save();
   ctx.font = font(o, size, 500);
@@ -788,6 +909,11 @@ function mapCredit(ctx: Ctx2D, o: Overlay, kind: 'satellite' | 'streets', x0: nu
   ctx.fillText(BASEMAP_CREDIT[kind], round ? x0 + s / 2 : x0 + s * 0.97, y0 + s * (round ? 0.86 : 0.985));
   ctx.restore();
 }
+
+const SPECTRUM_DIRECTIONS = Array.from({ length: BANDS * 2 }, (_, k) => {
+  const angle = -Math.PI / 2 + ((k + 0.5) / (BANDS * 2)) * Math.PI * 2;
+  return { x: Math.cos(angle), y: Math.sin(angle) };
+});
 
 /** A sound spectrum: band levels (0–1) and peak caps, in one of five looks. */
 function drawSpectrum(ctx: Ctx2D, o: Overlay, tl: Timeline, T: number, W: number, H: number) {
@@ -834,9 +960,9 @@ function drawSpectrum(ctx: Ctx2D, o: Overlay, tl: Timeline, T: number, W: number
         for (let k = 0; k < n * 2; k++) {
           const i = k < n ? k : 2 * n - 1 - k;
           if (i / n < 0.5 !== low) continue;
-          const a = -Math.PI / 2 + ((k + 0.5) / (n * 2)) * Math.PI * 2;
+          const { x, y } = SPECTRUM_DIRECTIONS[k]!;
           const v = r0 + Math.max(0.04, bars[i]!) * len;
-          ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); ctx.lineTo(cx + Math.cos(a) * v, cy + Math.sin(a) * v);
+          ctx.moveTo(cx + x * r0, cy + y * r0); ctx.lineTo(cx + x * v, cy + y * v);
         }
         ctx.stroke();
       }
@@ -868,15 +994,23 @@ function drawSpectrum(ctx: Ctx2D, o: Overlay, tl: Timeline, T: number, W: number
     }
     case 'leds': {
       const rows = 12, rh = h / rows, alpha = ctx.globalAlpha;
-      // Six paths: green, yellow and red rows, lit and unlit.
+      // Compute each band's lit rows once, then draw the LED cells in six batches.
+      const litRows = Array.from(bars, (v, i) => {
+        const top = Math.max(1, Math.round(v * rows));
+        const peak = Math.min(rows - 1, Math.round(peaks[i]! * rows) - 1);
+        return { top, peak };
+      });
       for (const [lo, hi, colour] of [[0, rows - 5, '#30d158'], [rows - 5, rows - 2, '#ffd60a'], [rows - 2, rows, '#ff453a']] as const) {
         for (const lit of [true, false]) {
           ctx.fillStyle = colour;
           ctx.globalAlpha = alpha * (lit ? 1 : 0.13);
           ctx.beginPath();
           for (let i = 0; i < n; i++) {
-            const top = Math.max(1, Math.round(bars[i]! * rows)), peak = Math.min(rows - 1, Math.round(peaks[i]! * rows) - 1);
-            for (let k = lo; k < hi; k++) if ((k < top || k === peak) === lit) ctx.rect(x0 + i * bw + (bw * gap) / 2, y0 + h - (k + 1) * rh + rh * 0.15, bw * (1 - gap), rh * 0.7);
+            const x = x0 + i * bw + (bw * gap) / 2;
+            const { top, peak } = litRows[i]!;
+            for (let k = lo; k < hi; k++) {
+              if ((k < top || k === peak) === lit) ctx.rect(x, y0 + h - (k + 1) * rh + rh * 0.15, bw * (1 - gap), rh * 0.7);
+            }
           }
           ctx.fill();
         }
@@ -915,8 +1049,8 @@ function drawGauge(ctx: Ctx2D, o: Overlay, tl: Timeline, T: number, W: number, H
     else if (isRound(oo) && oo.style === 'needle') drawNeedle(ctx, oo, r!, W, H);
     else if (isRound(oo)) drawDial(ctx, oo, r!, W, H);
     else if (oo.style === 'bar') drawBar(ctx, oo, r!, W, H);
-    else if (oo.style === 'graph') drawGraph(ctx, oo, r!, tl, T, W, H);
-    else drawDigital(ctx, oo, r!, W, H);
+    else if (oo.style === 'graph') drawGraph(ctx, oo, r!, tl, T, W, H, o);
+    else drawDigitalLayer(ctx, oo, r!, W, H, o);
   };
   if (o.design === 'carbon') {
     // The carbon panel, then the gauge on it without its own background.

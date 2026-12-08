@@ -4,6 +4,8 @@
 /** A reading at a media time (µs). */
 export type Sampler = (t: number) => number;
 
+const defaultWeights = Array.from({ length: 17 }, (_, i) => Math.cos((Math.PI / 2) * ((i - 8) / 9)) ** 2);
+
 /** Average of a reading over ±radius µs (bell-shaped weights): calms sensor noise. */
 export function smoothAt(f: Sampler, t: number, radius: number, taps = 8): number {
   if (radius <= 0) return f(t);
@@ -11,7 +13,7 @@ export function smoothAt(f: Sampler, t: number, radius: number, taps = 8): numbe
   for (let i = -taps; i <= taps; i++) {
     const v = f(t + (radius * i) / taps);
     if (!Number.isFinite(v)) continue;
-    const w = Math.cos((Math.PI / 2) * (i / (taps + 1))) ** 2;
+    const w = taps === 8 ? defaultWeights[i + 8]! : Math.cos((Math.PI / 2) * (i / (taps + 1))) ** 2;
     sum += v * w;
     wsum += w;
   }
@@ -31,7 +33,7 @@ export interface GraphPoint { /** 0 (oldest) … 1 (now) across the graph. */ x:
  * moves they only slide left: their heights never change and the line can't wobble. The last
  * point is exactly at `now`.
  */
-export function scrollingGraph(f: Sampler, now: number, span: number, points: number, from = -Infinity): GraphPoint[] {
+export function scrollingGraph(f: Sampler, now: number, span: number, points: number, from = -Infinity, bins?: Map<number, number>): GraphPoint[] {
   const step = span / Math.max(4, points);
   const t0 = Math.max(from, now - span);
   const out: GraphPoint[] = [];
@@ -42,9 +44,21 @@ export function scrollingGraph(f: Sampler, now: number, span: number, points: nu
     return n ? s / n : NaN;
   };
   // Integer grid indices, so a grid time is computed identically in every frame.
-  for (let i = Math.ceil(t0 / step); i * step < now; i++) { const t = i * step; out.push({ x: (t - (now - span)) / span, v: bin(t) }); }
-  out.push({ x: 1, v: smoothAt(f, now, step / 2) });
-  return out.filter((p) => Number.isFinite(p.v));
+  for (let i = Math.ceil(t0 / step); i * step < now; i++) {
+    const t = i * step;
+    let v = bins?.get(i);
+    if (v === undefined) {
+      v = bin(t);
+      if (bins) {
+        if (bins.size >= points * 3) bins.delete(bins.keys().next().value!);
+        bins.set(i, v);
+      }
+    }
+    if (Number.isFinite(v)) out.push({ x: (t - (now - span)) / span, v });
+  }
+  const current = smoothAt(f, now, step / 2);
+  if (Number.isFinite(current)) out.push({ x: 1, v: current });
+  return out;
 }
 
 /** Feet where people think in feet (US, UK and Liberia's English), metres elsewhere. */

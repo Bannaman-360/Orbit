@@ -5,9 +5,9 @@ Thanks for testing. Download the file for your computer from this page:
 
 | Computer | File |
 |---|---|
-| Mac with Apple Silicon (M1 and later) | `Action-Cam-Editor-…-mac-arm64.dmg` |
-| Mac with an Intel processor | `Action-Cam-Editor-…-mac-x64.dmg` |
-| Windows 10 or 11 (64-bit) | `Action-Cam-Editor-…-setup.exe` (or `…-portable.exe` to run without installing) |
+| Mac with Apple Silicon (M1 and later) | `Pluto-…-mac-arm64.dmg` |
+| Mac with an Intel processor | `Pluto-…-mac-x64.dmg` |
+| Windows 10 or 11 (64-bit) | `Action-Cam-Editor-…-setup.exe` (or `Pluto-…-portable.exe` to run without installing) |
 
 Not sure which Mac you have? Apple menu → About This Mac: “Chip: Apple M…” is Apple Silicon.
 
@@ -16,7 +16,7 @@ Not sure which Mac you have? Apple menu → About This Mac: “Chip: Apple M…�
 **Mac:** open the .dmg and drag the app onto Applications. The app isn't signed by Apple yet, so
 the first time it opens macOS says it can't check it:
 - macOS 15 and later: click **Done**, open **System Settings → Privacy & Security**, scroll down,
-  click **Open Anyway** next to “Action Cam Editor”, then **Open**.
+  click **Open Anyway** next to “Pluto”, then **Open**.
 - macOS 12–14: right-click the app in Applications, choose **Open**, then **Open**.
 
 **Windows:** run the setup file. If “Windows protected your PC” appears, click **More info →

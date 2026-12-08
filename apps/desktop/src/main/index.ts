@@ -4,6 +4,7 @@ import { cpSync, existsSync, mkdirSync } from 'node:fs';
 import { copyFile, constants as fsFlags, open, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { APP_NAME } from '../brand';
 import { chaptersOf } from '@ace/engine/src/chapters';
 import { instaPartner } from '@ace/engine/src/insta360';
 import { extractOrientation, type GpmfRequest } from '@ace/telemetry/node';
@@ -26,10 +27,14 @@ async function openNotices() {
   const err = await shell.openPath(file);
   if (err) void dialog.showMessageBox({ type: 'info', message: 'Third-party notices', detail: `They couldn’t be opened (${err}). The file is ${file}.` });
 }
-/** The app's name, in one place (window title, About box, installer). */
-const APP_NAME = 'Action Cam Editor';
-// (Not app.setName: that would move the data folder of existing installs.)
-app.setAboutPanelOptions({ applicationName: APP_NAME });
+// Keep projects, licences and settings in the existing profile across the rename.
+const previousProfile = path.join(app.getPath('appData'), 'Action Cam Editor');
+app.setPath('userData', previousProfile);
+app.setName(APP_NAME);
+const devIcon = app.isPackaged ? undefined : path.join(app.getAppPath(), 'build/icon.png');
+app.setAboutPanelOptions({ applicationName: APP_NAME, iconPath: devIcon });
+// Says who is asking for map tiles (OpenFreeMap's terms ask for a clear User-Agent).
+app.userAgentFallback = `Pluto/${app.getVersion()} (+https://github.com/Bannaman-360/Orbit)`;
 const SELFTEST_MODE = process.argv.find((a) => a.startsWith('--selftest-mode='))?.split('=')[1] ?? 'full';
 // For a reported clip: `--selftest-file=<path> --selftest-at=<seconds>` and other `--selftest-<key>=` values
 // reach the renderer as `selftestArgs` (diagnostic modes such as `clipshake`).
@@ -660,6 +665,7 @@ function createWindow() {
     backgroundColor: MAC ? '#00000000' : nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#ececf0',
     ...(MAC ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 18, y: 19 }, vibrancy: 'under-window' as const, visualEffectState: 'followWindow' as const } : {}),
     title: APP_NAME,
+    icon: devIcon,
     show: !HIDDEN,
     focusable: !HIDDEN,
     // (Full screen then fills the hidden window instead of taking over a display.)
@@ -730,6 +736,7 @@ app.on('second-instance', (_e, argv) => {
 openPaths(process.argv.slice(app.isPackaged ? 1 : 2));
 
 app.whenReady().then(() => {
+  if (!HIDDEN && devIcon) app.dock?.setIcon(devIcon);
   createWindow();
   void removeRetiredModels();
   // Smooth slow motion used to make copies of clips here; it's made while exporting now.

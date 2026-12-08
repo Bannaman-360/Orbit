@@ -69,7 +69,7 @@ Without GitHub access the build still works; download buttons then open the rele
 
 `.github/workflows/site.yml` builds the site on every change and publishes it to GitHub Pages from
 `main` once the repository variable `PUBLISH_SITE` is `true` and Pages is set to GitHub Actions.
-It then lives at https://bannaman-360.github.io/Orbit/ until a domain is added
+It then lives at https://bannaman-360.github.io/Pluto/ until a domain is added
 (Settings → Pages → Custom domain, and update `siteUrl` in `site.config.json`).
 
 ## Pictures

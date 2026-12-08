@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell, type MenuItemConstructorOptions } from 'electron';
 import { createHash, randomUUID } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { copyFile, constants as fsFlags, open, mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -27,14 +27,21 @@ async function openNotices() {
   const err = await shell.openPath(file);
   if (err) void dialog.showMessageBox({ type: 'info', message: 'Third-party notices', detail: `They couldn’t be opened (${err}). The file is ${file}.` });
 }
-// Keep projects, licences and settings in the existing profile across the rename.
-const previousProfile = path.join(app.getPath('appData'), 'Action Cam Editor');
-app.setPath('userData', previousProfile);
+// The app was called Action Cam Editor before Pluto. Keep its projects, licences and settings by
+// moving the old data folder to Pluto's the first time this version opens, or by carrying on in the
+// old one if the move isn't possible. (A self-test never touches the real profile.)
+const legacyProfile = path.join(app.getPath('appData'), 'Action Cam Editor');
+const profile = path.join(app.getPath('appData'), APP_NAME);
+if (!SELFTEST && !existsSync(profile) && existsSync(legacyProfile)) {
+  try { renameSync(legacyProfile, profile); } catch { /* keep using the old folder */ }
+}
+// Only an old folder that couldn't be moved is still used; a new install starts in Pluto's.
+app.setPath('userData', !existsSync(profile) && existsSync(legacyProfile) ? legacyProfile : profile);
 app.setName(APP_NAME);
 const devIcon = app.isPackaged ? undefined : path.join(app.getAppPath(), 'build/icon.png');
 app.setAboutPanelOptions({ applicationName: APP_NAME, iconPath: devIcon });
 // Says who is asking for map tiles (OpenFreeMap's terms ask for a clear User-Agent).
-app.userAgentFallback = `Pluto/${app.getVersion()} (+https://github.com/Bannaman-360/Orbit)`;
+app.userAgentFallback = `Pluto/${app.getVersion()} (+https://github.com/Bannaman-360/Pluto)`;
 const SELFTEST_MODE = process.argv.find((a) => a.startsWith('--selftest-mode='))?.split('=')[1] ?? 'full';
 // For a reported clip: `--selftest-file=<path> --selftest-at=<seconds>` and other `--selftest-<key>=` values
 // reach the renderer as `selftestArgs` (diagnostic modes such as `clipshake`).
@@ -319,7 +326,7 @@ ipcMain.handle('export:begin', async (_e, destination: string) => {
   if (!canWrite(destination)) throw new Error('File access denied');
   const dir = path.dirname(path.resolve(destination));
   await mkdir(dir, { recursive: true });
-  const temp = path.join(dir, `.orbit-${randomUUID()}${path.extname(destination)}`);
+  const temp = path.join(dir, `.pluto-${randomUUID()}${path.extname(destination)}`);
   await (await open(temp, 'wx')).close();
   exportDestinations.set(temp, destination);
   writable.add(temp);
@@ -397,7 +404,7 @@ const importer = setupImporter({
   window: () => win,
   allowRead,
   record: path.join(app.getPath('userData'), 'imported.json'),
-  dest: SELFTEST ? path.join(SELFTEST_OUT, 'imported') : path.join(app.getPath('videos'), 'Action Cam'),
+  dest: SELFTEST ? path.join(SELFTEST_OUT, 'imported') : path.join(app.getPath('videos'), APP_NAME),
   drives: SELFTEST ? TEST_DRIVES : undefined,
 });
 

@@ -37,7 +37,7 @@ const setup = (current: string, platform: 'darwin' | 'win32' | 'linux' = 'win32'
   const u = setupUpdater({ enabled: false, send: (s) => seen.push(s), busy: () => null, test: { feed: base, current, platform, arch: 'arm64', dir: path.join(root, `dl-${Math.random().toString(36).slice(2)}`), cannotInstall } });
   return { u, seen };
 };
-const winFiles = (v: string, exe = Buffer.from(`installer ${v}`)) => ({ [`Action-Cam-Editor-${v}-setup.exe`]: exe, 'checksums-windows.txt': `${sha512(exe)}  Action-Cam-Editor-${v}-setup.exe\n` });
+const winFiles = (v: string, exe = Buffer.from(`installer ${v}`)) => ({ [`Pluto-${v}-setup.exe`]: exe, 'checksums-windows.txt': `${sha512(exe)}  Pluto-${v}-setup.exe\n` });
 
 beforeAll(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), 'ace-updater-'));
@@ -66,7 +66,7 @@ describe('updates', () => {
     await publish([await release('v0.1.0-beta.4', winFiles('0.1.0-beta.4'))]);
     const dir = path.join(root, 'leftover', 'updates');
     for (let i = 0; i < 40; i++) {
-      const d = path.join(dir, 'new', 'Action Cam Editor.app', 'Contents', 'Resources', `f${i}`, 'a', 'b');
+      const d = path.join(dir, 'new', 'Pluto.app', 'Contents', 'Resources', `f${i}`, 'a', 'b');
       await mkdir(d, { recursive: true });
       for (let j = 0; j < 10; j++) await writeFile(path.join(d, `x${j}`), 'x');
     }
@@ -98,7 +98,7 @@ describe('updates', () => {
   });
   it('waits quietly while this computer’s half of a release is missing, and says so when asked', async () => {
     // Only the Mac half is up; this is a Windows copy.
-    await publish([await release('v0.1.0-beta.4', { 'Action-Cam-Editor-0.1.0-beta.4-mac-arm64.zip': 'zip', 'checksums-mac.txt': `${sha512('zip')}  Action-Cam-Editor-0.1.0-beta.4-mac-arm64.zip\n` })]);
+    await publish([await release('v0.1.0-beta.4', { 'Pluto-0.1.0-beta.4-mac-arm64.zip': 'zip', 'checksums-mac.txt': `${sha512('zip')}  Pluto-0.1.0-beta.4-mac-arm64.zip\n` })]);
     const { u, seen } = setup('0.1.0-beta.3');
     const asked = await u.check();
     expect(asked.state).toBe('error');
@@ -107,7 +107,7 @@ describe('updates', () => {
   });
   it('refuses a damaged download', async () => {
     const files = winFiles('0.1.0-beta.4');
-    files['checksums-windows.txt'] = `${sha512('something else')}  Action-Cam-Editor-0.1.0-beta.4-setup.exe\n`;
+    files['checksums-windows.txt'] = `${sha512('something else')}  Pluto-0.1.0-beta.4-setup.exe\n`;
     await publish([await release('v0.1.0-beta.4', files)]);
     const s = await setup('0.1.0-beta.3').u.check();
     expect(s.state === 'error' && s.message).toMatch(/damaged/);
@@ -125,7 +125,7 @@ describe('updates', () => {
     const zip = path.join(root, 'app.zip');
     await sh('/usr/bin/ditto', ['-c', '-k', '--keepParent', bundle, zip]);
     const bytes = await readFile(zip);
-    await publish([await release('v0.1.0-beta.4', { 'Action-Cam-Editor-0.1.0-beta.4-mac-arm64.zip': bytes, 'checksums-mac.txt': `${sha512(bytes)}  Action-Cam-Editor-0.1.0-beta.4-mac-arm64.zip\n` })]);
+    await publish([await release('v0.1.0-beta.4', { 'Pluto-0.1.0-beta.4-mac-arm64.zip': bytes, 'checksums-mac.txt': `${sha512(bytes)}  Pluto-0.1.0-beta.4-mac-arm64.zip\n` })]);
     const { u } = setup('0.1.0-beta.3', 'darwin');
     expect(await u.check()).toEqual({ state: 'ready', version: '0.1.0-beta.4' });
   });
@@ -142,16 +142,33 @@ describe.skipIf(process.platform !== 'darwin')('the Mac swap', () => {
     await sh('/bin/sh', [f, '999999', newApp, dest]);
   };
   const appDir = async (where: string, text: string) => { await mkdir(path.join(where, 'Contents'), { recursive: true }); await writeFile(path.join(where, 'Contents', 'Info.plist'), text); };
-  it('installs the renamed bundle at the existing app path', async () => {
+  it('installs the renamed bundle under the new app name', async () => {
     const d = path.join(root, 'swap1');
     await appDir(path.join(d, 'Applications', 'Action Cam Editor.app'), 'old');
     await appDir(path.join(d, 'new', 'Pluto.app'), 'new');
     await run(path.join(d, 'new', 'Pluto.app'), path.join(d, 'Applications', 'Action Cam Editor.app'));
-    expect(await readFile(path.join(d, 'Applications', 'Action Cam Editor.app', 'Contents', 'Info.plist'), 'utf8')).toBe('new');
+    expect(await readFile(path.join(d, 'Applications', 'Pluto.app', 'Contents', 'Info.plist'), 'utf8')).toBe('new');
+    expect(existsSync(path.join(d, 'Applications', 'Action Cam Editor.app'))).toBe(false);
     expect(existsSync(path.join(d, 'Applications', 'Action Cam Editor.app.updating-old'))).toBe(false);
   });
-  it('puts the old app back if the new one can’t be copied', async () => {
+  it('keeps the old path when the new name is already there', async () => {
     const d = path.join(root, 'swap2');
+    await appDir(path.join(d, 'Applications', 'Action Cam Editor.app'), 'old');
+    await appDir(path.join(d, 'Applications', 'Pluto.app'), 'other');
+    await appDir(path.join(d, 'new', 'Pluto.app'), 'new');
+    await run(path.join(d, 'new', 'Pluto.app'), path.join(d, 'Applications', 'Action Cam Editor.app'));
+    expect(await readFile(path.join(d, 'Applications', 'Action Cam Editor.app', 'Contents', 'Info.plist'), 'utf8')).toBe('new');
+    expect(await readFile(path.join(d, 'Applications', 'Pluto.app', 'Contents', 'Info.plist'), 'utf8')).toBe('other');
+  });
+  it('leaves a name the user chose alone', async () => {
+    const d = path.join(root, 'swap3');
+    await appDir(path.join(d, 'Applications', 'My Editor.app'), 'old');
+    await appDir(path.join(d, 'new', 'Pluto.app'), 'new');
+    await run(path.join(d, 'new', 'Pluto.app'), path.join(d, 'Applications', 'My Editor.app'));
+    expect(await readFile(path.join(d, 'Applications', 'My Editor.app', 'Contents', 'Info.plist'), 'utf8')).toBe('new');
+  });
+  it('puts the old app back if the new one can’t be copied', async () => {
+    const d = path.join(root, 'swap4');
     await appDir(path.join(d, 'Applications', 'Action Cam Editor.app'), 'old');
     await run(path.join(d, 'missing', 'Action Cam Editor.app'), path.join(d, 'Applications', 'Action Cam Editor.app'));
     expect(await readFile(path.join(d, 'Applications', 'Action Cam Editor.app', 'Contents', 'Info.plist'), 'utf8')).toBe('old');

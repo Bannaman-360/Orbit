@@ -7,7 +7,7 @@
 #        APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID in the environment when building.
 #   Windows: set CSC_LINK (the .pfx file) and CSC_KEY_PASSWORD in the environment, and remove
 #        `signAndEditExecutable: false`.
-appId: app.actioncameditor.desktop
+appId: app.pluto.desktop
 productName: Pluto
 copyright: Copyright © 2026
 directories:
@@ -74,7 +74,8 @@ nsis:
   createDesktopShortcut: true
   createStartMenuShortcut: true
   shortcutName: Pluto
-  # Keep the installer’s update filename for copies that predate the rename.
-  artifactName: Action-Cam-Editor-${version}-setup.${ext}
+  # Pluto's own update filename. The release also keeps an Action-Cam-Editor copy for one release,
+  # so copies installed before the rename can update.
+  artifactName: Pluto-${version}-setup.${ext}
 portable:
   artifactName: Pluto-${version}-portable.${ext}

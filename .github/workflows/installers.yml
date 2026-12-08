@@ -59,7 +59,7 @@ jobs:
           curl -fsSL -o build-deps/ffmpeg-dl/ffmpeg-7.1.1.tar.xz https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz
           echo "733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1  build-deps/ffmpeg-dl/ffmpeg-7.1.1.tar.xz" | shasum -a 256 -c
           scripts/build-ffmpeg-mac.sh
-      - run: pnpm --filter action-cam-editor dist:mac
+      - run: pnpm --filter pluto dist:mac
       - name: Smoke launch (no GPU on these machines, so a failure here is only reported)
         continue-on-error: true
         run: |
@@ -70,8 +70,11 @@ jobs:
         run: |
           v="$(node -p "require('./apps/desktop/package.json').version")"
           cd apps/desktop/release
-          ditto -c -k --sequesterRsrc --keepParent "mac-arm64/Pluto.app" "Action-Cam-Editor-$v-mac-arm64.zip"
-          ditto -c -k --sequesterRsrc --keepParent "mac/Pluto.app" "Action-Cam-Editor-$v-mac-x64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "mac-arm64/Pluto.app" "Pluto-$v-mac-arm64.zip"
+          ditto -c -k --sequesterRsrc --keepParent "mac/Pluto.app" "Pluto-$v-mac-x64.zip"
+          # One release keeps the old filenames as copies, so copies installed before the rename update.
+          cp "Pluto-$v-mac-arm64.zip" "Action-Cam-Editor-$v-mac-arm64.zip"
+          cp "Pluto-$v-mac-x64.zip" "Action-Cam-Editor-$v-mac-x64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: mac
@@ -101,7 +104,7 @@ jobs:
           Copy-Item (Get-ChildItem ffmpeg-x -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName $d
           Copy-Item (Get-ChildItem ffmpeg-x -Recurse -Filter LICENSE.txt | Select-Object -First 1).FullName "$d/LICENSE-ffmpeg.txt"
           "LGPL build of FFmpeg n7.1.5 by FFmpeg-Builds (autobuild-2026-07-31-14-10). Source: https://github.com/FFmpeg/FFmpeg/tree/n7.1.5" | Out-File "$d/README.txt"
-      - run: pnpm --filter action-cam-editor dist:win
+      - run: pnpm --filter pluto dist:win
       - name: Smoke launch (no GPU on these machines, so a failure here is only reported)
         continue-on-error: true
         shell: pwsh

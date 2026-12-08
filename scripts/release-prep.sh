@@ -30,6 +30,6 @@ cat <<NEXT
 
 Next, once the user has said yes to the release:
   git commit -am "Release $V" && git push origin HEAD:main   (or via a PR)
-  gh api -X POST repos/Bannaman-360/Orbit/actions/workflows/installers.yml/dispatches -f ref=main
+  gh api -X POST repos/Bannaman-360/Pluto/actions/workflows/installers.yml/dispatches -f ref=main
 Then on the Mac: git fetch origin --tags && git checkout v$V && scripts/release-mac.sh
 NEXT

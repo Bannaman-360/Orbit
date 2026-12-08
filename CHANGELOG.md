@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+**Pluto everywhere**
+- The app's data folder and the folder imported clips are copied into are now named Pluto too. Existing projects, settings and licences move over the first time this version opens, so nothing needs importing again.
+- Updates, the app's identity and its download files are Pluto's own now. Copies installed before the rename still get this update, then carry on as Pluto.
+
 ## 0.1.0-beta.33
 
 **Real map under the GPS gauge** (Pro)
@@ -117,7 +123,7 @@ Known limit: holding the left arrow key on very big 10-bit clips (4000×3000, li
 
 **Free plan and Pro**
 - The app now has a free plan and Pro. On the free plan, every tool can still be tried in the preview; Pro tools carry a small Pro badge. Exporting an edit that uses one shows what needs Pro, with a 7-day free trial.
-- Free exports go up to 1080p at 30 fps in H.264, with a small "Made with Action Cam Editor" mark in the corner. 720p exports have no limit; 1080p ones are limited to 3 a month. The export window shows how many are left.
+- Free exports go up to 1080p at 30 fps in H.264, with a small "Made with Pluto" mark in the corner. 720p exports have no limit; 1080p ones are limited to 3 a month. The export window shows how many are left.
 - Pro removes the mark and the limits, and unlocks 4K, 60 fps, HEVC, 10-bit and ProRes, layers, masks, multicam, compound clips, advanced colour, every title, transition, effect, film look and gauge, the sound tools, the AI tools, the export queue, batch export and saved export settings.
 - Menu ▸ Get Pro… shows your plan, takes a licence key and starts the trial.
 

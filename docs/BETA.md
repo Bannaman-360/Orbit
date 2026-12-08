@@ -7,7 +7,7 @@ Thanks for testing. Download the file for your computer from this page:
 |---|---|
 | Mac with Apple Silicon (M1 and later) | `Pluto-…-mac-arm64.dmg` |
 | Mac with an Intel processor | `Pluto-…-mac-x64.dmg` |
-| Windows 10 or 11 (64-bit) | `Action-Cam-Editor-…-setup.exe` (or `Pluto-…-portable.exe` to run without installing) |
+| Windows 10 or 11 (64-bit) | `Pluto-…-setup.exe` (or `Pluto-…-portable.exe` to run without installing) |
 
 Not sure which Mac you have? Apple menu → About This Mac: “Chip: Apple M…” is Apple Silicon.
 

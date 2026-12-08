@@ -1,5 +1,5 @@
 {
-  "name": "action-cam-editor",
+  "name": "pluto-workspace",
   "private": true,
   "version": "0.0.0",
   "packageManager": "pnpm@10.12.1",
@@ -7,10 +7,10 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "pnpm --filter action-cam-editor dev",
+    "dev": "pnpm --filter pluto dev",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "selftest": "pnpm --filter action-cam-editor selftest"
+    "selftest": "pnpm --filter pluto selftest"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

@@ -15,6 +15,7 @@ Where things live, so a task can go straight to the right file. Line counts are 
 - `projects.ts`, `projectNames.ts`: saved projects library. `diagnostics*.ts`: problem log.
 
 Preload bridge: `apps/desktop/src/preload/` (`window.ace`). Renderer's view of it: `renderer/src/api.ts`.
+`brand.ts`: the app's name in one place (`APP_NAME`: window, About box, watermark, title bar).
 
 ## Renderer: `apps/desktop/src/renderer/src/`
 - `App.tsx` (2900): app shell, state, edit tools, keyboard. **Grep, don't read.**

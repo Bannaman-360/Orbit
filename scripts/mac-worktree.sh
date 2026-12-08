@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sets up (or refreshes) a worktree for a branch on the Mac, ready for self-tests, in one go:
-#   scripts/mac-worktree.sh <branch> [folder]      (folder defaults to /Applications/orbit-wt)
+#   scripts/mac-worktree.sh <branch> [folder]      (folder defaults to /Applications/pluto-wt)
 # Then: cd <folder> && scripts/selftest.sh <mode>...
 # Run it from the main checkout. It:
 #  - fetches the branch and checks it out in the worktree (an existing worktree is reused and reset
@@ -10,7 +10,7 @@
 #  - installs packages and Electron's binary when missing (pnpm can skip it in a new worktree).
 set -euo pipefail
 BR="${1:?usage: scripts/mac-worktree.sh <branch> [folder]}"
-WT="${2:-/Applications/orbit-wt}"
+WT="${2:-/Applications/pluto-wt}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export PATH="$HOME/.local/share/fnm:$PATH"
 eval "$(fnm env 2>/dev/null)" >/dev/null 2>&1 || true
@@ -32,7 +32,7 @@ FF="apps/desktop/resources/ffmpeg"
 [ -e "$WT/$FF" ] || [ ! -d "$ROOT/$FF" ] || { mkdir -p "$(dirname "$WT/$FF")"; ln -s "$ROOT/$FF" "$WT/$FF"; }
 
 cd "$WT"
-pnpm install --frozen-lockfile >/tmp/orbit-wt-install.log 2>&1 || { echo "install FAILED"; tail -15 /tmp/orbit-wt-install.log; exit 1; }
+pnpm install --frozen-lockfile >/tmp/pluto-wt-install.log 2>&1 || { echo "install FAILED"; tail -15 /tmp/pluto-wt-install.log; exit 1; }
 EL="$(cd apps/desktop && node -p "require.resolve('electron/package.json').replace(/package.json$/, '')")"
 [ -f "$EL/path.txt" ] || (cd "$EL" && node install.js >/dev/null 2>&1) || { echo "Electron's binary didn't install (run node install.js in $EL)"; exit 1; }
 echo "ready: $WT on $BR ($(git rev-parse --short HEAD)). Next: cd \"$WT\" && scripts/selftest.sh <mode>..."

@@ -20,10 +20,10 @@ describe('compareVersions', () => {
 
 describe('checksumFor', () => {
   const a = 'a'.repeat(128), b = 'B'.repeat(128);
-  const list = `${a}  mac/Action-Cam-Editor-0.1.0-mac-arm64.zip\n${b} *windows/Action-Cam-Editor-0.1.0-setup.exe\n`;
+  const list = `${a}  mac/Pluto-0.1.0-mac-arm64.zip\n${b} *windows/Pluto-0.1.0-setup.exe\n`;
   it('finds a file by name', () => {
-    expect(checksumFor(list, 'Action-Cam-Editor-0.1.0-mac-arm64.zip')).toBe(a);
-    expect(checksumFor(list, 'Action-Cam-Editor-0.1.0-setup.exe')).toBe('b'.repeat(128));
+    expect(checksumFor(list, 'Pluto-0.1.0-mac-arm64.zip')).toBe(a);
+    expect(checksumFor(list, 'Pluto-0.1.0-setup.exe')).toBe('b'.repeat(128));
   });
   it('returns null for a file not listed', () => expect(checksumFor(list, 'other.zip')).toBeNull());
 });

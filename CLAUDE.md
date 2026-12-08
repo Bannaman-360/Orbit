@@ -11,17 +11,8 @@ This repository contains two independent products:
 
 If a task says app, editor, export, timeline, camera, gauge or playback (the product itself), it means the app code. Leave `site/` alone for those.
 
-## Two products: the app and the website
-
-This repository contains two independent products:
-
-- **The desktop app** — `apps/desktop/`, `packages/`, `scripts/`, `fixtures/`. This is the Electron editor. The commands, rules and self-tests below apply to it.
-- **The marketing website** — `site/`. It is a static HTML/CSS/JS site, not bundled into the app and not covered by the app self-tests. If a task says website, site, landing page, hero, marketing page or a page section, it means `site/`: read `site/AGENTS.md` first, work only in `site/`, and use the dedicated website worktree at `.worktrees/website` (a sparse `site/` checkout; see `site/AGENTS.md`).
-
-If a task says app, editor, export, timeline, camera, gauge or playback (the product itself), it means the app code. Leave `site/` alone for those.
-
 **Where things are: `docs/MAP.md`** (every source file in one line, big files to grep rather than read, which self-test modes cover which change). Read it instead of exploring the tree.
-- `apps/desktop/` Electron app (electron-vite): `src/main/`, `src/preload/` (the `ace` bridge), `src/renderer/src/` (React UI, player, exporter, `selftest*.ts`).
+- `apps/desktop/` Electron app (electron-vite): `src/brand.ts` (the app's name, `APP_NAME`), `src/main/`, `src/preload/` (the `ace` bridge), `src/renderer/src/` (React UI, player, exporter, `selftest*.ts`).
 - `packages/`: `engine` (MP4), `media360` (WebGPU), `telemetry` (GPMF, stabilizer, airtime), `project` (edit model, overlays).
 - `fixtures/`: local footage, never committed (`max2/` real rides incl. `GS010004.360`, 6.7 GB with GPS; `synthetic/`, `synthetic/odd/`).
 - `site/` marketing website (`site/README.md`, `site/AGENTS.md`); a static site, never bundled with the app. `docs/` (LICENSING, INSTALL, BETA, ROADMAP), `CHANGELOG.md`.
@@ -40,9 +31,9 @@ All scripts print a line per step and only what failed; full logs go to `selftes
 ## Releasing
 0. `scripts/regress.sh --quick` on main must end with `ALL n PASS` (not the full run: the user runs that).
 1. `scripts/release-prep.sh <version>`: sets the version, turns `## Unreleased` into its heading, prints the next commands.
-2. Commit to main, then start Actions → Installers on main (`gh api -X POST repos/Bannaman-360/Orbit/actions/workflows/installers.yml/dispatches -f ref=main`): tags main, builds Windows, publishes.
+2. Commit to main, then start Actions → Installers on main (`gh api -X POST repos/Bannaman-360/Pluto/actions/workflows/installers.yml/dispatches -f ref=main`): tags main, builds Windows, publishes.
 3. On the Mac: `git fetch origin --tags && git checkout v<version> && scripts/release-mac.sh` (builds, checks the app starts, uploads). Apps update once their platform's half is in the release.
-Installers locally: `pnpm --filter action-cam-editor dist:mac`. Bundled ffmpeg: `scripts/build-ffmpeg-mac.sh`.
+Installers locally: `pnpm --filter pluto dist:mac`. Bundled ffmpeg: `scripts/build-ffmpeg-mac.sh`.
 
 ## Rules
 - **Tests run hidden.** Never use `--selftest-show` or anything that takes the user's screen, focus or sound.
@@ -50,7 +41,7 @@ Installers locally: `pnpm --filter action-cam-editor dist:mac`. Bundled ffmpeg: 
 - **Work on your own:** the user is busy and often away, so don't wait for them. Claude may, without asking: commit, push branches, open pull requests and merge them into main once checks pass, delete branches already merged, start workflows, run self-tests on the Mac, and download what the work needs (see Downloads).
 - **Still ask first only for:** publishing a release, force-pushing, rewriting main's history, deleting anything not already merged, spending money, and decisions about the product. Say what was done afterwards.
 - **One self-test run at a time on the Mac:** runs share the `ace-selftest` user-data folder, so overlapping runs give false timing failures. `scripts/selftest.sh` waits for other runs; for a bare `--selftest` run, check `pgrep -fl selftest` first.
-- **Commits:** all must use the user's GitHub no-reply email (`360384248+Bannaman-360@users.noreply.github.com`), never their personal one. The remote is `github.com/Bannaman-360/Orbit`.
+- **Commits:** all must use the user's GitHub no-reply email (`360384248+Bannaman-360@users.noreply.github.com`), never their personal one. The remote is `github.com/Bannaman-360/Pluto`.
 - **Downloads:** packages, runtimes, ffmpeg source and builds, tools via `npx`, AI models and test footage are fine. Keep large files out of git (`fixtures/`, `build-deps/` or another ignored folder), and keep to the licensing rule.
 - **Never commit `marketing/`:** it stays local.
 - **Licensing:** ffmpeg must stay LGPL; never add x264/x265 or other GPL parts. The app is unsigned for now.

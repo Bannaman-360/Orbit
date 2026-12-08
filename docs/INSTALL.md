@@ -13,7 +13,7 @@ The app isn't signed by Apple yet, so the first time it opens macOS says it can'
 
 This is needed once. After that it opens like any other app.
 
-**Windows** (10 or 11, 64-bit): run `Action-Cam-Editor-<version>-setup.exe`. It installs for your
+**Windows** (10 or 11, 64-bit): run `Pluto-<version>-setup.exe`. It installs for your
 user (no administrator password), adds Start menu and desktop shortcuts, and starts the app.
 If SmartScreen says "Windows protected your PC", click **More info → Run anyway** (shown until
 the app is signed). `…-portable.exe` runs without installing.
@@ -26,7 +26,7 @@ Double-clicking a project (`.acproj`) opens it in the app. Videos can be opened 
 ```
 pnpm install
 scripts/build-ffmpeg-mac.sh      # once: the LGPL ffmpeg used for 10-bit and ProRes export (Mac)
-pnpm --filter action-cam-editor dist:mac
+pnpm --filter pluto dist:mac
 ```
 The two .dmg files (Apple Silicon and Intel) land in `apps/desktop/release/`. `build-ffmpeg-mac.sh` needs the official source
 tarball in `build-deps/ffmpeg-dl/` (see the script). Without ffmpeg the app still works; only the
@@ -43,8 +43,10 @@ and checks its checksum. 10-bit HEVC on Windows uses the graphics chip's encoder
 
 **Help → Report a Problem…** shows the app version, the computer's system and graphics, and the
 recent problems the app noted, and copies them to send. The log itself is `logs/app.log` in the
-app's data folder, which retains its original name for upgrades (Mac: `~/Library/Application Support/Action Cam Editor`, Windows:
-`%APPDATA%\Action Cam Editor`). Folder names are removed before anything is written to it.
+app's data folder (Mac: `~/Library/Application Support/Pluto`, Windows: `%APPDATA%\Pluto`). An
+older folder called `Action Cam Editor` is moved there the first time Pluto opens, so existing
+projects, settings and licences carry over; if it can't be moved, Pluto keeps using it. Folder
+names are removed before anything is written to it.
 
 ## Licences
 

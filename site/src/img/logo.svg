@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs>
-    <mask id="orbit-back" maskUnits="userSpaceOnUse" x="0" y="0" width="152" height="100">
+    <mask id="pluto-back" maskUnits="userSpaceOnUse" x="0" y="0" width="152" height="100">
       <rect width="152" height="100" fill="#fff"/>
       <circle cx="71" cy="50" r="41" fill="#000"/>
       <circle cx="147" cy="50" r="8" transform="rotate(-24 76 50)" fill="#000"/>
     </mask>
-    <mask id="orbit-front" maskUnits="userSpaceOnUse" x="0" y="0" width="152" height="100">
+    <mask id="pluto-front" maskUnits="userSpaceOnUse" x="0" y="0" width="152" height="100">
       <rect width="152" height="100" fill="#fff"/>
       <circle cx="147" cy="50" r="8" transform="rotate(-24 76 50)" fill="#000"/>
     </mask>
@@ -17,11 +17,11 @@
   <rect x="100" y="100" width="824" height="824" rx="206" fill="url(#surface)" stroke="#44454b" stroke-width="6"/>
   <g transform="translate(177 294) scale(4.4)">
   <g fill="none" stroke="#fff" stroke-width="2.1">
-    <g mask="url(#orbit-back)">
+    <g mask="url(#pluto-back)">
       <ellipse cx="76" cy="50" rx="71" ry="21" transform="rotate(-24 76 50)" opacity=".76"/>
     </g>
     <circle cx="71" cy="50" r="41"/>
-    <g mask="url(#orbit-front)">
+    <g mask="url(#pluto-front)">
       <path d="M147 50a71 21 0 0 1-142 0" transform="rotate(-24 76 50)"/>
     </g>
   </g>

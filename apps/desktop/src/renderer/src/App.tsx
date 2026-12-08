@@ -655,7 +655,7 @@ export function App() {
       } catch (e) {
         // Source marks, transport and editing commands still need the timeline clock.
         retryAt = Infinity;
-        setError(`Video preview is unavailable (${e}). Check your graphics driver and reopen Orbit.`);
+        setError(`Video preview is unavailable (${e}). Check your graphics driver and reopen ${APP_NAME}.`);
       }
       // A mistake while drawing one frame must not stop the preview for good: it is noted (once
       // per kind) and the next frame is tried.

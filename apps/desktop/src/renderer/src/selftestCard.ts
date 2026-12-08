@@ -31,7 +31,7 @@ export async function cardCheck(api: EditorApi) {
   for (const d of ['drives', 'imported', 'away']) await F('remove', d);
   await F('mkdir', 'drives');
   await F('slow', '', 0);
-  await F('dest', 'imported/Action Cam');
+  await F('dest', 'imported/Pluto');
   await F('forget');
   const A = 'drives/HERO/DCIM/100GOPRO';
 
@@ -118,7 +118,7 @@ export async function cardCheck(api: EditorApi) {
   }
   ok('copies are identical to the card', same);
   const got = await list('imported');
-  ok('by day, no half files, names kept', got.length === 7 && got.every((g) => /Action Cam[\\/]\d{4}-\d\d-\d\d( 2)?[\\/]G[XS]\d{6}\.(MP4|360)\|/.test(g)), got);
+  ok('by day, no half files, names kept', got.length === 7 && got.every((g) => /Pluto[\\/]\d{4}-\d\d-\d\d( 2)?[\\/]G[XS]\d{6}\.(MP4|360)\|/.test(g)), got);
   ok('file times kept', got.every((g) => cardBefore.some((b) => b.split('|').slice(1).join() === g.split('|').slice(1).join())));
   ok('the card is exactly as it was', JSON.stringify(await list('drives')) === JSON.stringify(cardBefore));
   ok('recordings are in the project, parts joined', await until(() => $$('.bin-item:not(.loading)').length === 5, 15000) && $$('.bin-item').some((b) => /GX010900.*3 parts/.test(b.textContent!)) && !$$('.bin-item.error').length, $$('.bin-item').map((b) => b.textContent));
@@ -193,7 +193,7 @@ export async function cardCheck(api: EditorApi) {
   const onCard = JSON.stringify(await list('drives'));
   ok('never copies onto the card', await ace.importCard([fresh.id]).then(() => '', String).then((e) => /on the card/.test(e)) && JSON.stringify(await list('drives')) === onCard);
   ok('only files found on a card can be asked for', await ace.importCard(['/etc/hosts']).then(() => false, () => true) && await ace.scanCard('/').then(() => false, () => true));
-  await F('dest', 'imported/Action Cam');
+  await F('dest', 'imported/Pluto');
   // An unfinished recording can still be saved.
   tile('GX010777.MP4').click();
   await sleep(80);

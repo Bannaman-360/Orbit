@@ -6,7 +6,7 @@ describe('problem log', () => {
     expect(scrub('Could not read /Users/sam/Movies/Rides/GX010001.MP4', '/Users/sam')).toBe('Could not read …/GX010001.MP4');
     expect(scrub('Card at /Volumes/GOPRO/DCIM/100GOPRO/GS010004.360 gone', '/Users/sam')).toBe('Card at …/GS010004.360 gone');
     expect(scrub('open "C:\\Users\\Sam\\Videos\\ride.mp4" failed', 'C:\\Users\\Sam')).toBe('open "…\\ride.mp4" failed');
-    expect(scrub('at render (file:///Applications/Action%20Cam%20Editor.app/Contents/Resources/app.asar/out/renderer/index.js:12:5)', '/Users/sam')).toBe('at render (index.js:12:5)');
+    expect(scrub('at render (file:///Applications/Pluto.app/Contents/Resources/app.asar/out/renderer/index.js:12:5)', '/Users/sam')).toBe('at render (index.js:12:5)');
   });
   it('folder names with spaces go too', () => {
     expect(scrub('reading /Users/sam/Movies/Secret Trip/GX010001.MP4 now', '/Users/sam')).toBe('reading …/GX010001.MP4 now');

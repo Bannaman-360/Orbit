@@ -22,7 +22,7 @@ const fsx: typeof nodeFs = process.versions.electron ? (eval('require') as NodeR
 const { constants, existsSync } = fsx;
 const { access, mkdir, open, readdir, rename, rm, writeFile } = fsx.promises;
 
-const REPO = 'Bannaman-360/Orbit';
+const REPO = 'Bannaman-360/Pluto';
 const RELEASES = `https://github.com/${REPO}/releases`;
 const FIRST_CHECK_MS = 20_000;
 const EVERY_MS = 6 * 3600_000;
@@ -126,8 +126,9 @@ export function setupUpdater(o: { enabled: boolean; send: (s: UpdateState) => vo
     return null;
   };
   const macBundle = () => path.resolve(app.getPath('exe'), '..', '..', '..');
-  // Stable asset names let older versions update to Pluto from the same feed.
-  const assetName = (v: string) => (mac ? `Action-Cam-Editor-${v}-mac-${arch === 'arm64' ? 'arm64' : 'x64'}.zip` : `Action-Cam-Editor-${v}-setup.exe`);
+  // The release publishes these, and one release also keeps the old Action-Cam-Editor-* copies so
+  // copies installed before the rename can update.
+  const assetName = (v: string) => (mac ? `Pluto-${v}-mac-${arch === 'arm64' ? 'arm64' : 'x64'}.zip` : `Pluto-${v}-setup.exe`);
 
   /** Downloads to `to`, reporting progress; returns the file's sha512 (hex). */
   const download = async (url: string, to: string, progress: (f: number) => void) => {
@@ -257,9 +258,16 @@ pid="$1"; new="$2"; dest="$3"
 while kill -0 "$pid" 2>/dev/null; do sleep 0.3; done
 old="$dest.updating-old"
 rm -rf "$old"
+ok=0
 if mv "$dest" "$old"; then
-  if ditto "$new" "$dest"; then rm -rf "$old"; else rm -rf "$dest"; mv "$old" "$dest"; fi
+  if ditto "$new" "$dest"; then rm -rf "$old"; ok=1; else rm -rf "$dest"; mv "$old" "$dest"; fi
 fi
 xattr -dr com.apple.quarantine "$dest" 2>/dev/null
+# An install that updated in place still has the old app's file name (Action Cam Editor.app). Give
+# it the new one, unless something else already has it, so Finder and Spotlight show the new name.
+dir="$(dirname "$dest")"; name="$(basename "$new")"
+if [ "$ok" = 1 ] && [ "$(basename "$dest")" = "Action Cam Editor.app" ] && [ "$name" != "Action Cam Editor.app" ] && [ ! -e "$dir/$name" ]; then
+  if mv "$dest" "$dir/$name"; then dest="$dir/$name"; fi
+fi
 open "$dest"
 `;

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('electron', () => ({ app: { on: vi.fn() }, shell: { openExternal: vi.fn() } }));
 import { linkAction } from './navigation';
 
-const FILE = 'file:///Applications/Action%20Cam%20Editor.app/Contents/Resources/app.asar/out/renderer/index.html';
+const FILE = 'file:///Applications/Pluto.app/Contents/Resources/app.asar/out/renderer/index.html';
 const DEV = 'http://localhost:5173/';
 
 describe('window navigation', () => {

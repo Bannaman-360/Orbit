@@ -46,7 +46,7 @@ fi
 say "Building the installers"
 rm -rf apps/desktop/release
 pnpm install --frozen-lockfile
-pnpm --filter action-cam-editor dist:mac
+pnpm --filter pluto dist:mac
 R="apps/desktop/release"
 APP_ARM="$R/mac-arm64/Pluto.app"
 APP_X64="$R/mac/Pluto.app"
@@ -59,17 +59,22 @@ ACE_REPO_ROOT="$ROOT" perl -e 'alarm 180; exec @ARGV' "$HOST_APP/Contents/MacOS/
 [ -f selftest-out/report.json ] || fail "The app didn't finish its start-up check (no selftest-out/report.json)."
 node -e "const r=require('./selftest-out/report.json'); if ((r.fails||[]).length) { console.error(r.fails); process.exit(1) }" || fail "The app's start-up check failed: see selftest-out/report.json. Nothing was uploaded."
 
-say "Zipping the apps (keep the update filenames for existing copies)"
-ditto -c -k --sequesterRsrc --keepParent "$APP_ARM" "$R/Action-Cam-Editor-$V-mac-arm64.zip"
-ditto -c -k --sequesterRsrc --keepParent "$APP_X64" "$R/Action-Cam-Editor-$V-mac-x64.zip"
+say "Zipping the apps (and the old names, for copies installed before the rename)"
+ditto -c -k --sequesterRsrc --keepParent "$APP_ARM" "$R/Pluto-$V-mac-arm64.zip"
+ditto -c -k --sequesterRsrc --keepParent "$APP_X64" "$R/Pluto-$V-mac-x64.zip"
+# One release keeps the old filenames too, so copies installed before the rename can update.
+cp "$R/Pluto-$V-mac-arm64.zip" "$R/Action-Cam-Editor-$V-mac-arm64.zip"
+cp "$R/Pluto-$V-mac-x64.zip" "$R/Action-Cam-Editor-$V-mac-x64.zip"
 DMG_ARM="$R/Pluto-$V-mac-arm64.dmg"
 DMG_X64="$R/Pluto-$V-mac-x64.dmg"
 [ -f "$DMG_ARM" ] && [ -f "$DMG_X64" ] || fail "The .dmg files are missing."
-(cd "$R" && shasum -a 512 "Action-Cam-Editor-$V-mac-arm64.zip" "Action-Cam-Editor-$V-mac-x64.zip" \
+(cd "$R" && shasum -a 512 "Pluto-$V-mac-arm64.zip" "Pluto-$V-mac-x64.zip" \
+  "Action-Cam-Editor-$V-mac-arm64.zip" "Action-Cam-Editor-$V-mac-x64.zip" \
   "Pluto-$V-mac-arm64.dmg" "Pluto-$V-mac-x64.dmg" > checksums-mac.txt)
 
 say "Adding them to the release"
 # (Checksums last: Mac apps start updating once checksums-mac.txt is there.)
-gh release upload "$T" "$DMG_ARM" "$DMG_X64" "$R/Action-Cam-Editor-$V-mac-arm64.zip" "$R/Action-Cam-Editor-$V-mac-x64.zip" --clobber
+gh release upload "$T" "$DMG_ARM" "$DMG_X64" "$R/Pluto-$V-mac-arm64.zip" "$R/Pluto-$V-mac-x64.zip" \
+  "$R/Action-Cam-Editor-$V-mac-arm64.zip" "$R/Action-Cam-Editor-$V-mac-x64.zip" --clobber
 gh release upload "$T" "$R/checksums-mac.txt" --clobber
 say "Done: $T now has the Mac installers. Installed Mac apps pick it up within a few hours (or Check for Updates)."

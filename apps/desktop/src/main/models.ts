@@ -10,7 +10,7 @@ import path from 'node:path';
 export interface ModelFile { name: string; size: number; sha256: string; /** Hugging Face, pinned to a revision. */ hf: string }
 export interface ModelInfo { id: string; name: string; what: string; licence: string; files: ModelFile[] }
 
-const RELEASE = 'https://github.com/Bannaman-360/Orbit/releases/download/models-v1';
+const RELEASE = 'https://github.com/Bannaman-360/Pluto/releases/download/models-v1';
 const hf = (repo: string, rev: string, file: string) => `https://huggingface.co/${repo}/resolve/${rev}/${file}`;
 const WHISPER_BASE = ['onnx-community/whisper-base', '27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c'] as const;
 

@@ -1,7 +1,7 @@
 // Builds the website into site/dist. No packages needed: `node site/build.mjs`.
 // Fills {{keys}} in src/index.html from site.config.json (the app's name, prices, links),
 // and bakes in the newest download links from GitHub Releases (the page refreshes them on load).
-// `--preview` also writes dist-preview/preview.html, a single-file copy for a quick look.
+// `--preview` also writes a separate editable preview.
 import { readFile, writeFile, mkdir, cp, rm } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -64,8 +64,7 @@ if (missing.length) throw new Error(`Missing files: ${missing.join(', ')}`);
 console.log(`Built ${out} for ${cfg.name}. Downloads: ${Object.keys(picked).join(', ') || 'releases page'}. ${vars.dlVersion}`);
 
 if (process.argv.includes('--preview')) {
-  // The claude.ai preview: a fixed page (preview.html) that loads its content from
-  // content.html, plus the page editor (editor/), which saves content.html back.
+  // The editable preview loads its starting content from content.html.
   const pv = join(root, 'dist-preview');
   await rm(pv, { recursive: true, force: true });
   await mkdir(pv, { recursive: true });
@@ -75,12 +74,13 @@ if (process.argv.includes('--preview')) {
   const edJs = await readFile(join(root, 'editor', 'editor.js'), 'utf8');
   const siteJs = (await readFile(join(src, 'downloads.js'), 'utf8')).replace(/^export /gm, '') +
     'window.initSite = () => {\n' + (await readFile(join(src, 'main.js'), 'utf8')).replace(/^import .*$/m, '') + '};\n';
+  const introStart = /<script id="intro-start">[\s\S]*?<\/script>/.exec(html)[0];
   const title = /<title>.*<\/title>/.exec(html)[0];
   const fonts = /<link rel="stylesheet" href="https:\/\/fonts[^>]+>/.exec(html)[0];
   const body = /<body>([\s\S]*)<\/body>/.exec(html)[1].replace(/<script type="module"[^>]*><\/script>/, '').trim();
   await writeFile(join(pv, 'content.html'), body + '\n');
   await writeFile(join(pv, 'preview.html'),
-    `${title}\n<meta name="claude:viewport-fit-sides" content="cover">\n${fonts}\n<style>\n${css}\n${edCss}</style>\n` +
-    `<div id="page" aria-busy="true"></div>\n<script>\n${siteJs}</script>\n<script>\n${edJs}</script>\n`);
+    `<!doctype html>\n<html lang="en"><head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n${introStart}\n${title}\n<meta name="claude:viewport-fit-sides" content="cover">\n${fonts}\n<style>\n${css}\n${edCss}</style></head><body>\n` +
+    `<div id="page" aria-busy="true"></div>\n<script>\n${siteJs}</script>\n<script>\n${edJs}</script>\n</body></html>\n`);
   console.log(`Preview: ${join(pv, 'preview.html')} (content in content.html)`);
 }

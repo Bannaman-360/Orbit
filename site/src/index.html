@@ -3,6 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script id="intro-start">
+if (matchMedia('(min-width: 901px) and (min-height: 540px) and (prefers-reduced-motion: no-preference)').matches) {
+  document.documentElement.classList.add('hero-motion', 'chrome-hidden');
+  if (!location.hash && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') {
+    history.scrollRestoration = 'manual';
+    scrollTo({ top: 0, behavior: 'instant' });
+  }
+}
+</script>
 <title>{{name}}: {{tagline}}</title>
 <meta name="description" content="{{description}}">
 <meta property="og:title" content="{{name}}: {{tagline}}">
@@ -17,6 +26,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="styles.css">
+<link rel="modulepreload" href="main.js">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -24,12 +34,13 @@
 
 <header class="nav" id="nav">
   <div class="wrap nav-in">
-    <a class="brand" href="#top" aria-label="{{name}} home"><span class="mark" aria-hidden="true"></span><span>{{name}}</span></a>
+    <a class="brand" href="#top" aria-label="{{name}} home"><img class="brand-mark" src="img/pluto-mark.svg" width="27" height="18" alt=""><span>{{name}}</span></a>
     <nav class="nav-links" id="nav-links" aria-label="Sections">
       <a href="#colour"><span>01</span> Colour</a>
       <a href="#edit"><span>02</span> The edit</a>
       <a href="#cameras"><span>03</span> Cameras</a>
       <a href="#data"><span>04</span> Data</a>
+      <a href="#audio"><span>05</span> Audio</a>
       <a href="#pricing"><span>05</span> Pricing</a>
       <a href="#faq"><span>06</span> FAQ</a>
     </nav>
@@ -40,39 +51,38 @@
   </div>
 </header>
 
-<main id="main">
+<main id="main" data-audio-chapter>
 
 <!-- Hero: ink and bone, with the editor window as the first colour. -->
 <section class="hero" id="top">
-  <div class="hero-media" aria-hidden="true">
-    <img class="hero-bg" src="img/matterhorn.webp" width="1600" height="1069" alt="">
-  </div>
-  <div class="hero-scrim" aria-hidden="true"></div>
-  <div class="hero-grid" aria-hidden="true"></div>
-  <div class="wrap hero-in">
-    <h1>Footage in.<br><em>Film</em> out.</h1>
-
-    <div class="hero-lower">
-      <div class="hero-copy">
-        <p class="lede">Reframe 360 after the ride, grade it until it feels like it did, and put the camera's own speed, G-force and airtime on the picture. One editor for GoPro, Insta360, DJI and anything else that writes a clip.</p>
-        <div class="cta-row">
-          <a class="btn btn-primary" href="#download">Download free <span aria-hidden="true">&#8594;</span></a>
+  <div class="hero-stage">
+    <div class="hero-media" aria-hidden="true">
+      <img class="hero-bg" src="img/matterhorn.webp" width="1600" height="1069" alt="">
+      <div class="hero-scrim"></div>
+      <div class="hero-grid"></div>
+    </div>
+    <div class="wrap hero-in">
+      <div class="hero-content">
+        <h1>Footage in.<br><em>Film</em> out.</h1>
+        <div class="hero-copy">
+          <p class="lede">Reframe 360 after the ride, grade it until it feels like it did, and put the camera's own speed, G-force and airtime on the picture. One editor for GoPro, Insta360, DJI and anything else that writes a clip.</p>
+          <div class="cta-row">
+            <a class="btn btn-primary" href="#download">Download free <span aria-hidden="true">&#8594;</span></a>
+          </div>
         </div>
       </div>
-
       <figure class="hero-app">
-        <div class="hero-shot">
-          <img src="img/app-hero.webp" width="2354" height="1478" alt="The Orbit editor with a 360 mountain-bike clip: media, preview, colour controls and the clip timeline." fetchpriority="high" decoding="async">
-        </div>
+        <img src="img/app-hero.webp" width="2354" height="1478" alt="The {{name}} editor with a 360 mountain-bike clip: media, preview, colour controls and the clip timeline." fetchpriority="high">
       </figure>
     </div>
-
+    <div class="hero-title-card" aria-hidden="true">
+      <div class="hero-lockup">
+        <img class="hero-logo" src="img/pluto-mark.svg" width="152" height="100" alt="">
+        <img class="hero-wordmark" src="img/pluto-wordmark.svg" width="283" height="118" alt="{{name}}">
+      </div>
+    </div>
   </div>
 </section>
-
-<div class="app-fill" aria-hidden="true">
-  <img src="img/app-hero.webp" alt="" decoding="async">
-</div>
 
 <!-- The same words in outline, the way a studio site announces itself. -->
 <div class="ticker" aria-hidden="true">
@@ -322,26 +332,56 @@
       <article><span class="num">03</span><h3>Your units</h3><p>Kilometres or miles, metres or feet. Set it once, from one place, across the edit.</p></article>
     </div>
 
-    <div class="looks-head"><p class="kicker">Nine looks</p><p>Pick a design, then set size, colour and units in one place.</p></div>
-    <ol class="looks">
-      <li class="look"><span class="look-n">01</span><span class="look-name">Classic</span><span class="look-tag">Free</span></li>
-      <li class="look"><span class="look-n">02</span><span class="look-name">Minimal</span><span class="look-tag">Free</span></li>
-      <li class="look"><span class="look-n">03</span><span class="look-name">Sport</span><span class="look-tag">Free</span></li>
-      <li class="look"><span class="look-n">04</span><span class="look-name">Neon</span><span class="look-tag look-tag-pro">Pro</span></li>
-      <li class="look"><span class="look-n">05</span><span class="look-name">Carbon</span><span class="look-tag look-tag-pro">Pro</span></li>
-      <li class="look"><span class="look-n">06</span><span class="look-name">Cockpit</span><span class="look-tag look-tag-pro">Pro</span></li>
-      <li class="look"><span class="look-n">07</span><span class="look-name">Arc</span><span class="look-tag look-tag-pro">Pro</span></li>
-      <li class="look"><span class="look-n">08</span><span class="look-name">Tape</span><span class="look-tag look-tag-pro">Pro</span></li>
-      <li class="look"><span class="look-n">09</span><span class="look-name">Moto</span><span class="look-tag look-tag-pro">Pro</span></li>
-    </ol>
+    <div class="looks-head"><p class="kicker">Nine looks</p><p>Select a style to preview its gauges and see which ones come with Free or Pro.</p></div>
+    <div class="looks">
+      <button type="button" class="look" data-design="classic" aria-expanded="false" aria-controls="gauge-preview"><span class="look-n">01</span><span class="look-name">Classic</span><span class="look-tag">Free</span></button>
+      <button type="button" class="look" data-design="minimal" aria-expanded="false" aria-controls="gauge-preview"><span class="look-n">02</span><span class="look-name">Minimal</span><span class="look-tag look-tag-pro">Pro</span></button>
+      <button type="button" class="look" data-design="sport" aria-expanded="false" aria-controls="gauge-preview"><span class="look-n">03</span><span class="look-name">Sport</span><span class="look-tag">Free</span></button>
+      <button type="button" class="look" data-design="neon" aria-expanded="false" aria-controls="gauge-preview"><span class="look-n">04</span><span class="look-name">Neon</span><span class="look-tag look-tag-pro">Pro</span></button>
+      <button type="button" class="look" data-design="carbon" aria-expanded="false" aria-controls="gauge-preview"><span class="look-n">05</span><span class="look-name">Carbon</span><span class="look-tag look-tag-pro">Pro</span></button>
+      <button type="button" class="look" data-design="cockpit" aria-expanded="false" aria-controls="gauge-preview"><span class="look-n">06</span><span class="look-name">Cockpit</span><span class="look-tag look-tag-pro">Pro</span></button>
+      <button type="button" class="look" data-design="arc" aria-expanded="false" aria-controls="gauge-preview"><span class="look-n">07</span><span class="look-name">Arc</span><span class="look-tag look-tag-pro">Pro</span></button>
+      <button type="button" class="look" data-design="tape" aria-expanded="false" aria-controls="gauge-preview"><span class="look-n">08</span><span class="look-name">Tape</span><span class="look-tag look-tag-pro">Pro</span></button>
+      <button type="button" class="look" data-design="moto" aria-expanded="false" aria-controls="gauge-preview"><span class="look-n">09</span><span class="look-name">Moto</span><span class="look-tag look-tag-pro">Pro</span></button>
+      <section class="gauge-preview" id="gauge-preview" aria-labelledby="gauge-preview-title" hidden>
+        <div class="gauge-preview-head">
+          <h3 id="gauge-preview-title"></h3>
+          <label>Gauge <select id="gauge-kind"></select></label>
+        </div>
+        <div class="gauge-variants"></div>
+      </section>
+    </div>
   </div>
 </section>
 
-<!-- 05. Export. -->
+<!-- 05. Audio. -->
+<section class="chapter on-dark" id="audio" aria-labelledby="audio-title">
+  <div class="wrap">
+    <div class="chapter-head">
+      <p class="kicker"><span>05</span> Audio &middot; Pro</p>
+      <div class="chapter-title">
+        <h2 class="display" id="audio-title">Let them hear<br><em>what you said.</em></h2>
+        <p class="sub">That first run. The shout to your friend around the bend. When the wind hits your camera mic, those words can get buried. Bring them forward in post, on the same Pluto timeline where you cut the ride.</p>
+      </div>
+    </div>
+    <div class="edit-cols audio-tools">
+      <article>
+        <h3>Wind reduction</h3>
+        <p>Open Sound tools and turn up Wind cleanup to tame the low rumble across the mic. Keep the crunch of gravel and the voices on either side of the camera in stereo.</p>
+      </article>
+      <article>
+        <h3>Voice cleanup</h3>
+        <p>For a piece to camera or a trail-side conversation, use Voice cleanup to pull speech forward through wind, engine and tyre noise. Ease the slider back until you hear as much of the ride as you want.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- 06. Export. -->
 <section class="chapter on-dark export" id="export">
   <div class="wrap">
     <div class="chapter-head">
-      <p class="kicker"><span>05</span> Export</p>
+      <p class="kicker"><span>06</span> Export</p>
       <div class="chapter-title">
         <h2 class="display">Every screen<br>a ride <em>lives</em> on.</h2>
         <p class="sub">Cut once, export to the frame each feed asks for. Rendering runs on the Mac's or PC's graphics hardware, up to 4K at 60 fps.</p>
@@ -376,11 +416,11 @@
   </div>
 </section>
 
-<!-- 06. Pricing. -->
+<!-- 07. Pricing. -->
 <section class="chapter on-bone pricing" id="pricing">
   <div class="wrap">
     <div class="price-head">
-      <p class="kicker"><span>06</span> Access</p>
+      <p class="kicker"><span>07</span> Access</p>
       <h2 class="display">Free to start.<br><em>Pro</em> once.</h2>
       <p>Try every tool for free. Pay once if you want to export without limits.</p>
     </div>
@@ -393,7 +433,7 @@
           <li>Free forever, no countdown</li>
           <li>Unlimited 720p, plus {{freeMonthly1080}} exports at 1080p a month</li>
           <li>360 reframing, stabilizing and horizon levelling</li>
-          <li>Speed, altitude and G-force gauges</li>
+          <li>Speed, altitude and distance in Classic and Sport</li>
           <li>A small "Made with {{name}}" mark</li>
         </ul>
         <a class="btn btn-ghost btn-block" href="#download">Download free</a>
@@ -428,7 +468,7 @@
             <tr><th scope="row">Layers</th><td>Main row only</td><td>Six video tracks, picture in picture, split screen, compound clips, multicam</td></tr>
             <tr><th scope="row">Colour</th><td>Basic sliders, LUTs, 3 film looks</td><td>Wheels, curves, qualifier, noise reduction, every film look</td></tr>
             <tr><th scope="row">Stabilizing</th><td>From the camera's motion data</td><td>Also from the picture</td></tr>
-            <tr><th scope="row">Gauges</th><td>Speed, altitude, distance, G-force, timer, clock in 3 designs</td><td>Every gauge and design, including airtime, jump distance, map and sound</td></tr>
+            <tr><th scope="row">Gauges</th><td>Speed, altitude and distance in Classic and Sport</td><td>Every gauge and design, including G-force, airtime, jump distance, map and sound</td></tr>
             <tr><th scope="row">Titles, effects, transitions</th><td>Starter sets</td><td>All</td></tr>
             <tr><th scope="row">Masks and blur</th><td>None</td><td>All</td></tr>
             <tr><th scope="row">Sound</th><td>Volume, fades, loudness</td><td>EQ, compressor, ducking, beat snapping</td></tr>
@@ -441,11 +481,11 @@
   </div>
 </section>
 
-<!-- 07. Questions. -->
+<!-- 08. Questions. -->
 <section class="chapter on-bone faq" id="faq">
   <div class="wrap faq-grid">
     <div class="faq-head">
-      <p class="kicker"><span>07</span> Questions</p>
+      <p class="kicker"><span>08</span> Questions</p>
       <h2 class="display">Asked <em>&amp;</em><br>answered.</h2>
       <p class="faq-lede">Still stuck? <a href="https://github.com/{{repo}}/issues">Open an issue</a> or use Help &rsaquo; Report a Problem in the app.</p>
     </div>
@@ -462,14 +502,14 @@
   </div>
 </section>
 
-<!-- 08. Download, in colour. -->
+<!-- 09. Download, in colour. -->
 <section class="cta-band" id="download">
   <img class="cta-bg" src="img/surf-barrel.webp" width="1000" height="667" loading="lazy" decoding="async" alt="">
   <div class="cta-scrim" aria-hidden="true"></div>
   <div class="wrap cta-in">
-    <p class="kicker">08 &mdash; Download</p>
+    <p class="kicker">09 &mdash; Download</p>
     <h2 class="display">Get your ride<br><em>on screen.</em></h2>
-    <p class="cta-lede">The beta is free, updates itself, and runs on Mac and Windows. During the beta the app and its files are named {{appFileName}}. <span class="dl-ver" data-dl-version>{{dlVersion}}</span></p>
+    <p class="cta-lede">The beta is free, updates itself, and runs on Mac and Windows. <span class="dl-ver" data-dl-version>{{dlVersion}}</span></p>
 
     <div class="dl-grid">
       <div class="dl-card" data-os="mac">
@@ -508,7 +548,7 @@
   <div class="wrap">
     <div class="foot-grid">
       <div class="foot-brand">
-        <a class="brand" href="#top" aria-label="{{name}} home"><img src="img/logo.svg" alt="" width="30" height="30"><span>{{name}}</span></a>
+        <a class="brand" href="#top" aria-label="{{name}} home"><img class="brand-mark" src="img/pluto-mark.svg" alt="" width="27" height="18"><span>{{name}}</span></a>
         <p>{{tagline}}. Mac and Windows, local-first, one payment.</p>
         <p class="foot-note">Not made by or connected with GoPro, Insta360, DJI, Ricoh or Garmin; their names are trademarks of their owners.</p>
       </div>
@@ -518,6 +558,7 @@
         <a href="#edit">The edit</a>
         <a href="#cameras">Cameras</a>
         <a href="#data">Data</a>
+        <a href="#audio">Audio</a>
         <a href="#pricing">Pricing</a>
         <a href="#faq">FAQ</a>
       </nav>
@@ -546,25 +587,26 @@
 <nav class="tl" id="project-timeline" aria-label="Page timeline">
   <div class="tl-side">
     <button class="tl-play" type="button" data-tl-play aria-label="Play the page" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6L13 8z"/></svg></button>
-    <p class="tl-time"><b data-tl-tc>00:00</b><span>/ 09:00</span></p>
+    <p class="tl-time"><b data-tl-tc>00:00</b><span>/ 10:00</span></p>
     <p class="tl-now" data-tl-now>Colour</p>
   </div>
   <div class="tl-area">
-    <div class="tl-ruler" aria-hidden="true"><span>00:00</span><span>01:00</span><span>02:00</span><span>03:00</span><span>04:00</span><span>05:00</span><span>06:00</span><span>07:00</span><span>08:00</span><span>09:00</span></div>
+    <div class="tl-ruler" aria-hidden="true"><span>00:00</span><span>01:00</span><span>02:00</span><span>03:00</span><span>04:00</span><span>05:00</span><span>06:00</span><span>07:00</span><span>08:00</span><span>09:00</span><span>10:00</span></div>
     <div class="tl-track">
       <a class="tl-clip" href="#top" data-tl-for="top"><span>00</span><b>Intro</b></a>
       <a class="tl-clip" href="#colour" data-tl-for="colour"><span>01</span><b>Colour</b></a>
       <a class="tl-clip" href="#edit" data-tl-for="edit"><span>02</span><b>Edit</b></a>
       <a class="tl-clip" href="#cameras" data-tl-for="cameras"><span>03</span><b>Cameras</b></a>
       <a class="tl-clip" href="#data" data-tl-for="data"><span>04</span><b>Data</b></a>
-      <a class="tl-clip" href="#export" data-tl-for="export"><span>05</span><b>Export</b></a>
-      <a class="tl-clip" href="#pricing" data-tl-for="pricing"><span>06</span><b>Pricing</b></a>
-      <a class="tl-clip" href="#faq" data-tl-for="faq"><span>07</span><b>FAQ</b></a>
-      <a class="tl-clip" href="#download" data-tl-for="download"><span>08</span><b>Download</b></a>
+      <a class="tl-clip" href="#audio" data-tl-for="audio"><span>05</span><b>Audio</b></a>
+      <a class="tl-clip" href="#export" data-tl-for="export"><span>06</span><b>Export</b></a>
+      <a class="tl-clip" href="#pricing" data-tl-for="pricing"><span>07</span><b>Pricing</b></a>
+      <a class="tl-clip" href="#faq" data-tl-for="faq"><span>08</span><b>FAQ</b></a>
+      <a class="tl-clip" href="#download" data-tl-for="download"><span>09</span><b>Download</b></a>
       <i class="tl-head" data-tl-head aria-hidden="true"></i>
     </div>
   </div>
-  <div class="tl-side tl-side-r"><span>1 project</span><span>9 chapters</span></div>
+  <div class="tl-side tl-side-r"><span>1 project</span><span>10 chapters</span></div>
 </nav>
 
 <script type="module" src="main.js"></script>

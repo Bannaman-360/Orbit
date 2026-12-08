@@ -2,10 +2,10 @@
 
 > **This is the marketing website, not the desktop app.** Website agents: read [`AGENTS.md`](AGENTS.md) first and stay in `site/`. The app lives in `apps/desktop/`; don't run its self-tests for a site change.
 
-The app's marketing site, framed as a project open in Orbit. An app toolbar runs along the top
+The app's marketing site, framed as a project open in Pluto. An app toolbar runs along the top
 (segmented chapter tabs, 16:9 / Beta pills, a blue Download button); a project timeline runs
 along the bottom (chapter clips, a red playhead, a timecode and a Play button that runs the
-page). The content lives in dark Orbit-style panels between the two. The hero puts the supplied
+page). The content lives in dark Pluto-style panels between the two. The hero puts the supplied
 app screenshot in the centre at 1.5× its earlier size, complete in its window, with the headline
 and copy over its left and the Matterhorn behind.
 
@@ -61,7 +61,7 @@ node site/build.mjs            # writes site/dist
 cd site/dist && python3 -m http.server 8000   # then open http://localhost:8000
 ```
 
-`node site/build.mjs --preview` also writes `site/dist-preview/preview.html`, a one-file copy.
+`node site/build.mjs --preview` also writes an editable preview to `site/dist-preview/`.
 Without GitHub access the build still works; download buttons then open the releases page
 (or set `SITE_RELEASES_JSON` to a saved copy of the release list).
 
@@ -82,15 +82,18 @@ same moment.
 
 ## Editing the preview
 
-`node site/build.mjs --preview` also writes `dist-preview/content.html` (the page's content) and a
-`preview.html` that loads it, with a page editor (`site/editor/`). Published as the claude.ai
-preview artifact with the `artifact`, `assets` and `user` capabilities, anyone who can edit the
-artifact gets an **Edit page** button: change text and links, replace photos, drag gauges, move,
-copy or delete blocks, set the accent colour, then Save (it rewrites `content.html` there).
+Serve the editable preview locally with these commands.
 
-To bring those edits into the real site, read `content.html` (and any uploaded photos, served at
-`/_blob/<id>`) from the artifact and copy them into `src/index.html` and `src/img/`, putting the
-`{{name}}`-style placeholders back.
+```sh
+node site/build.mjs --preview
+python3 -m http.server 8768 --bind 127.0.0.1 --directory site/dist-preview
+```
 
-The preview editor's colour wheels are the page's own; use the app's colour panel for the real
-controls. The preview is a design surface, not a second editor.
+Open [the editable preview](http://127.0.0.1:8768/preview.html) and select **Edit page**. Click text
+to rewrite it, click a photo or select **Replace image** to choose a local file, and use the
+toolbar to set the accent colour. Hover over a block to move, duplicate or remove it.
+**Save** keeps the draft in this browser for this preview address. **Discard** reloads the last
+saved version. The production build uses the source files in `site/src/`.
+
+A hosted claude.ai artifact with the `artifact`, `assets`, and `user` capabilities saves edits to
+the artifact's `content.html`.

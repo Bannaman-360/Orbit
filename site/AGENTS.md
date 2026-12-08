@@ -1,6 +1,6 @@
 # Website agent guide
 
-`site/` is the Orbit **marketing website**. It is a static HTML/CSS/JS site. It is **not** the
+`site/` is the Pluto **marketing website**. It is a static HTML/CSS/JS site. It is **not** the
 desktop app and is **not** bundled into the installer. The app lives in `apps/desktop/` and
 `packages/`; if the task is about the app, stop and use the root `CLAUDE.md` instead.
 

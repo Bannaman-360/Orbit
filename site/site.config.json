@@ -1,5 +1,5 @@
 {
-  "name": "Orbit",
+  "name": "Pluto",
   "tagline": "The editor made for action cameras",
   "description": "Reframe 360 rides, add speed, G-force and airtime gauges from your camera's own data, and export for any screen. For Mac and Windows.",
   "siteUrl": "https://bannaman-360.github.io/Orbit/",
@@ -11,6 +11,5 @@
   "buyUrl": "",
   "trialDays": "7",
   "freeMonthly1080": "3",
-  "appFileName": "Action Cam Editor",
   "year": "2026"
 }

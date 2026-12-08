@@ -283,7 +283,7 @@ function initTimeline() {
   const tick = (t) => {
     if (!playing) return;
     const dt = Math.min(64, t - last); last = t;
-    scrollBy(0, dt * 0.45);
+    scrollBy({ top: dt * 0.45, behavior: 'instant' });
     if (scrollY + innerHeight >= document.documentElement.scrollHeight - 2) stop();
     else raf = requestAnimationFrame(tick);
   };
@@ -302,27 +302,64 @@ function initTimeline() {
 initTimeline();
 
 
+// Advance the banner by small visual steps. Safari can delay a frame during a
+// trackpad gesture; resuming at wall-clock time would skip the intervening words.
+function initTicker() {
+  const track = document.querySelector('.ticker-track');
+  if (!track) return;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let period = track.offsetWidth / 2;
+  let offset = 0;
+  let previousTime = null;
+  let frame = 0;
+  let visible = false;
+
+  function draw(time) {
+    if (previousTime !== null && period > 0) {
+      const elapsed = Math.min(time - previousTime, 1000 / 30);
+      offset = (offset + elapsed * period / 34000) % period;
+    }
+    previousTime = time;
+    track.style.transform = `translate3d(${-offset}px, 0, 0)`;
+    frame = requestAnimationFrame(draw);
+  }
+
+  function sync() {
+    cancelAnimationFrame(frame);
+    previousTime = null;
+    if (reduced.matches) {
+      offset = 0;
+      track.style.removeProperty('transform');
+    } else if (visible && !document.hidden) {
+      frame = requestAnimationFrame(draw);
+    }
+  }
+
+  new ResizeObserver(([entry]) => {
+    period = entry.contentRect.width / 2;
+  }).observe(track);
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    sync();
+  }, { rootMargin: '100px' }).observe(track.parentElement);
+  reduced.addEventListener('change', sync);
+  document.addEventListener('visibilitychange', sync);
+}
+
+initTicker();
+
 // ---------- scroll effects ---------------------------------------------------------------
-// Driven from script on purpose: the pinned hero still uses sticky CSS, but the mountain zoom,
-// editor drift, photo reveal and ticker shift work in Safari and other browsers without
-// scroll-driven animation support.
+// Keep the photo reveal working without CSS scroll-driven animations.
 function initScrollEffects() {
+  if (CSS.supports('animation-timeline: scroll()')) return;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const hero = document.querySelector('.hero');
-  const bg = document.querySelector('.hero-bg');
-  const app = document.querySelector('.hero-app');
   const photos = [...document.querySelectorAll('.statement > img, .cta-bg')];
-  const ticker = document.querySelector('.ticker-track');
   const clamp = (n) => Math.min(1, Math.max(0, n));
   let raf = 0;
   const draw = () => {
     raf = 0;
     if (reduce) return;
     const vh = innerHeight;
-    const hr = hero?.getBoundingClientRect();
-    const hp = hr ? clamp(-hr.top / Math.max(1, hr.height - vh + 60)) : 0;
-    if (bg) bg.style.transform = `scale(${(1.03 + hp * 0.17).toFixed(4)}) translateY(${(hp * 7).toFixed(2)}%)`;
-    if (app) app.style.transform = `translate(-50%, -50%) translateY(${(-hp * 4).toFixed(2)}%) scale(${(1 + hp * 0.025).toFixed(4)})`;
     for (const img of photos) {
       const r = img.parentElement.getBoundingClientRect();
       const p = clamp((vh - r.top) / (vh + r.height));
@@ -330,7 +367,6 @@ function initScrollEffects() {
       img.style.transform = `scale(${(1.12 - p * 0.04).toFixed(4)}) translateY(${((p - 0.5) * -9).toFixed(2)}%)`;
       img.style.clipPath = `inset(${reveal.toFixed(2)}% 0 ${reveal.toFixed(2)}% 0)`;
     }
-    if (ticker) ticker.style.translate = `${(-scrollY * 0.06).toFixed(1)}px 0`;
   };
   const schedule = () => { if (!raf) raf = requestAnimationFrame(draw); };
   addEventListener('scroll', schedule, { passive: true });
@@ -341,58 +377,290 @@ function initScrollEffects() {
 initScrollEffects();
 
 
-// ---------- let the app screenshot take over the viewport --------------------------------
-// As the hero scrolls, the app window grows out of its frame until it covers the page; then
-// the same layer slides up with the scroll and the next section takes over.
-function initAppFill() {
-  const layer = document.querySelector('.app-fill');
+// The title folds into the editor's video preview before the homepage hero comes into view.
+// The stage stays pinned briefly on the settled hero, then scrolls into the next section.
+function initHero() {
   const hero = document.getElementById('top');
-  const app = document.querySelector('.hero-shot');
-  if (!layer || !hero || !app) return;
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const heroText = [...hero.querySelectorAll('h1, .hero-copy')];
-  let start = null;
-  let raf = 0;
-  const measure = () => {
-    const r = app.getBoundingClientRect();
-    start = { x: r.left, y: r.top, w: r.width, h: r.height };
+  const stage = hero?.querySelector('.hero-stage');
+  const image = stage?.querySelector('.hero-app img');
+  const titleCard = stage?.querySelector('.hero-title-card');
+  const lockup = titleCard?.querySelector('.hero-lockup');
+  if (!stage || !image || !lockup) return;
+
+  const root = document.documentElement;
+  const motion = matchMedia('(min-width: 901px) and (min-height: 540px) and (prefers-reduced-motion: no-preference)');
+  const clamp = (n) => Math.min(1, Math.max(0, n));
+  const ease = (n) => {
+    const t = clamp(n);
+    return t * t * (3 - 2 * t);
   };
-  const off = () => {
-    layer.classList.remove('is-on');
-    document.documentElement.classList.remove('app-filling');
-    heroText.forEach((el) => { el.style.opacity = ''; });
-  };
+
+  let frame = 0;
+  let previousRemaining;
+  let motionDistance;
+  let editorDistance;
+  let maxScale;
+  let titleDistance;
+  let previewInsets;
+  let previewRadius;
+
   const draw = () => {
-    raf = 0;
-    if (reduce || innerWidth <= 900) { off(); return; }
-    const y = scrollY;
-    const end = hero.offsetTop + hero.offsetHeight;
-    if (y <= 0 || y >= end) { off(); return; }
-    const fillAt = innerHeight * 0.62;
-    const slideStart = fillAt + innerHeight * 0.08;
-    if (!start || y < 8) measure();
-    const p = Math.min(1, Math.max(0, y / fillAt));
-    const W = innerWidth;
-    const H = innerHeight;
-    const w = start.w + (W - start.w) * p;
-    const h = start.h + (H - start.h) * p;
-    const x = start.x * (1 - p);
-    const top = start.y * (1 - p);
-    const slide = Math.max(0, y - slideStart);
-    layer.style.left = x + 'px';
-    layer.style.top = top + 'px';
-    layer.style.width = w + 'px';
-    layer.style.height = h + 'px';
-    layer.style.transform = 'translateY(' + (-slide) + 'px)';
-    heroText.forEach((el) => { el.style.opacity = String(Math.max(0, 1 - p * 1.7)); });
-    layer.classList.add('is-on');
-    document.documentElement.classList.add('app-filling');
+    frame = 0;
+    const offset = Math.max(0, -hero.getBoundingClientRect().top);
+    const remaining = Math.max(0, motionDistance - offset);
+    if (remaining === previousRemaining) return;
+    previousRemaining = remaining;
+
+    const editorProgress = remaining / editorDistance;
+    const zoom = ease(editorProgress);
+    const details = 1 - ease((editorProgress - 0.04) / 0.66);
+    const titleProgress = clamp(offset / titleDistance);
+    const spread = 1 - ease(titleProgress / 0.65);
+    // Let the opaque title frame settle inside the player before revealing the footage.
+    const reveal = ease((titleProgress - 0.72) / 0.28);
+    const [top, right, bottom, left] = previewInsets.map(inset => inset * (1 - spread));
+    const chrome = ease((editorProgress - 0.08) / 0.62);
+
+    hero.style.setProperty('--hero-scale', 1 + (maxScale - 1) * zoom);
+    hero.style.setProperty('--hero-details', details);
+    hero.classList.toggle('is-expanded', details === 0);
+    titleCard.style.setProperty('--hero-cue-opacity', 1 - ease(titleProgress / 0.12));
+    titleCard.style.opacity = 1 - reveal;
+    titleCard.style.clipPath = `inset(${top}px ${right}px ${bottom}px ${left}px round ${previewRadius * (1 - spread)}px)`;
+    lockup.style.translate = `${(left - right) / 2}px ${(top - bottom) / 2}px`;
+    lockup.style.scale = 0.48 + 0.64 * spread;
+    root.style.setProperty('--hero-chrome', 1 - chrome);
+    root.style.setProperty('--hero-toolbar-y', `${-chrome * 100}%`);
+    root.style.setProperty('--hero-timeline-y', `${chrome * 100}%`);
+    root.classList.toggle('chrome-hidden', chrome === 1);
   };
-  const schedule = () => { if (!raf) raf = requestAnimationFrame(draw); };
-  addEventListener('scroll', schedule, { passive: true });
-  addEventListener('resize', () => { start = null; schedule(); });
-  measure();
-  schedule();
+
+  const schedule = () => {
+    if (!frame) frame = requestAnimationFrame(draw);
+  };
+
+  const measure = () => {
+    if (!motion.matches) return;
+    const stageWidth = stage.clientWidth;
+    const stageHeight = stage.clientHeight;
+    const pinDistance = hero.clientHeight - stageHeight;
+    const settleDistance = parseFloat(getComputedStyle(hero).getPropertyValue('--hero-settle-distance'));
+    motionDistance = pinDistance - settleDistance;
+    editorDistance = motionDistance * 0.4;
+    titleDistance = motionDistance - editorDistance;
+    const imageStyle = getComputedStyle(image);
+    const imageWidth = parseFloat(imageStyle.width);
+    const imageHeight = parseFloat(imageStyle.height);
+    maxScale = Math.min(stageWidth / imageWidth, stageHeight / imageHeight);
+
+    const width = imageWidth * maxScale;
+    const height = imageHeight * maxScale;
+    const gutterX = (stageWidth - width) / 2;
+    const gutterY = (stageHeight - height) / 2;
+    if (image.getAttribute('src') === 'img/app-hero.webp') {
+      // The rounded video viewport in the 2354 × 1478 screenshot ends above the transport bar.
+      const scaleX = width / 2354;
+      const scaleY = height / 1478;
+      const edgeBleed = 2; // Cover the color fringe baked into the screenshot's antialiased edges.
+      previewInsets = [
+        gutterY + (118 - edgeBleed) * scaleY,
+        gutterX + (2354 - 1752 - edgeBleed) * scaleX,
+        gutterY + (1478 - 860 - edgeBleed) * scaleY,
+        gutterX + (430 - edgeBleed) * scaleX,
+      ];
+      previewRadius = (9 + edgeBleed) * Math.min(scaleX, scaleY);
+    } else {
+      // An image picked in the editor uses its full bounds as the destination.
+      previewInsets = [gutterY, gutterX, gutterY, gutterX];
+      previewRadius = 6 * maxScale;
+    }
+    previousRemaining = undefined;
+    if (titleDistance > 0 && Number.isFinite(maxScale)) {
+      cancelAnimationFrame(frame);
+      draw();
+    }
+  };
+
+  const syncMotion = () => {
+    root.classList.toggle('hero-motion', motion.matches);
+    if (motion.matches) {
+      addEventListener('scroll', schedule, { passive: true });
+      addEventListener('resize', measure);
+      measure();
+    } else {
+      removeEventListener('scroll', schedule);
+      removeEventListener('resize', measure);
+      cancelAnimationFrame(frame);
+      frame = 0;
+    }
+  };
+
+  motion.addEventListener('change', syncMotion);
+  syncMotion();
 }
 
-initAppFill();
+initHero();
+
+// Each sheet contains the editor-rendered looks for one gauge, four cells per row.
+const gaugeSheets = [
+  { id: "speed", label: "Speed", looks: {
+    classic: ["Number", "Dial", "Speedometer", "Bar", "Graph"],
+    minimal: ["Number", "Dial", "Bar", "Graph"],
+    sport: ["Number", "Bar"],
+    neon: ["Number", "Dial", "Speedometer", "Bar", "Graph"],
+    carbon: ["Number", "Dial", "Speedometer", "Bar", "Graph"],
+    cockpit: ["Cockpit"],
+    arc: ["Arc"],
+    tape: ["Tape"],
+    moto: ["Moto"]
+  } },
+  { id: "altitude", label: "Altitude", looks: {
+    classic: ["Number", "Bar", "Profile"],
+    minimal: ["Number", "Bar", "Profile"],
+    sport: ["Number", "Bar"],
+    neon: ["Number", "Bar", "Profile"],
+    carbon: ["Number", "Bar", "Profile"],
+    cockpit: ["Cockpit"],
+    arc: ["Arc"],
+    tape: ["Tape"]
+  } },
+  { id: "distance", label: "Distance", looks: {
+    classic: ["Number", "Progress"],
+    minimal: ["Number", "Progress"],
+    sport: ["Number", "Progress"],
+    neon: ["Number", "Progress"],
+    carbon: ["Number", "Progress"],
+    arc: ["Arc"]
+  } },
+  { id: "gforce", label: "G-force", looks: {
+    classic: ["Number", "Dial", "Meter", "Bar", "Graph"],
+    minimal: ["Number", "Dial", "Bar", "Graph"],
+    sport: ["Number", "Bar"],
+    neon: ["Number", "Dial", "Meter", "Bar", "Graph"],
+    carbon: ["Number", "Dial", "Meter", "Bar", "Graph"],
+    cockpit: ["Cockpit"],
+    arc: ["Arc"],
+    tape: ["Tape"],
+    moto: ["Moto"]
+  } },
+  { id: "airtime", label: "Airtime", looks: {
+    classic: ["Number", "Bar"],
+    minimal: ["Number", "Bar"],
+    sport: ["Number", "Bar"],
+    neon: ["Number", "Bar"],
+    carbon: ["Number", "Bar"],
+    cockpit: ["Cockpit"],
+    arc: ["Arc"]
+  } },
+  { id: "jumpdist", label: "Jump distance", looks: {
+    classic: ["Number", "Bar"],
+    minimal: ["Number", "Bar"],
+    sport: ["Number", "Bar"],
+    neon: ["Number", "Bar"],
+    carbon: ["Number", "Bar"],
+    cockpit: ["Cockpit"],
+    arc: ["Arc"]
+  } },
+  { id: "sound", label: "Sound level", looks: {
+    classic: ["Number", "Dial", "Meter", "Bar", "Graph"],
+    minimal: ["Number", "Dial", "Bar", "Graph"],
+    sport: ["Number", "Bar"],
+    neon: ["Number", "Dial", "Meter", "Bar", "Graph"],
+    carbon: ["Number", "Dial", "Meter", "Bar", "Graph"],
+    cockpit: ["Cockpit"],
+    arc: ["Arc"]
+  } },
+  { id: "spectrum", label: "Sound spectrum", looks: {
+    classic: ["Bars", "Mirrored", "Circle", "Curve", "Led meter"],
+    minimal: ["Bars", "Mirrored", "Circle", "Curve", "Led meter"],
+    neon: ["Bars", "Mirrored", "Circle", "Curve", "Led meter"],
+    carbon: ["Bars", "Mirrored", "Circle", "Curve", "Led meter"]
+  } },
+  { id: "map", label: "GPS map", looks: {
+    classic: ["Square", "Round"],
+    minimal: ["Square", "Round"],
+    neon: ["Square", "Round"],
+    carbon: ["Square", "Round"]
+  } },
+  { id: "timer", label: "Timer", looks: {
+    classic: ["Number"],
+    minimal: ["Number"],
+    sport: ["Number"],
+    neon: ["Number"],
+    carbon: ["Number"]
+  } },
+  { id: "clock", label: "Time of day", looks: {
+    classic: ["Number"],
+    minimal: ["Number"],
+    sport: ["Number"],
+    neon: ["Number"],
+    carbon: ["Number"]
+  } },
+];
+
+const looksGrid = document.querySelector('.looks');
+if (looksGrid) {
+  const tiles = [...looksGrid.querySelectorAll('[data-design]')];
+  const panel = looksGrid.querySelector('.gauge-preview');
+  const picker = panel.querySelector('select');
+  const variants = panel.querySelector('.gauge-variants');
+  const freeKinds = new Set(['speed', 'altitude', 'distance']);
+  const freeDesigns = new Set(['classic', 'sport']);
+  let activeTile;
+
+  function placePanel() {
+    if (!activeTile) return;
+    const columns = getComputedStyle(looksGrid).gridTemplateColumns.split(' ').length;
+    const rowEnd = Math.ceil((tiles.indexOf(activeTile) + 1) / columns) * columns;
+    tiles[Math.min(rowEnd, tiles.length) - 1].after(panel);
+  }
+
+  function showVariants() {
+    const sheet = gaugeSheets.find(sheet => sheet.id === picker.value);
+    const design = activeTile.dataset.design;
+    const names = sheet.looks[design];
+    const groups = Object.keys(sheet.looks);
+    const offset = groups.slice(0, groups.indexOf(design))
+      .reduce((count, key) => count + sheet.looks[key].length, 0);
+    const rows = Math.ceil(Object.values(sheet.looks).flat().length / 4);
+    variants.replaceChildren(...names.map((name, i) => {
+      const index = offset + i;
+      const card = document.createElement('figure');
+      const picture = document.createElement('div');
+      picture.className = 'gauge-image';
+      picture.style.backgroundImage = `url("img/gauges/${sheet.id}.jpg")`;
+      // Crop the original 400 × 230 cells above their baked-in caption.
+      picture.style.backgroundSize = `400% ${rows * 230 / 206 * 100}%`;
+      picture.style.backgroundPosition = `${index % 4 / 3 * 100}% ${Math.floor(index / 4) * 230 / (rows * 230 - 206) * 100}%`;
+      const caption = document.createElement('figcaption');
+      caption.textContent = names.length === 1 ? sheet.label : `${sheet.label} · ${name}`;
+      card.append(picture, caption);
+      return card;
+    }));
+  }
+
+  picker.addEventListener('change', showVariants);
+  tiles.forEach(tile => tile.addEventListener('click', () => {
+    activeTile?.setAttribute('aria-expanded', 'false');
+    if (activeTile === tile) {
+      activeTile = null;
+      panel.hidden = true;
+      return;
+    }
+    activeTile = tile;
+    const design = tile.dataset.design;
+    const previousKind = picker.value;
+    const sheets = gaugeSheets.filter(sheet => sheet.looks[design]);
+    picker.replaceChildren(...sheets.map(sheet => {
+      const tier = freeDesigns.has(design) && freeKinds.has(sheet.id) ? 'Free' : 'Pro';
+      return new Option(`${sheet.label} · ${tier}`, sheet.id);
+    }));
+    if (sheets.some(sheet => sheet.id === previousKind)) picker.value = previousKind;
+    panel.querySelector('h3').textContent = tile.querySelector('.look-name').textContent + ' gauges';
+    tile.setAttribute('aria-expanded', 'true');
+    placePanel();
+    showVariants();
+    panel.hidden = false;
+  }));
+  new ResizeObserver(placePanel).observe(looksGrid);
+}

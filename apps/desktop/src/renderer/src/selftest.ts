@@ -1176,7 +1176,7 @@ export async function runSelftest(api: EditorApi) {
         const a = (i / 250) * Math.PI * 2;
         return { t: i * 100_000, lat: 46.2 + 0.0004 * Math.sin(a), lon: 7.3 + 0.0006 * Math.cos(a), alt: 520 + 8 * Math.sin(a * 2), speed: 8 + 3 * Math.sin(a * 3), fix: 3 };
       });
-      real360.telemetry = new TelemetrySeries(gps, real360.stabilizer.data?.accl);
+      real360.telemetry = new TelemetrySeries(gps, real360.stabilizer.data?.accl, real360.stabilizer.data?.grav);
       tl = detachAudio(tl, tl.clips[0]!.id);
       await loadMusic(real360.path);
     }

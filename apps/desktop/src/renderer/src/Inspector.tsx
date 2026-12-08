@@ -1405,6 +1405,8 @@ function OverlayPanel(p: InspectorProps & { overlay: Overlay }) {
                   : o.kind === 'jumpdist' ? 'How far each jump went: ground speed from the GPS × time in the air. Counts up during the jump and holds it for 3 s after landing; between jumps it shows the longest (or last, or total) so far. How jumps are found is set per clip, under Airtime.'
                   : o.kind === 'airtime' ? 'Counts up while in the air and holds each jump for 3 s after landing; between jumps it shows the best (or last, or total) so far; Running total shows only the total, adding up as you jump. How jumps are found is set per clip, under Airtime.'
                   : o.kind === 'map' ? 'The clip’s route on a real map, with where you are now as the dot and the part already ridden in the accent colour. Square or round.'
+                  : o.kind === 'lean' ? 'How far the bike is leaning, worked out from the GPS track: speed and how fast the heading turns. Works whatever the camera mount; shows the current angle and the biggest left and right on the ride.'
+                  : o.kind === 'tilt' ? 'How far the camera itself is tilted from level, from its motion sensor. On a bike mount that is the bike leaning; on a helmet it is your head.'
                   : 'Shows data from the camera’s GPS / motion sensors for whichever clip is playing. Clips without the data show “--”.'}
               </p>
             </Section>

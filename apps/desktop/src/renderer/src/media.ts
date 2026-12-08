@@ -240,7 +240,7 @@ async function loadMedia(path: string): Promise<Media> {
     hilights,
     turns,
     stabilizer: new Stabilizer(orientation),
-    telemetry: new TelemetrySeries(orientation?.gps, orientation?.accl),
+    telemetry: new TelemetrySeries(orientation?.gps, orientation?.accl, orientation?.grav),
     support,
     durationUs,
     fps: t0.fps,

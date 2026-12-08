@@ -19,6 +19,7 @@ export interface GpsSample {
 interface TimedV { t: number; v: [number, number, number] }
 
 import { findJumpsAdaptive, jumpDistance, type AirtimeSettings, type Jump } from './airtime';
+import { leanFromGps, tiltFromGravity } from './lean';
 
 const G = 9.80665;
 const EARTH_R = 6_371_000;
@@ -31,7 +32,7 @@ function haversine(a: GpsSample, b: GpsSample): number {
 }
 
 /** Linear interpolation of a sampled series at t (clamped at the ends). */
-function interp(ts: Float64Array, vs: Float64Array, t: number): number {
+function interp(ts: Float64Array, vs: Float32Array | Float64Array, t: number): number {
   const n = ts.length;
   if (!n) return NaN;
   if (t <= ts[0]!) return vs[0]!;
@@ -113,6 +114,16 @@ export class TelemetrySeries {
   readonly minAltitude: number;
   readonly maxAltitude: number;
   readonly maxG: number;
+  /** Bike lean from the GPS track is available. */
+  readonly hasLean: boolean;
+  /** Camera tilt from the gravity stream is available. */
+  readonly hasTilt: boolean;
+  /** Biggest lean to the left / right in the file, degrees (positive). */
+  readonly maxLeanLeft: number;
+  readonly maxLeanRight: number;
+  /** Biggest camera tilt to the left / right in the file, degrees (positive). */
+  readonly maxTiltLeft: number;
+  readonly maxTiltRight: number;
   /** GPS track projected flat: x right (east), y down (south), fitted to 0–1 keeping the aspect. */
   readonly track: { x: number; y: number }[] = [];
   /** The same samples as `track`, in degrees, for drawing them on a real map. */
@@ -130,9 +141,13 @@ export class TelemetrySeries {
   private gV: Float64Array<ArrayBuffer> = new Float64Array(0);
   /** G without the readout smoothing (for airtime). */
   private rawG: Float64Array<ArrayBuffer> = new Float64Array(0);
+  private leanT: Float64Array = new Float64Array(0);
+  private leanV: Float32Array = new Float32Array(0);
+  private tiltT: Float64Array = new Float64Array(0);
+  private tiltV: Float32Array = new Float32Array(0);
   private jumpCache = new Map<string, Jump[]>();
 
-  constructor(gps: GpsSample[] = [], accl: TimedV[] = []) {
+  constructor(gps: GpsSample[] = [], accl: TimedV[] = [], grav: TimedV[] = []) {
     // Real fixes (GoPro writes 0,0 while searching for satellites), or a weak but usable track.
     const { samples: fixes, weak } = usableGps(gps);
     this.hasGps = fixes.length >= 2;
@@ -180,6 +195,20 @@ export class TelemetrySeries {
       this.maxSpeed = 0;
     }
 
+    const lean = this.hasGps ? leanFromGps(fixes, this.speedV) : null;
+    this.hasLean = !!lean?.has;
+    this.leanT = lean?.t ?? new Float64Array(0);
+    this.leanV = lean?.deg ?? new Float32Array(0);
+    this.maxLeanLeft = lean?.maxLeft ?? 0;
+    this.maxLeanRight = lean?.maxRight ?? 0;
+
+    const tilt = tiltFromGravity(grav);
+    this.hasTilt = tilt.has;
+    this.tiltT = tilt.t;
+    this.tiltV = tilt.deg;
+    this.maxTiltLeft = tilt.maxLeft;
+    this.maxTiltRight = tilt.maxRight;
+
     this.hasAccel = accl.length >= 2;
     if (this.hasAccel) {
       this.aT = Float64Array.from(accl, (s) => s.t);
@@ -210,6 +239,10 @@ export class TelemetrySeries {
   distanceAt(t: number) { return this.hasGps ? interp(this.gT, this.distV, t) : NaN; }
   /** G */
   gforceAt(t: number) { return this.hasAccel ? interp(this.aT, this.gV, t) : NaN; }
+  /** Signed lean, degrees: positive right, negative left. NaN without a usable GPS track. */
+  leanAt(t: number) { return this.hasLean ? interp(this.leanT, this.leanV, t) : NaN; }
+  /** Signed camera tilt, degrees: positive right, negative left. NaN without gravity data. */
+  tiltAt(t: number) { return this.hasTilt ? interp(this.tiltT, this.tiltV, t) : NaN; }
   /** Jumps in this file (worked out once per setting), without the ones the rider removed: those
    *  are media times (µs), and a jump goes when one falls within it. */
   jumps(s: Partial<AirtimeSettings> & { removed?: readonly number[] } = {}): Jump[] {

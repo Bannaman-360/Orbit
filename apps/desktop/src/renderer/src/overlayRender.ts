@@ -57,8 +57,9 @@ function telemetryAt(tl: Timeline, T: number, o?: Overlay): { t: TelemetrySeries
   return m ? { t: m.telemetry, mediaUs: at.mediaUs, created: m.info.created } : null;
 }
 
-const NEEDS_GPS = new Set<string>(['speed', 'altitude', 'distance', 'jumpdist', 'map']);
+const NEEDS_GPS = new Set<string>(['speed', 'altitude', 'distance', 'jumpdist', 'lean', 'map']);
 const NEEDS_MOTION = new Set<string>(['gforce', 'airtime', 'jumpdist']);
+const NEEDS_TILT = new Set<string>(['tilt']);
 /**
  * Why a gauge stays empty on the clip it reads at time T, in words a rider understands, or null
  * when it has what it needs (or there's no clip there to ask about).
@@ -69,9 +70,11 @@ export function rideDataNote(tl: Timeline, T: number, o: Overlay): string | null
   if (!m) return null;
   const tm = m.telemetry;
   const gps = NEEDS_GPS.has(o.kind) && !tm.hasGps, motion = NEEDS_MOTION.has(o.kind) && !tm.hasAccel;
-  if (!gps && !motion) return null;
-  if (!tm.hasGps && !tm.hasAccel) return 'This clip has no ride data from the camera, so the gauge stays empty. Files saved again by another app or a phone usually lose it: use the original file from the camera’s card.';
+  const tilt = NEEDS_TILT.has(o.kind) && !tm.hasTilt;
+  if (!gps && !motion && !tilt) return null;
+  if (!tm.hasGps && !tm.hasAccel && !tm.hasTilt) return 'This clip has no ride data from the camera, so the gauge stays empty. Files saved again by another app or a phone usually lose it: use the original file from the camera’s card.';
   if (gps) return 'This clip has no GPS, so the gauge stays empty. Turn GPS on in the camera’s settings and give it a minute outdoors to find its position before you record.';
+  if (tilt) return 'This clip has no camera tilt data, so the gauge stays empty. 360 cameras record it; a file saved again by another app may lose it: use the original file from the camera’s card.';
   return 'This clip has no motion data from the camera, so the gauge stays empty.';
 }
 
@@ -86,6 +89,12 @@ export interface GaugeReading {
   max: number;
   /** Display value as a number (for graphs). */
   num: number;
+  /** A signed reading drawn around zero (lean, camera tilt). */
+  signed?: boolean;
+  /** Which way a signed reading leans. */
+  side?: 'L' | 'R';
+  /** A small line under the reading (the biggest left/right so far). */
+  footnote?: string;
 }
 
 /** Converts a raw telemetry value into display units for a gauge. */
@@ -105,6 +114,8 @@ function rawAt(o: Overlay, tm: TelemetrySeries, t: number): number {
     case 'altitude': return tm.altitudeAt(t);
     case 'distance': return tm.distanceAt(t);
     case 'gforce': return tm.gforceAt(t);
+    case 'lean': return tm.leanAt(t);
+    case 'tilt': return tm.tiltAt(t);
     default: return NaN;
   }
 }
@@ -124,7 +135,7 @@ function travelled(p: GaugePiece, a: number, b: number): number {
 const sumOf = (xs: number[]) => xs.reduce((a, x) => (Number.isFinite(x) ? (Number.isFinite(a) ? a + x : x) : a), NaN);
 
 /** Extra calming (± µs) for needles and numbers; the sensors' own noise makes them shiver. */
-const CALM = { speed: 250_000, gforce: 180_000, sound: 120_000 };
+const CALM = { speed: 250_000, gforce: 180_000, lean: 250_000, tilt: 200_000, sound: 120_000 };
 
 export function gaugeReading(o: Overlay, tl: Timeline, T: number): GaugeReading {
   const src = telemetryAt(tl, T, o);
@@ -200,6 +211,27 @@ export function gaugeReading(o: Overlay, tl: Timeline, T: number): GaugeReading 
       else if (o.airShow === 'last') v = last ? of(last) : 0;
       else { v = done.reduce((a, j) => Math.max(a, of(j)), 0); lab = label || (dist ? 'LONGEST JUMP' : 'BEST AIR'); }
       return { value: v.toFixed(dist ? 1 : 2), unit, label: lab, fraction: Math.min(1, v / best), available: true, max: best, num: v };
+    }
+    case 'lean':
+    case 'tilt': {
+      const isLean = o.kind === 'lean';
+      const at = (x: number) => (isLean ? tm?.leanAt(x) ?? NaN : tm?.tiltAt(x) ?? NaN);
+      const maxL = isLean ? tm?.maxLeanLeft ?? 0 : tm?.maxTiltLeft ?? 0;
+      const maxR = isLean ? tm?.maxLeanRight ?? 0 : tm?.maxTiltRight ?? 0;
+      const now = tm ? at(t) : NaN;
+      const maxAbs = Math.max(maxL, maxR, Number.isFinite(now) ? Math.abs(now) : 0);
+      const scale = Math.max(45, Math.min(180, Math.ceil(maxAbs / 15) * 15));
+      const v = tm ? smoothAt(at, t, isLean ? CALM.lean : CALM.tilt) : NaN;
+      if (!Number.isFinite(v) || !(isLean ? tm?.hasLean : tm?.hasTilt)) return blank('°', isLean ? 'LEAN' : 'CAMERA TILT', scale);
+      const side = v >= 0 ? 'R' : 'L';
+      const footnote = maxL > 0 || maxR > 0 ? `max L ${Math.round(maxL)}°  R ${Math.round(maxR)}°` : undefined;
+      return {
+        value: Math.round(Math.abs(v)).toString(),
+        unit: '°',
+        label: label || (isLean ? 'LEAN' : 'CAMERA TILT'),
+        fraction: Math.min(1, Math.max(0, (v + scale) / (2 * scale))),
+        available: true, max: scale, num: v, signed: true, side, footnote,
+      };
     }
     case 'sound': {
       // The clip's own sound, how loud it is now (an estimate in dB: the microphone isn't calibrated).
@@ -300,7 +332,7 @@ function panel(ctx: Ctx2D, o: Overlay, x: number, y: number, w: number, h: numbe
   ctx.fill();
 }
 
-const isRound = (o: Overlay) => (o.kind === 'speed' || o.kind === 'gforce') && (o.style === 'dial' || o.style === 'needle');
+const isRound = (o: Overlay) => (o.kind === 'speed' || o.kind === 'gforce' || o.kind === 'lean' || o.kind === 'tilt') && (o.style === 'dial' || o.style === 'needle');
 
 /** Bounding box of an overlay in pixels (for hit-testing and selection outlines). */
 export function overlayBox(o: Overlay, W: number, H: number): { x: number; y: number; w: number; h: number } {
@@ -499,6 +531,7 @@ function drawNeedleFace(ctx: Ctx2D, o: Overlay, r: GaugeReading, s: number, cx: 
   const R = s * 0.46;
   const a0 = Math.PI * 0.75, span = Math.PI * 1.5;
   ctx.globalAlpha *= r.available ? 1 : 0.55;
+  const alpha = ctx.globalAlpha;
   if (o.background !== 'none') {
     noShadow(ctx);
     ctx.fillStyle = rgba(o.bgColor, Math.max(0.35, o.bgOpacity));
@@ -518,7 +551,7 @@ function drawNeedleFace(ctx: Ctx2D, o: Overlay, r: GaugeReading, s: number, cx: 
     const major = i % 5 === 0;
     const r1 = R * (major ? 0.8 : 0.87), r2 = R * 0.95;
     ctx.lineWidth = major ? s * 0.016 : s * 0.007;
-    ctx.globalAlpha = major ? 1 : 0.6;
+    ctx.globalAlpha = alpha * (major ? 1 : 0.6);
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
     ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
@@ -528,7 +561,7 @@ function drawNeedleFace(ctx: Ctx2D, o: Overlay, r: GaugeReading, s: number, cx: 
       ctx.fillText(Number.isInteger(v) ? String(v) : v.toFixed(1), cx + Math.cos(a) * R * 0.66, cy + Math.sin(a) * R * 0.66);
     }
   }
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = alpha;
   // Red zone in the accent colour, fading in.
   const zone = ctx.createConicGradient(a0 + span * 0.78, cx, cy);
   zone.addColorStop(0, rgba(o.accent, 0)); zone.addColorStop(0.04, o.accent); zone.addColorStop(1, o.accent);
@@ -585,6 +618,175 @@ function drawNeedle(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: numbe
 }
 
 /** Horizontal bar with label and value. */
+/** A signed angle gauge (lean, camera tilt): zero at the top, left and right either side. */
+function drawLean(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number) {
+  if (o.style === 'digital') drawLeanDigital(ctx, o, r, W, H);
+  else if (o.style === 'bar') drawLeanBar(ctx, o, r, W, H);
+  else drawLeanDial(ctx, o, r, W, H);
+}
+
+const leanSide = (r: GaugeReading) => (!r.available || !Number.isFinite(r.num) || Math.abs(r.num) < 0.5 ? '' : r.side ?? (r.num > 0 ? 'R' : 'L'));
+const leanValue = (r: GaugeReading) => (r.available ? `${r.value}°` : '--');
+
+function drawLeanFoot(ctx: Ctx2D, o: Overlay, r: GaugeReading, x: number, y: number, px: number) {
+  if (!r.footnote) return;
+  noShadow(ctx);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = font(o, px, 600);
+  ctx.fillStyle = rgba(o.color, 0.7);
+  ctx.fillText(r.footnote, x, y);
+}
+
+function drawLeanDial(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number) {
+  const s = o.size * H, cx = o.x * W, cy = o.y * H, R = s * 0.46;
+  const a0 = Math.PI * 0.75, span = Math.PI * 1.5, mid = a0 + span / 2;
+  ctx.save();
+  ctx.globalAlpha *= r.available ? 1 : 0.55;
+  const alpha = ctx.globalAlpha;
+  if (o.background !== 'none' && o.bgOpacity > 0) {
+    noShadow(ctx);
+    ctx.fillStyle = rgba(o.bgColor, o.background === 'box' ? Math.max(o.bgOpacity, 0.5) : o.bgOpacity * 0.75);
+    ctx.beginPath();
+    ctx.arc(cx, cy, s * 0.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.lineCap = 'round';
+  ctx.lineWidth = s * 0.065;
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, R * 0.86, a0, a0 + span);
+  ctx.stroke();
+  // Ticks, with only the ends and the middle labelled: a lean gauge is read by the needle, not the numbers.
+  ctx.strokeStyle = rgba(o.color, 0.55);
+  ctx.fillStyle = rgba(o.color, 0.8);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = font(o, s * 0.075, 600);
+  for (let i = 0; i <= 8; i++) {
+    const a = a0 + (span * i) / 8;
+    const major = i % 4 === 0;
+    ctx.lineWidth = major ? s * 0.016 : s * 0.007;
+    ctx.globalAlpha = alpha * (major ? 1 : 0.6);
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * R * (major ? 0.78 : 0.84), cy + Math.sin(a) * R * (major ? 0.78 : 0.84));
+    ctx.lineTo(cx + Math.cos(a) * R * 0.92, cy + Math.sin(a) * R * 0.92);
+    ctx.stroke();
+    if (major) ctx.fillText(i === 4 ? '0' : `${i === 0 ? '-' : '+'}${Math.round(r.max)}`, cx + Math.cos(a) * R * 0.66, cy + Math.sin(a) * R * 0.66);
+  }
+  ctx.globalAlpha = alpha;
+  // The zero mark.
+  ctx.strokeStyle = o.accent;
+  ctx.lineWidth = s * 0.014;
+  ctx.beginPath();
+  ctx.moveTo(cx + Math.cos(mid) * R * 0.74, cy + Math.sin(mid) * R * 0.74);
+  ctx.lineTo(cx + Math.cos(mid) * R * 0.94, cy + Math.sin(mid) * R * 0.94);
+  ctx.stroke();
+  // The lean itself: a bright arc from zero to the current angle.
+  if (r.available) {
+    const f = Math.min(1, Math.max(0, r.fraction));
+    const ae = a0 + span * f;
+    ctx.save();
+    ctx.shadowColor = rgba(o.accent, 0.55);
+    ctx.shadowBlur = s * 0.06;
+    ctx.strokeStyle = o.accent;
+    ctx.lineWidth = s * 0.06;
+    ctx.beginPath();
+    if (ae >= mid) ctx.arc(cx, cy, R * 0.86, mid, ae);
+    else ctx.arc(cx, cy, R * 0.86, ae, mid);
+    ctx.stroke();
+    ctx.restore();
+  }
+  withShadow(ctx, o, s);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = o.accent;
+  ctx.font = font(o, s * 0.13, 800);
+  const side = leanSide(r);
+  if (side) ctx.fillText(side, cx, cy - s * 0.2);
+  ctx.fillStyle = o.color;
+  ctx.font = font(o, s * 0.32, 800);
+  ctx.fillText(leanValue(r), cx, cy + s * 0.04);
+  noShadow(ctx);
+  ctx.font = font(o, s * 0.085, 700);
+  ctx.fillStyle = rgba(o.color, 0.78);
+  ctx.fillText(r.label.toUpperCase(), cx, cy + s * 0.33);
+  drawLeanFoot(ctx, o, r, cx, cy + s * 0.45, s * 0.067);
+  ctx.restore();
+}
+
+function drawLeanDigital(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number) {
+  const s = o.size * H, cx = o.x * W, cy = o.y * H;
+  ctx.save();
+  ctx.globalAlpha *= r.available ? 1 : 0.55;
+  if (o.background === 'box') panel(ctx, o, cx - s * 1.1, cy - s * 0.6, s * 2.2, s * 1.2, s * 0.18);
+  withShadow(ctx, o, s);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = o.color;
+  ctx.font = font(o, s * 0.2, 700);
+  ctx.fillText(r.label.toUpperCase(), cx, cy - s * 0.28);
+  ctx.font = font(o, s * 0.6, 800);
+  const value = leanValue(r);
+  ctx.fillText(value, cx, cy + s * 0.12);
+  const side = leanSide(r);
+  if (side) {
+    const vw = ctx.measureText(value).width;
+    ctx.font = font(o, s * 0.2, 800);
+    ctx.fillStyle = o.accent;
+    ctx.fillText(side, cx + Math.max(s * 0.34, vw / 2 + s * 0.12), cy + s * 0.12);
+  }
+  drawLeanFoot(ctx, o, r, cx, cy + s * 0.43, s * 0.075);
+  ctx.restore();
+}
+
+function drawLeanBar(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number) {
+  const s = o.size * H, w = s * 3.2, h = s * 0.9;
+  const x0 = o.x * W - w / 2, y0 = o.y * H - h / 2;
+  panel(ctx, o, x0, y0, w, h, s * 0.14);
+  ctx.save();
+  ctx.globalAlpha *= r.available ? 1 : 0.55;
+  const pad = s * 0.18;
+  withShadow(ctx, o, s);
+  ctx.textBaseline = 'alphabetic';
+  ctx.textAlign = 'left';
+  label(ctx, o, r.label, x0 + pad, y0 + pad + s * 0.16, s * 0.17);
+  ctx.textAlign = 'right';
+  ctx.font = font(o, s * 0.28, 700);
+  ctx.fillStyle = o.color;
+  const side = leanSide(r);
+  ctx.fillText(`${leanValue(r)}${side ? ` ${side}` : ''}`, x0 + w - pad, y0 + pad + s * 0.22);
+  noShadow(ctx);
+  const by = y0 + h - pad - s * 0.16, bw = w - pad * 2, bh = s * 0.16;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  roundRect(ctx, x0 + pad, by, bw, bh, bh / 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = Math.max(1, s * 0.01);
+  ctx.stroke();
+  const mid = x0 + pad + bw / 2;
+  if (r.available) {
+    const f = Math.min(1, Math.max(0, r.fraction));
+    const x = x0 + pad + bw * f;
+    const left = Math.min(mid, x), right = Math.max(mid, x);
+    ctx.save();
+    ctx.shadowColor = rgba(o.accent, 0.5);
+    ctx.shadowBlur = s * 0.06;
+    ctx.fillStyle = o.accent;
+    roundRect(ctx, left, by, Math.max(bh, right - left), bh, bh / 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.lineWidth = Math.max(1, s * 0.012);
+  ctx.beginPath();
+  ctx.moveTo(mid, by - s * 0.02);
+  ctx.lineTo(mid, by + bh + s * 0.02);
+  ctx.stroke();
+  drawLeanFoot(ctx, o, r, x0 + w / 2, y0 + h - s * 0.04, s * 0.06);
+  ctx.restore();
+}
+
 function drawBar(ctx: Ctx2D, o: Overlay, r: GaugeReading, W: number, H: number) {
   const s = o.size * H;
   const w = s * 3.2, h = s * 0.9;
@@ -1045,6 +1247,7 @@ function drawGauge(ctx: Ctx2D, o: Overlay, tl: Timeline, T: number, W: number, H
   const plain = (oo: Overlay) => {
     if (oo.kind === 'map') drawMap(ctx, oo, tl, T, W, H);
     else if (oo.kind === 'spectrum') drawSpectrum(ctx, oo, tl, T, W, H);
+    else if (oo.kind === 'lean' || oo.kind === 'tilt') drawLean(ctx, oo, r!, W, H);
     else if (drawDesigned({ ctx, o: oo, r: r!, W, H, around: (dt) => gaugeReading(oo, tl, T + dt).num })) return;
     else if (isRound(oo) && oo.style === 'needle') drawNeedle(ctx, oo, r!, W, H);
     else if (isRound(oo)) drawDial(ctx, oo, r!, W, H);
@@ -1082,7 +1285,12 @@ function sampleRide(): TelemetrySeries {
     const g = air ? 0.08 : land ? 3.4 : 1 + 0.5 * Math.sin(i / 9) + 0.2 * Math.sin(i / 2.3);
     return { t, v: [0, 0, g * 9.80665] as [number, number, number] };
   });
-  return (sample = new TelemetrySeries(gps, accl));
+  const grav = Array.from({ length: 600 }, (_, i) => {
+    const t = i * 20_000;
+    const roll = ((20 * Math.sin(t / 3e6) + 8 * Math.sin(t / 700_000)) * Math.PI) / 180;
+    return { t, v: [Math.sin(roll), Math.cos(roll), 0] as [number, number, number] };
+  });
+  return (sample = new TelemetrySeries(gps, accl, grav));
 }
 const PREVIEW_TL = { clips: [], overlays: [], audio: [] } as unknown as Timeline;
 /** Draws a gauge with sample readings (look pickers, the tour). */

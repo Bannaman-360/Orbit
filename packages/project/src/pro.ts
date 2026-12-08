@@ -138,7 +138,7 @@ function overlayWhere(o: Overlay): string {
     const t = o.text.split('\n')[0]!.trim();
     return t ? `Title “${t.length > 24 ? `${t.slice(0, 23)}…` : t}”` : 'Title';
   }
-  const name: Record<GaugeKind, string> = { speed: 'Speed', altitude: 'Altitude', distance: 'Distance', gforce: 'G-force', airtime: 'Airtime', jumpdist: 'Jump distance', sound: 'Sound level', spectrum: 'Sound spectrum', map: 'Map', timer: 'Timer', clock: 'Clock' };
+  const name: Record<GaugeKind, string> = { speed: 'Speed', altitude: 'Altitude', distance: 'Distance', gforce: 'G-force', airtime: 'Airtime', jumpdist: 'Jump distance', lean: 'Lean angle', tilt: 'Camera tilt', sound: 'Sound level', spectrum: 'Sound spectrum', map: 'Map', timer: 'Timer', clock: 'Clock' };
   return `${name[o.kind]} gauge`;
 }
 

@@ -214,6 +214,39 @@ const FEATURES: Feature[] = [
     },
   },
   {
+    name: 'Lean angle and camera tilt',
+    release: 'next',
+    async run(w) {
+      const ride = await w.media('GS010004.360');
+      if (!w.check('the GPS ride is there (fixtures/max2/GS010004.360)', !!ride?.telemetry.hasGps)) return;
+      await w.api.importPaths([ride!.path]);
+      const len = ride!.durationUs;
+      const lean = { ...newGaugeOverlay('lean', 0, len), x: 0.27, y: 0.68, size: 0.24 };
+      const tilt = { ...newGaugeOverlay('tilt', 0, len), x: 0.73, y: 0.68, size: 0.24 };
+      w.api.setTimeline({ ...addClip(emptyTimeline(), newClip(ride!.path, len, true)), overlays: [lean, tilt] });
+      const range = ride!.telemetry.gpsRange!;
+      let at = range[0], best = 0;
+      for (let t = range[0]; t < range[1]; t += S) {
+        const v = ride!.telemetry.leanAt(t);
+        if (Number.isFinite(v) && Math.abs(v) > best) { best = Math.abs(v); at = t; }
+      }
+      w.api.player.seek(at);
+      await w.wait(600);
+      w.check('the ride has a lean to show', best > 5, { deg: +best.toFixed(1), at: +(at / S).toFixed(1) });
+      w.check('the lean gauge has a reading', Number.isFinite(ride!.telemetry.leanAt(at)));
+      w.check('the camera tilt gauge has a reading', Number.isFinite(ride!.telemetry.tiltAt(at)));
+      await w.say('Lean angle', 'How far the bike is leaning, from the GPS track: speed and how fast the direction changes. It works whatever the camera mount.', 3000);
+      await w.clickAt(lean.x, lean.y);
+      w.check('the lean gauge opens its Look section', !!(await w.section('Look')));
+      await w.say('Biggest left and right', 'The small line under the angle keeps the biggest lean each way on the ride.', 2200);
+      await w.clickAt(tilt.x, tilt.y);
+      w.check('the camera tilt gauge opens its Look section', !!(await w.section('Look')));
+      await w.say('Camera tilt', 'How far the camera itself is tilted from level, from its motion sensor. On a helmet mount that is your head, not the bike.', 3000);
+      await w.play(at, 4);
+      await ace.capture('walk-lean');
+    },
+  },
+  {
     name: 'Shot match',
     release: '0.1.0-beta.33',
     async run(w) {

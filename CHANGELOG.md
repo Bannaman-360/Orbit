@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+**Lean angle and camera tilt** (Pro)
+- Two new gauges read the ride’s own sensors. **Lean angle** is how far the bike is leaning, worked out from the GPS track: speed and how fast the heading turns. It works whatever the camera mount, and keeps the biggest lean to the left and right on the ride. **Camera tilt** is how far the camera itself is tilted from level, from its motion sensor; on a bike mount that is the bike, on a helmet it is your head. Both come as a dial, a number or a bar, with the current angle and the record each way. Lean angle needs GPS; camera tilt needs a 360 camera’s motion data.
+
 **Pluto everywhere**
 - The app's data folder and the folder imported clips are copied into are now named Pluto too. Existing projects, settings and licences move over the first time this version opens, so nothing needs importing again.
 - Updates, the app's identity and its download files are Pluto's own now. Copies installed before the rename still get this update, then carry on as Pluto.

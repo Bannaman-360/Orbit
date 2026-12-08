@@ -138,6 +138,7 @@ export async function gaugesCheck(api: EditorApi) {
   }
   await designSheet(ok, out);
   if (mg?.telemetry.hasGps) await mapCheck(ok, mg);
+  if (mg?.telemetry.hasGps) await leanCheck(ok, mg, m);
   return { fails, ...out };
 }
 
@@ -193,6 +194,33 @@ async function mapCheck(ok: (n: string, pass: boolean, info?: unknown) => void, 
   draw(trailO); await save('gauges-map-trails.png');
 }
 
+/** Lean and camera tilt on the real ride: the readings, the side, the records, and a picture. */
+async function leanCheck(ok: (n: string, pass: boolean, info?: unknown) => void, m: Awaited<ReturnType<typeof getMedia>>, noGps: Awaited<ReturnType<typeof getMedia>>) {
+  const range = m.telemetry.gpsRange;
+  if (!range) return;
+  let at = range[0], best = 0;
+  for (let t = range[0]; t < range[1]; t += S) {
+    const v = m.telemetry.leanAt(t);
+    if (Number.isFinite(v) && Math.abs(v) > best) { best = Math.abs(v); at = t; }
+  }
+  const base = { ...newGaugeOverlay('lean', 0, m.durationUs), x: 0.5, y: 0.5, size: 0.4, animation: 'none' as const };
+  const tilt = { ...newGaugeOverlay('tilt', 0, m.durationUs), x: 0.5, y: 0.5, size: 0.4, animation: 'none' as const };
+  const tl: Timeline = { ...addClip(emptyTimeline(), newClip(m.path, m.durationUs, true)), overlays: [base] };
+  const lr = gaugeReading(base, tl, at);
+  ok('the lean gauge has a reading', lr.available && lr.signed === true && Number.isFinite(lr.num), { at: +(at / S).toFixed(1), deg: +lr.num.toFixed(1), maxLeft: +m.telemetry.maxLeanLeft.toFixed(1), maxRight: +m.telemetry.maxLeanRight.toFixed(1) });
+  ok('the lean gauge says which way', lr.side === 'L' || lr.side === 'R', lr.side);
+  ok('the lean gauge shows the biggest left and right', !!lr.footnote, lr.footnote);
+  const tr = gaugeReading(tilt, { ...tl, overlays: [tilt] }, at);
+  ok('the camera tilt gauge has a reading', tr.available && tr.signed === true && Number.isFinite(tr.num), { deg: +tr.num.toFixed(1), maxLeft: +m.telemetry.maxTiltLeft.toFixed(1), maxRight: +m.telemetry.maxTiltRight.toFixed(1) });
+  const W = 1280, H = 720, c = new OffscreenCanvas(W, H), x = c.getContext('2d')!;
+  x.fillStyle = '#5a6b3a'; x.fillRect(0, 0, W, H);
+  drawOverlays(x, W, H, { ...tl, overlays: [{ ...base, x: 0.28, y: 0.68, size: 0.28 }, { ...tilt, x: 0.72, y: 0.68, size: 0.28 }] }, at);
+  const blob = await c.convertToBlob({ type: 'image/png' });
+  await ace.writeFile(await ace.selftestOut('gauges-lean.png'), new Uint8Array(await blob.arrayBuffer()));
+  const note = rideDataNote({ ...addClip(emptyTimeline(), newClip(noGps.path, noGps.durationUs, true)) }, 15 * S, { ...newGaugeOverlay('lean', 0, 1e6), animation: 'none' });
+  ok('a lean gauge without GPS says why', !!note && /no GPS/.test(note), note);
+}
+
 /** Every look of every gauge, drawn on a backdrop: a contact sheet, a check each one draws, and its cost. */
 async function designSheet(ok: (n: string, pass: boolean, info?: unknown) => void, out: Record<string, unknown>) {
   await gaugeAssetsReady();
@@ -203,7 +231,7 @@ async function designSheet(ok: (n: string, pass: boolean, info?: unknown) => voi
     const a = (i / 240) * Math.PI * 2;
     return { t: i * 100_000, lat: 46.2 + 0.0004 * Math.sin(a), lon: 7.3 + 0.0006 * Math.cos(a) * (1 + 0.3 * Math.sin(a * 3)), alt: 520 + 8 * Math.sin(a * 2), speed: 8 + 3 * Math.sin(a * 3), fix: 3 };
   });
-  m.telemetry = new TelemetrySeries(gps, m.stabilizer.data?.accl);
+  m.telemetry = new TelemetrySeries(gps, m.stabilizer.data?.accl, m.stabilizer.data?.grav);
   const tlBase = addClip(emptyTimeline(), newClip(m.path, m.durationUs, true));
   const j = m.telemetry.jumps()[2]!;
   const T = j.startUs + 300_000; // mid-jump: the airtime gauges count

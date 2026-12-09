@@ -83,7 +83,7 @@ export type Level = 'beginner' | 'intermediate' | 'pro';
 const without = (items: string[], drop: string[]) => items.filter((x) => !drop.includes(x)).filter((x, i, a) => !(isSpacer(x) && (i === 0 || i === a.length - 1 || isSpacer(a[i - 1]!))));
 /** Sections only experienced editors reach for. */
 const PRO_SECTIONS = ['Curves', 'Lens details', 'Debug', 'Input color', 'Qualifier', 'Color curves', 'Match clips'];
-const BEGINNER_SECTIONS = [...PRO_SECTIONS, 'Color wheels', 'Detail', 'Noise reduction', 'LUT', 'Film looks', 'Lens match', 'Crop', 'Layout', 'Airtime', 'Text path'];
+const BEGINNER_SECTIONS = [...PRO_SECTIONS, 'Color wheels', 'Detail', 'Noise reduction', 'LUT', 'Film looks', 'Lens match', 'Crop', 'Layout', 'Airtime', 'Text path', 'Shot match', 'Sound tools'];
 export const LEVELS: { id: Level; name: string; note: string; prefs: () => Pick<Prefs, 'layout' | 'bars' | 'hiddenSections'> }[] = [
   {
     id: 'beginner', name: 'Beginner', note: 'Just the essentials: import, cut, reframe, steady, colour and gauges.',
@@ -192,8 +192,12 @@ export function sanitizePrefs(raw: unknown): Prefs {
 }
 
 let prefs: Prefs = (() => {
+  const stored = localStorage.getItem(KEY);
   try {
-    return sanitizePrefs(JSON.parse(localStorage.getItem(KEY) ?? '{}'));
+    const p = sanitizePrefs(JSON.parse(stored ?? '{}'));
+    // A brand-new install starts in Beginner mode, so a first-time editor isn't faced with every
+    // tool at once; anyone who already has saved preferences (even without picking a level) keeps them.
+    return stored === null ? { ...p, ...LEVELS.find((l) => l.id === 'beginner')!.prefs(), level: 'beginner' } : p;
   } catch {
     return defaults();
   }
